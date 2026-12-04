@@ -65,7 +65,8 @@ type RadioClient struct {
 	// sirenCounter is the counter of the siren's last frame, to drop its
 	// answers that arrive out of order.
 	sirenCounter map[int]uint32
-	lastFrame    time.Time // last frame of a paired sensor
+	lastFrame    time.Time // last frame from the MCU: a sensor's, or its report on one
+	lastProbe    time.Time // when RadioHealth last asked the siren for its state
 	started      time.Time // when Connect took the radio
 	pairing      *pairing
 	failed       int // pairings that failed since the last success
@@ -300,6 +301,7 @@ func (c *RadioClient) run() {
 		case now := <-tick.C:
 			c.mu.Lock()
 			c.markSilent(now)
+			c.probeSiren(now)
 			c.mu.Unlock()
 		case ev, ok := <-events:
 			if !ok {
@@ -325,6 +327,9 @@ func (c *RadioClient) receive(data []byte) {
 		return
 	}
 	c.trace("rx", rx.Src, *rx)
+	// Any frame proves the radio, a report that the siren is unreachable
+	// as well as a sensor's: RadioHealth asks for one when all is quiet.
+	c.lastFrame = time.Now()
 	id, back := c.ids[rx.Src], false
 	if _, ok := c.ids[rx.Src]; ok && rx.Flags&(charmux.FlagZ|charmux.FlagW|charmux.FlagA) != 0 {
 		// A sensor frame, not an MCU report: the sensor is there.
@@ -333,7 +338,6 @@ func (c *RadioClient) receive(data []byte) {
 		back, s.Reachable = !s.Reachable, true
 		c.sensors[id] = s
 		c.heard[id] = time.Now()
-		c.lastFrame = time.Now()
 	}
 	res := c.engine.Receive(time.Now(), *rx)
 	if c.staleSiren(id, *rx) {
@@ -768,10 +772,56 @@ func (c *RadioClient) DeleteSensor(_ context.Context, id int) error {
 	return nil
 }
 
-// RadioHealth tells whether the radio is alive, for the MCU watchdog: with
-// a siren served, which sends a keepalive every 10 min, a frame heard in
-// the last 30 min (from Connect on). Without one, sensors may stay silent
-// for hours: nothing to tell. It takes the gateway's lock: a gateway stuck
+// Radio health, for the MCU watchdog. A served siren sends a keepalive
+// every 10 min; past probeAfter without any frame, the run loop asks it
+// for its state, every probeEvery. Whatever comes back, its answer or the
+// MCU's report that it is unreachable (dead batteries), proves the radio:
+// a mute siren must not restart the camera, which mends nothing (#88).
+const (
+	probeAfter   = 20 * time.Minute
+	probeEvery   = 4 * time.Minute
+	radioSilence = 30 * time.Minute
+)
+
+// siren returns the first siren served, nil without one. Called with mu
+// held.
+func (c *RadioClient) siren() *radio.Node {
+	for _, id := range slices.Sorted(maps.Keys(c.nodes)) {
+		if n := c.nodes[id]; n.Model == radio.SRN {
+			return &n
+		}
+	}
+	return nil
+}
+
+// silence is how long no frame came, from Connect on. Called with mu
+// held.
+func (c *RadioClient) silence(now time.Time) time.Duration {
+	since := c.lastFrame
+	if since.IsZero() {
+		since = c.started
+	}
+	return now.Sub(since)
+}
+
+// probeSiren asks the siren for its state when the radio has been quiet
+// past probeAfter, so that something comes back before RadioHealth gives
+// up. Called with mu held.
+func (c *RadioClient) probeSiren(now time.Time) {
+	siren := c.siren()
+	silence := c.silence(now)
+	if siren == nil || silence <= probeAfter || now.Sub(c.lastProbe) <= probeEvery {
+		return
+	}
+	c.lastProbe = now
+	c.log.Info("radio: quiet, asking the siren for its state", "silence", silence.Round(time.Minute))
+	_ = c.send(c.engine.Command(siren.Addr, sirenGetState)) // a failure shows as silence
+}
+
+// RadioHealth tells whether the radio is alive: with a siren served, a
+// frame heard in the last 30 min (from Connect on). Without one, sensors
+// may stay silent for hours: nothing to tell. It sends nothing: the run
+// loop probes the siren. It takes the gateway's lock: a gateway stuck
 // holding it blocks the call, which the watchdog takes as a failure.
 func (c *RadioClient) RadioHealth() error {
 	c.mu.Lock()
@@ -779,16 +829,11 @@ func (c *RadioClient) RadioHealth() error {
 	if c.closed {
 		return errRadioStopped
 	}
-	siren := false
-	for _, n := range c.nodes {
-		siren = siren || n.Model == radio.SRN
+	if c.siren() == nil {
+		return nil
 	}
-	since := c.lastFrame
-	if since.IsZero() {
-		since = c.started
-	}
-	if siren && time.Since(since) > 30*time.Minute {
-		return fmt.Errorf("radio: no frame for %s", time.Since(since).Round(time.Minute))
+	if silence := c.silence(time.Now()); silence > radioSilence {
+		return fmt.Errorf("radio: no frame for %s", silence.Round(time.Minute))
 	}
 	return nil
 }

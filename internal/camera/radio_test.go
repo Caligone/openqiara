@@ -613,10 +613,15 @@ func TestRadioTemperature(t *testing.T) {
 // TestRadioHealth: with a siren served, a radio silent for 30 min is not
 // healthy; without one, silence tells nothing.
 func TestRadioHealth(t *testing.T) {
-	c, _, _ := newRadio(t, dws, srn)
+	c, mcu, _ := newRadio(t, dws, srn)
+	mcu.sent(t) // the siren's state, asked at Connect
 	if err := c.RadioHealth(); err != nil {
 		t.Errorf("just connected: %v", err)
 	}
+	c.mu.Lock()
+	c.probeSiren(time.Now())
+	c.mu.Unlock()
+	mcu.quiet(t) // no probe while frames are recent
 	c.mu.Lock()
 	c.lastFrame = time.Now().Add(-31 * time.Minute)
 	c.mu.Unlock()
@@ -630,5 +635,53 @@ func TestRadioHealth(t *testing.T) {
 	d.mu.Unlock()
 	if err := d.RadioHealth(); err != nil {
 		t.Errorf("no siren: %v", err)
+	}
+}
+
+// TestRadioHealthMuteSiren: a quiet radio has the run loop ask the siren
+// for its state; the MCU's report that it is unreachable (dead batteries) proves
+// the radio, which stays healthy (#88).
+func TestRadioHealthMuteSiren(t *testing.T) {
+	c, mcu, _ := newRadio(t, dws, srn)
+	mcu.sent(t) // the siren's state, asked at Connect
+	c.mu.Lock()
+	c.lastFrame = time.Now().Add(-21 * time.Minute)
+	c.mu.Unlock()
+	if err := c.RadioHealth(); err != nil {
+		t.Fatalf("21 min of silence: %v", err)
+	}
+	mcu.quiet(t) // the health check sends nothing
+	probe := func() {
+		c.mu.Lock()
+		c.probeSiren(time.Now())
+		c.mu.Unlock()
+	}
+	probe()
+	sent := mcu.sent(t)
+	if sent.GWDst != 6 || !bytes.Equal(sent.Payload, []byte{0x55, 0x06}) {
+		t.Fatalf("probe = %+v, want 55 06 to the siren", sent)
+	}
+	probe()
+	mcu.quiet(t) // not again before probeEvery
+
+	// The siren does not answer: the MCU reports it unreachable, as in
+	// TestRadioReachability.
+	report := []byte{0x01, 0x01, 0x00, 0x2a, 0x01, 0x40, 0x00, 0x01, byte(sent.Counter)}
+	mcu.events <- charmux.Event{Channel: charmux.ChannelPKT, Data: report}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		c.mu.Lock()
+		silence := time.Since(c.lastFrame)
+		c.mu.Unlock()
+		if silence < time.Minute {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the MCU's report did not count as a frame")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := c.RadioHealth(); err != nil {
+		t.Errorf("after the MCU's report: %v", err)
 	}
 }
