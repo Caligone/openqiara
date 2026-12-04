@@ -618,6 +618,9 @@ func TestRadioHealth(t *testing.T) {
 	if err := c.RadioHealth(); err != nil {
 		t.Errorf("just connected: %v", err)
 	}
+	c.mu.Lock()
+	c.probeSiren(time.Now())
+	c.mu.Unlock()
 	mcu.quiet(t) // no probe while frames are recent
 	c.mu.Lock()
 	c.lastFrame = time.Now().Add(-31 * time.Minute)
@@ -635,8 +638,8 @@ func TestRadioHealth(t *testing.T) {
 	}
 }
 
-// TestRadioHealthMuteSiren: a quiet radio has the siren asked for its
-// state; the MCU's report that it is unreachable (dead batteries) proves
+// TestRadioHealthMuteSiren: a quiet radio has the run loop ask the siren
+// for its state; the MCU's report that it is unreachable (dead batteries) proves
 // the radio, which stays healthy (#88).
 func TestRadioHealthMuteSiren(t *testing.T) {
 	c, mcu, _ := newRadio(t, dws, srn)
@@ -647,18 +650,23 @@ func TestRadioHealthMuteSiren(t *testing.T) {
 	if err := c.RadioHealth(); err != nil {
 		t.Fatalf("21 min of silence: %v", err)
 	}
-	probe := mcu.sent(t)
-	if probe.GWDst != 6 || !bytes.Equal(probe.Payload, []byte{0x55, 0x06}) {
-		t.Fatalf("probe = %+v, want 55 06 to the siren", probe)
+	mcu.quiet(t) // the health check sends nothing
+	probe := func() {
+		c.mu.Lock()
+		c.probeSiren(time.Now())
+		c.mu.Unlock()
 	}
-	if err := c.RadioHealth(); err != nil {
-		t.Fatal(err)
+	probe()
+	sent := mcu.sent(t)
+	if sent.GWDst != 6 || !bytes.Equal(sent.Payload, []byte{0x55, 0x06}) {
+		t.Fatalf("probe = %+v, want 55 06 to the siren", sent)
 	}
+	probe()
 	mcu.quiet(t) // not again before probeEvery
 
 	// The siren does not answer: the MCU reports it unreachable, as in
 	// TestRadioReachability.
-	report := []byte{0x01, 0x01, 0x00, 0x2a, 0x01, 0x40, 0x00, 0x01, byte(probe.Counter)}
+	report := []byte{0x01, 0x01, 0x00, 0x2a, 0x01, 0x40, 0x00, 0x01, byte(sent.Counter)}
 	mcu.events <- charmux.Event{Channel: charmux.ChannelPKT, Data: report}
 	deadline := time.Now().Add(2 * time.Second)
 	for {
