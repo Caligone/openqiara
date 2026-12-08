@@ -2,93 +2,39 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>OpenQiara</title>
-<style>
-:root {
-  --bg: #0f1117;
-  --surface: #1a1d27;
-  --border: #2a2d3a;
-  --text: #e0e0e6;
-  --text-muted: #8888a0;
-  --primary: #6c8cff;
-  --success: #4caf80;
-  --danger: #e05050;
-  --warning: #e0a030;
-  --radius: 8px;
-}
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
-a { color: var(--primary); }
-
-/* Layout */
-.header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; }
-.header h1 { font-size: 18px; font-weight: 600; }
-.status-bar { display: flex; gap: 16px; font-size: 13px; color: var(--text-muted); }
-.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
-.status-dot.on { background: var(--success); }
-.status-dot.off { background: var(--danger); }
-
-.container { max-width: 800px; margin: 0 auto; padding: 20px; }
-
-/* Tabs */
-.tabs { display: flex; gap: 4px; margin-bottom: 20px; }
-.tab { background: transparent; border: 1px solid var(--border); color: var(--text-muted); padding: 8px 16px; border-radius: var(--radius); cursor: pointer; font-size: 14px; }
-.tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-
-/* Cards */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
-.card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.card-title { font-weight: 600; font-size: 15px; }
-.card-meta { display: flex; gap: 16px; font-size: 13px; color: var(--text-muted); }
-
-/* Sensor state */
-.sensor-state { font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 4px; }
-.sensor-state.closed { background: rgba(76,175,128,0.15); color: var(--success); }
-.sensor-state.open { background: rgba(224,80,80,0.15); color: var(--danger); }
-
-.sensor-icon { font-size: 24px; margin-right: 12px; }
-.sensor-row { display: flex; align-items: center; }
-
-/* Form */
-.form-group { margin-bottom: 12px; }
-.form-group label { display: block; font-size: 13px; color: var(--text-muted); margin-bottom: 4px; }
-.form-group input, .form-group select { width: 100%; padding: 8px 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 14px; }
-.form-group input:focus, .form-group select:focus { outline: none; border-color: var(--primary); }
-
-.btn { padding: 8px 20px; border: none; border-radius: var(--radius); font-size: 14px; cursor: pointer; font-weight: 500; }
-.btn-primary { background: var(--primary); color: #fff; }
-.btn-danger { background: var(--danger); color: #fff; }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.msg { padding: 8px 12px; border-radius: var(--radius); font-size: 13px; margin-top: 8px; }
-.msg.info { background: rgba(108,140,255,0.15); color: var(--primary); }
-.msg.success { background: rgba(76,175,128,0.15); color: var(--success); }
-.msg.error { background: rgba(224,80,80,0.15); color: var(--danger); }
-
-.empty { text-align: center; color: var(--text-muted); padding: 40px 0; }
-
-.btn-icon { background: transparent; border: 1px solid var(--border); color: var(--text-muted); padding: 4px 8px; border-radius: var(--radius); cursor: pointer; font-size: 14px; line-height: 1; }
-.btn-icon:hover { border-color: var(--danger); color: var(--danger); }
-
-/* Responsive */
-@media (max-width: 600px) {
-  .card-meta { flex-wrap: wrap; gap: 8px; }
-  .header { flex-direction: column; gap: 8px; align-items: flex-start; }
-}
-</style>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2319332c'/%3E%3Cpath d='M25 25h-9a9 9 0 1 1 9-9z' fill='none' stroke='%23def88c' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23def88c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="admin.css">
 </head>
 <body>
 
-<div class="header">
-  <h1>OpenQiara</h1>
-  <div class="status-bar">
-    <span><span class="status-dot" id="mqtt-dot"></span>MQTT: <span id="mqtt-status">--</span></span>
-    <span>Uptime: <span id="uptime">--</span></span>
-    <span>Capteurs: <span id="sensor-count">--</span></span>
-    <span>Version: <span id="version">--</span></span>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8 M5 10v10h5v-6h4v6h5V10"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 4 8 8 10 4-2 8-5 8-10V6z M9 12l2 2 4-5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h12v11H4z M16 11l5-3v9l-5-3"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h8m4 0h6M3 17h3m4 0h11 M15 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M10 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-door" viewBox="0 0 24 24"><path d="M4 21h16M6 20V4l11-1v17M13 12h1"/></symbol>
+  <symbol id="i-motion" viewBox="0 0 24 24"><path d="M5 9a9 9 0 0 1 14 0M8 12a5 5 0 0 1 8 0M11 15a1.5 1.5 0 1 1 2 2l-1 4"/></symbol>
+  <symbol id="i-siren" viewBox="0 0 24 24"><path d="M5 18h14v3H5z M7 18v-6a5 5 0 0 1 10 0v6 M12 2v2M3 6l2 2m16-2-2 2"/></symbol>
+  <symbol id="i-keypad" viewBox="0 0 24 24"><path d="M6 3h12v18H6z M9 7h6M9 11h1m4 0h1m-6 3h1m4 0h1m-6 3h1m4 0h1"/></symbol>
+  <symbol id="i-sensor" viewBox="0 0 24 24"><path d="M4 7h16v10H4z M8 12h2"/></symbol>
+</defs></svg>
+<header class="header">
+  <div class="masthead">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>OpenQiara</div>
+    <nav class="tabs" aria-label="Navigation principale">
+      <button class="tab" data-tab="sensors" aria-current="page"><svg aria-hidden="true" class="icon "><use href="#i-home"/></svg>Accueil</button>
+      <button class="tab" data-tab="alarm"><svg aria-hidden="true" class="icon "><use href="#i-shield"/></svg>Alarme</button>
+      <button class="tab" data-tab="camera"><svg aria-hidden="true" class="icon "><use href="#i-camera"/></svg>Caméra</button>
+      <button class="tab" data-tab="config"><svg aria-hidden="true" class="icon "><use href="#i-settings"/></svg>Réglages</button>
+    </nav>
+    <div class="mqtt"><span class="status-dot" id="mqtt-dot"></span>MQTT <span id="mqtt-status">—</span></div>
   </div>
-</div>
+</header>
 
 <!-- Bannière update : affichée seulement si une nouvelle version est dispo -->
 <div id="update-banner" style="display:none;padding:10px 16px;background:#1f3a52;color:#cde;border-bottom:1px solid #2a4a66;font-size:13px">
@@ -98,47 +44,83 @@ a { color: var(--primary); }
   <a id="update-notes-link" href="#" target="_blank" style="margin-left:12px;color:#9cf;font-size:12px">notes →</a>
 </div>
 
-<div class="container">
-  <div class="tabs">
-    <button class="tab active" data-tab="sensors">Capteurs</button>
-    <button class="tab" data-tab="alarm">Alarme</button>
-    <button class="tab" data-tab="pairing">Appairage</button>
-    <button class="tab" data-tab="camera">Caméra</button>
-    <button class="tab" data-tab="config">Configuration</button>
-  </div>
-
-  <!-- Sensors tab -->
+<main class="container">
   <div id="tab-sensors" class="tab-content">
-    <div id="sensors-list"></div>
+    <h1 class="page-title" tabindex="-1">Vue d’ensemble</h1>
+    <section class="hero" aria-labelledby="home-alarm">
+      <svg class="home-art" viewBox="0 0 340 190" aria-hidden="true">
+        <defs>
+          <pattern id="grid" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".75" fill="#cfe5b4" opacity=".42"/></pattern>
+          <pattern id="siding" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 0v6" stroke="#70967e" stroke-width="1"/></pattern>
+        </defs>
+        <rect width="340" height="190" fill="url(#grid)"/>
+        <g stroke-linejoin="round" stroke-linecap="round">
+          <g fill="none" stroke="#709982" stroke-width=".8" opacity=".75">
+            <path d="m8 136 120 48 198-76M7 155l83 33m87-7 147-56M35 119l177 68M96 95l213 82"/>
+          </g>
+          <path d="m46 134 121 45 134-48-122-44z" fill="#284f40" stroke="#8bb297"/>
+          <path d="m59 131 107 40 122-43-108-38z" fill="#547d63"/>
+          <path d="m83 97 83 30v38l-83-31z" fill="#80a890" stroke="#c4dec2"/>
+          <path d="m83 97 83 30v38l-83-31z" fill="url(#siding)"/>
+          <path d="m166 127 37-41 41 13v38l-78 28z" fill="#b9cbb0" stroke="#daead0"/>
+          <path d="m166 127 38-42 40 14" fill="none" stroke="#79987d" stroke-width="3"/>
+          <path d="m73 97 43-49 90 32-41 50z" fill="#305b4b" stroke="#d7e6bd" stroke-width="1.8"/>
+          <path d="m85 100 42-48m-31 52 42-48m-31 52 42-48m-31 52 42-48m-31 52 42-47m-31 51 42-47m-31 51 42-47" fill="none" stroke="#8faa80" stroke-width="1.1"/>
+          <path d="m115 48 45 12 92 34-46-14z" fill="#94ac81" stroke="#d7e6bd"/>
+          <path d="m206 80 46 14-7 5-41-12-38 44-2-3z" fill="#d2dfb7"/>
+          <path d="m144 53 0-17 10-4 11 4v23l-10 4z" fill="#638e75" stroke="#bed4b4"/>
+          <path d="m144 36 11 4 10-4m-10 4v23" stroke="#bed4b4" fill="none"/>
+          <g fill="#234c40" stroke="#cbdcbc" stroke-width="1.7">
+            <path d="m94 109 23 8v17l-23-8z M128 121l23 8v17l-23-8z"/>
+            <path d="m178 130 15-6v27l-15 6z M205 118l26-9v19l-26 9z"/>
+            <path d="m106 113 0 17m34-5v17m78-28v19"/>
+          </g>
+          <path d="m180 158 15-6 9 3-16 6z" fill="#daebaa"/>
+          <g stroke="#c3d6af" fill="#628b6c"><path d="M267 124V89m0 22-8-7m8 0 5-5"/><path d="M256 104q-3-7 2-13-1-11 7-14 8-4 12 6 9 7 3 17-3 10-13 9-7 1-11-5z"/><path d="M267 124v-27m0 8 5-5" fill="none"/></g>
+        </g>
+      </svg>
+      <div class="hero-body">
+        <div class="eyebrow"><svg aria-hidden="true" class="icon "><use href="#i-shield"/></svg> État de l’alarme</div>
+        <h2 id="home-alarm">En attente</h2>
+        <p id="home-alarm-detail" class="hero-detail"></p>
+        <button class="summary-link" data-tab="alarm">Gérer l’alarme <svg aria-hidden="true" class="icon "><use href="#i-arrow"/></svg></button>
+      </div>
+    </section>
+    <div class="section-heading">
+      <div class="section-title"><h2>Mes capteurs</h2><span id="sensor-count" class="count" aria-label="Nombre de capteurs">—</span></div>
+      <button class="btn btn-primary" data-tab="pairing" aria-label="Ajouter un capteur"><svg aria-hidden="true" class="icon "><use href="#i-plus"/></svg> Ajouter</button>
+    </div>
+    <div id="sensors-list"><div class="empty">Chargement des capteurs…</div></div>
   </div>
 
   <!-- Alarm tab -->
   <div id="tab-alarm" class="tab-content" style="display:none">
-    <div class="card" id="alarm-status-card" style="text-align:center;padding:24px">
-      <div style="font-size:13px;color:var(--text-muted);margin-bottom:8px">État de l'alarme</div>
-      <div id="alarm-state-label" style="font-size:24px;font-weight:700;margin-bottom:4px">--</div>
+    <h1 class="page-title" tabindex="-1">Alarme</h1>
+    <div class="card alarm-control" id="alarm-status-card">
+      <div class="eyebrow">État de l’alarme</div>
+      <div id="alarm-state-label">--</div>
       <div id="alarm-state-detail" style="font-size:13px;color:var(--text-muted);min-height:18px;margin-bottom:16px"></div>
-      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
-        <button class="btn" style="background:var(--danger);color:#fff" onclick="setAlarm('arm_away')">Armer (Total)</button>
-        <button class="btn" style="background:var(--warning);color:#fff" onclick="setAlarm('arm_night')">Armer (Nuit)</button>
-        <button class="btn" style="background:var(--success);color:#fff" onclick="setAlarm('disarm')">Désarmer</button>
+      <div class="alarm-actions">
+        <button class="btn" onclick="setAlarm('arm_away')">Armement total</button>
+        <button class="btn" onclick="setAlarm('arm_night')">Mode nuit</button>
+        <button class="btn" onclick="setAlarm('disarm')">Désarmer</button>
       </div>
       <div id="alarm-msg"></div>
     </div>
 
     <div class="card">
       <div class="card-title" style="margin-bottom:12px">Codes clavier (KPD)</div>
-      <select id="kpd-select" style="display:none;margin-bottom:12px" onchange="kpdTarget=+this.value;fetchCodes()"></select>
+      <select aria-label="Clavier à configurer" id="kpd-select" style="display:none;margin-bottom:12px" onchange="kpdTarget=+this.value;fetchCodes()"></select>
       <div id="codes-list" style="margin-bottom:12px"></div>
       <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px">
         <div style="font-size:14px;font-weight:500;margin-bottom:8px">Ajouter un code</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
           <div class="form-group" style="margin-bottom:0;flex:1;min-width:100px">
-            <label>Code (4 chiffres)</label>
-            <input type="text" id="code-pwd" maxlength="4" pattern="[0-9]{4}" placeholder="1234">
+            <label for="code-pwd">Code (4 chiffres)</label>
+            <input type="text" id="code-pwd" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="1234">
           </div>
           <div class="form-group" style="margin-bottom:0;flex:1;min-width:100px">
-            <label>Libellé</label>
+            <label for="code-label">Libellé</label>
             <input type="text" id="code-label" placeholder="Moi, Invité…">
           </div>
           <button class="btn btn-primary" onclick="addCode()">Ajouter</button>
@@ -151,10 +133,11 @@ a { color: var(--primary); }
 
   <!-- Pairing tab -->
   <div id="tab-pairing" class="tab-content" style="display:none">
+    <h1 class="page-title" tabindex="-1">Appairage</h1>
     <div class="card">
       <div class="card-title" style="margin-bottom:12px">Ajouter un capteur</div>
       <div class="form-group">
-        <label>Type de capteur</label>
+        <label for="pair-type">Type de capteur</label>
         <select id="pair-type">
           <option value="DWS">DWS - Ouverture porte/fenêtre</option>
           <option value="PIR">PIR - Détecteur de mouvement</option>
@@ -170,6 +153,7 @@ a { color: var(--primary); }
 
   <!-- Camera tab -->
   <div id="tab-camera" class="tab-content" style="display:none">
+    <h1 class="page-title" tabindex="-1">Caméra</h1>
     <div class="card">
       <div class="card-header">
         <span class="card-title">Cache objectif</span>
@@ -190,7 +174,7 @@ a { color: var(--primary); }
         <video id="stream-video" controls autoplay muted playsinline style="width:100%;border-radius:var(--radius);background:#000;max-height:400px"></video>
         <div style="margin-top:8px">
           <div class="form-group" style="margin-bottom:0">
-            <label>URL HLS (VLC ou autre lecteur)</label>
+            <label for="stream-url">URL HLS (VLC ou autre lecteur)</label>
             <input type="text" id="stream-url" readonly style="cursor:pointer;font-size:12px" onclick="this.select();document.execCommand('copy')">
           </div>
         </div>
@@ -201,18 +185,19 @@ a { color: var(--primary); }
 
   <!-- Config tab -->
   <div id="tab-config" class="tab-content" style="display:none">
+    <h1 class="page-title" tabindex="-1">Réglages</h1>
     <div class="card">
       <!-- Alarme -->
       <div class="card-title" style="margin-bottom:12px">Alarme</div>
       <div class="form-group">
-        <label>Mode</label>
+        <label for="cfg-alarm-mode">Mode</label>
         <select id="cfg-alarm-mode">
           <option value="standalone">Autonome</option>
           <option value="alarmo">Alarmo (via Home Assistant)</option>
         </select>
       </div>
       <div class="form-group">
-        <label>Sons sirène</label>
+        <label for="cfg-siren-sounds">Sons sirène</label>
         <select id="cfg-siren-sounds">
           <option value="all">Tous (bips de la sirène pendant les délais + alarme)</option>
           <option value="alarm_only">Délais silencieux + alarme</option>
@@ -223,20 +208,20 @@ a { color: var(--primary); }
            ils ne servent que si la passerelle tombe, à régler comme ceux
            d'Alarmo. -->
       <div class="form-group">
-        <label>Délai de sortie (s) <span style="color:var(--text-muted);font-size:12px">après un armement au clavier, 255 s au plus</span></label>
+        <label for="cfg-arming-delay">Délai de sortie (s) <span style="color:var(--text-muted);font-size:12px">après un armement au clavier, 255 s au plus</span></label>
         <input type="number" id="cfg-arming-delay" min="0" max="255" step="1">
       </div>
       <div class="form-group">
-        <label>Délai d'entrée (s) <span style="color:var(--text-muted);font-size:12px">entre la détection et l'alarme, 255 s au plus</span></label>
+        <label for="cfg-pending-delay">Délai d'entrée (s) <span style="color:var(--text-muted);font-size:12px">entre la détection et l'alarme, 255 s au plus</span></label>
         <input type="number" id="cfg-pending-delay" min="0" max="255" step="1">
       </div>
       <div class="form-group">
-        <label>Durée de l'alarme (s) <span style="color:var(--text-muted);font-size:12px">510 s au plus</span></label>
+        <label for="cfg-wail-duration">Durée de l'alarme (s) <span style="color:var(--text-muted);font-size:12px">510 s au plus</span></label>
         <input type="number" id="cfg-wail-duration" min="1" max="510" step="1">
       </div>
       <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">En mode Alarmo, ces délais ne servent que si la caméra tombe en panne : la sirène armée prend alors le relais. Réglez-les comme ceux d'Alarmo.</p>
       <div class="form-group">
-        <label>Cache objectif</label>
+        <label for="cfg-shutter-follows">Cache objectif</label>
         <select id="cfg-shutter-follows">
           <option value="none">Manuel</option>
           <option value="away">Suit l'alarme en mode absence</option>
@@ -246,61 +231,56 @@ a { color: var(--primary); }
       </div>
       <hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
 
-      <!-- Avancé (plié par défaut) -->
-      <div style="cursor:pointer;display:flex;align-items:center;gap:6px;margin-bottom:12px" id="cfg-advanced-toggle">
-        <span id="cfg-advanced-arrow" style="transition:transform 0.2s">▶</span>
-        <span class="card-title" style="margin:0">Avancé</span>
-      </div>
-      <div id="cfg-advanced" style="display:none">
         <!-- MQTT -->
-        <div style="font-weight:600;font-size:14px;margin-bottom:8px">MQTT</div>
+        <details class="config-section"><summary>MQTT</summary>
         <div class="form-group">
-          <label>Broker</label>
+          <label for="cfg-broker">Broker</label>
           <input type="text" id="cfg-broker" placeholder="tcp://192.168.1.100:1883">
           <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">tcp:// en clair, ou ssl:// pour TLS (port 8883). Le TLS/mTLS (certificats) se configure par fichier, pas ici — voir docs/mqtt.md.</small>
         </div>
         <div class="form-group">
-          <label>Utilisateur</label>
+          <label for="cfg-username">Utilisateur</label>
           <input type="text" id="cfg-username" placeholder="(optionnel)">
         </div>
         <div class="form-group">
-          <label>Mot de passe MQTT</label>
+          <label for="cfg-password">Mot de passe MQTT</label>
           <input type="password" id="cfg-password" placeholder="(optionnel)">
         </div>
         <div class="form-group">
-          <label>Préfixe topic</label>
+          <label for="cfg-prefix">Préfixe topic</label>
           <input type="text" id="cfg-prefix" placeholder="openqiara">
         </div>
         <div id="cfg-alarmo-topics" style="display:none">
           <div class="form-group">
-            <label>Topic de commande Alarmo</label>
+            <label for="cfg-alarmo-cmd">Topic de commande Alarmo</label>
             <input type="text" id="cfg-alarmo-cmd" placeholder="alarmo/command">
           </div>
           <div class="form-group">
-            <label>Topic d'état Alarmo</label>
+            <label for="cfg-alarmo-state">Topic d'état Alarmo</label>
             <input type="text" id="cfg-alarmo-state" placeholder="alarmo/state">
           </div>
         </div>
 
         <!-- HomeKit -->
-        <div style="font-weight:600;font-size:14px;margin:16px 0 8px">HomeKit</div>
+        </details>
+        <details class="config-section"><summary>HomeKit</summary>
         <div class="form-group">
-          <label>Activer HomeKit</label>
+          <label for="cfg-hk-enabled">Activer HomeKit</label>
           <select id="cfg-hk-enabled">
             <option value="false">Désactivé</option>
             <option value="true">Activé</option>
           </select>
         </div>
         <div class="form-group">
-          <label>Code d'appairage</label>
-          <input type="text" id="cfg-hk-pin" placeholder="00102003">
+          <label for="cfg-hk-pin">Code d'appairage</label>
+          <input type="text" id="cfg-hk-pin" inputmode="numeric" placeholder="00102003">
         </div>
         <div class="form-group">
-          <label>Nom du bridge</label>
+          <label for="cfg-hk-name">Nom du bridge</label>
           <input type="text" id="cfg-hk-name" placeholder="OpenQiara">
         </div>
         <div class="form-group">
-          <label>Caméra HomeKit</label>
+          <label for="cfg-hk-camera-enabled">Caméra HomeKit</label>
           <select id="cfg-hk-camera-enabled">
             <option value="false">Désactivée</option>
             <option value="true">Activée (flux live iPhone)</option>
@@ -311,9 +291,10 @@ a { color: var(--primary); }
         </div>
 
         <!-- Interface web -->
-        <div style="font-weight:600;font-size:14px;margin:16px 0 8px">Interface web</div>
+        </details>
+        <details class="config-section"><summary>Interface web</summary>
         <div class="form-group">
-          <label>État</label>
+          <label for="cfg-web-enabled">État</label>
           <select id="cfg-web-enabled">
             <option value="true">Activée</option>
             <option value="false">Désactivée (headless)</option>
@@ -321,9 +302,10 @@ a { color: var(--primary); }
         </div>
 
         <!-- Mises à jour -->
-        <div style="font-weight:600;font-size:14px;margin:16px 0 8px">Mises à jour</div>
+        </details>
+        <details class="config-section"><summary>Mises à jour</summary>
         <div class="form-group">
-          <label>Installation automatique</label>
+          <label for="cfg-update-auto">Installation automatique</label>
           <select id="cfg-update-auto">
             <option value="false">Désactivée</option>
             <option value="true">Activée</option>
@@ -332,7 +314,7 @@ a { color: var(--primary); }
         <div style="color:var(--text-muted);font-size:12px;margin-top:-4px;margin-bottom:12px">
           Installe la dernière version seule, uniquement alarme désarmée. Si elle ne démarre pas, l'ancienne revient.
         </div>
-      </div>
+        </details>
 
       <!-- Un seul bouton Enregistrer -->
       <button class="btn btn-primary" id="cfg-save-all" style="margin-top:16px">Enregistrer</button>
@@ -341,11 +323,11 @@ a { color: var(--primary); }
       <!-- Sécurité : action à part, jamais envoyée par « Enregistrer » (#45) -->
       <div style="font-weight:600;font-size:14px;margin:24px 0 8px;border-top:1px solid var(--border);padding-top:16px">Sécurité <span id="cfg-admin-status" style="color:var(--text-muted);font-size:12px;font-weight:normal"></span></div>
       <div class="form-group">
-        <label>Nouveau mot de passe admin</label>
+        <label for="cfg-admin-password">Nouveau mot de passe admin</label>
         <input type="password" id="cfg-admin-password" placeholder="8 caractères minimum" autocomplete="new-password">
       </div>
       <div class="form-group">
-        <label>Confirmation</label>
+        <label for="cfg-admin-confirm">Confirmation</label>
         <input type="password" id="cfg-admin-confirm" autocomplete="new-password">
       </div>
       <button class="btn btn-primary" onclick="changeAdminPassword()">Changer le mot de passe</button>
@@ -353,12 +335,13 @@ a { color: var(--primary); }
       <div id="cfg-admin-msg"></div>
 
       <!-- Système -->
-      <div style="font-weight:600;font-size:14px;margin:24px 0 8px;border-top:1px solid var(--border);padding-top:16px">Système</div>
-      <p style="color:var(--muted);font-size:13px;margin:0 0 8px">Redémarre la caméra. Le flux vidéo et l'appairage sont coupés ~1 à 2 min.</p>
+      <h2 class="config-heading">Système</h2>
+      <p class="system-meta"><span>Version <strong id="version">—</strong></span><span>En service depuis <strong id="uptime">—</strong></span></p>
+      <p style="color:var(--text-muted);font-size:13px;margin:0 0 8px">Redémarre la caméra. Le flux vidéo et l'appairage sont coupés ~1 à 2 min.</p>
       <button class="btn" style="background:var(--danger);color:#fff" onclick="rebootCamera()" id="reboot-btn">Redémarrer la caméra</button>
     </div>
   </div>
-</div>
+</main>
 
 <script>
 const API = '';
@@ -380,27 +363,22 @@ function escapeHTML(s) {
     .replace(/'/g, '&#39;');
 }
 
-// Variante pour insertion dans une string JS littérale (ex onclick=`fn('${...}')`).
-// Bloque les caractères qui sortent du quote ou injectent un script.
-function escapeJSString(s) {
-  if (s == null) return '';
-  return String(s)
-    .replace(/\\/g, '\\\\')
-    .replace(/'/g, "\\'")
-    .replace(/"/g, '\\"')
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e')
-    .replace(/\n/g, '\\n')
-    .replace(/\r/g, '\\r');
-}
-
-// --- Tabs ---
-document.querySelectorAll('.tab').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-    document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
-    btn.classList.add('active');
-    document.getElementById('tab-' + btn.dataset.tab).style.display = 'block';
+// Les raccourcis et la navigation ouvrent les mêmes écrans.
+document.querySelectorAll('[data-tab]').forEach(button => {
+  button.addEventListener('click', () => {
+    const target = button.dataset.tab;
+    document.querySelectorAll('.tab-content').forEach(panel => {
+      panel.style.display = panel.id === 'tab-' + target ? 'block' : 'none';
+    });
+    document.querySelectorAll('.tab').forEach(tab => {
+      if (tab.dataset.tab === (target === 'pairing' ? 'sensors' : target)) {
+        tab.setAttribute('aria-current', 'page');
+      } else {
+        tab.removeAttribute('aria-current');
+      }
+    });
+    window.scrollTo(0, 0);
+    document.querySelector('#tab-' + target + ' h1').focus({preventScroll:true});
   });
 });
 
@@ -425,20 +403,17 @@ async function fetchStatus() {
 }
 
 // --- Sensors ---
-function sensorIcon(type) {
-  switch (type) {
-    case 'DWS': return '🚪';
-    case 'PIR': return '👁';
-    case 'SRN': return '🔔';
-    case 'KPD': return '⌨️';
-    default: return '📡';
-  }
-}
+const sensorTypes = {
+  DWS: ['door', 'Détecteur d’ouverture'],
+  PIR: ['motion', 'Détecteur de mouvement'],
+  SRN: ['siren', 'Sirène'],
+  KPD: ['keypad', 'Clavier']
+};
 
 function sensorStateLabel(sensor) {
   // open/motion absents : état inconnu tant que le capteur n'a rien rapporté
   if (sensor.type === 'DWS') return sensor.open === undefined ? 'Inconnu' : sensor.open ? 'Ouvert' : 'Fermé';
-  if (sensor.type === 'PIR') return sensor.motion === undefined ? 'Inconnu' : sensor.motion ? 'Mouvement' : 'OK';
+  if (sensor.type === 'PIR') return sensor.motion === undefined ? 'Inconnu' : sensor.motion ? 'Mouvement' : 'Au repos';
   if (sensor.type === 'SRN') return sensor.reachable ? 'Prête' : 'Hors ligne';
   return sensor.reachable ? 'En ligne' : 'Hors ligne';
 }
@@ -477,8 +452,8 @@ async function renameSensor(id, current) {
   }
 }
 
-async function deleteSensor(id) {
-  if (!confirm('Supprimer ce capteur ?')) return;
+async function deleteSensor(id, name) {
+  if (!confirm(`Supprimer le capteur « ${name} » ?`)) return;
   try {
     const r = await fetch(V1 + '/sensors/' + id, {method: 'DELETE'});
     const d = await r.json();
@@ -632,10 +607,10 @@ document.getElementById('stream-open').addEventListener('click', async () => {
 
 // --- Alarm ---
 const alarmLabels = {
-  disarmed: 'Désarmé',
+  disarmed: 'Désarmée',
   arming: 'Armement en cours',
-  armed_away: 'Armé Total',
-  armed_night: 'Armé Nuit',
+  armed_away: 'Armée · total',
+  armed_night: 'Armée · nuit',
   pending: 'Intrusion détectée',
   triggered: 'Alarme déclenchée'
 };
@@ -655,7 +630,9 @@ async function fetchAlarm() {
     applyAlarmSnapshot(d);
   } catch (e) {
     const lbl = document.getElementById('alarm-state-label');
-    if (lbl) lbl.textContent = 'Erreur';
+    if (lbl) lbl.textContent = 'Indisponible';
+    document.getElementById('home-alarm').textContent = 'Indisponible';
+    document.getElementById('home-alarm-detail').textContent = '';
   }
 }
 
@@ -881,15 +858,6 @@ document.addEventListener('DOMContentLoaded', () => {
   checkForUpdate();
 });
 
-// Toggle avancé
-document.getElementById('cfg-advanced-toggle').addEventListener('click', () => {
-  const sec = document.getElementById('cfg-advanced');
-  const arrow = document.getElementById('cfg-advanced-arrow');
-  const open = sec.style.display === 'none';
-  sec.style.display = open ? '' : 'none';
-  arrow.style.transform = open ? 'rotate(90deg)' : '';
-});
-
 // Un seul bouton Enregistrer — sauvegarde toutes les sections en parallèle
 document.getElementById('cfg-save-all').addEventListener('click', async () => {
   const msg = document.getElementById('cfg-msg');
@@ -1029,12 +997,11 @@ function startEventStream() {
 // applyAlarmSnapshot updates the UI from a snapshot (same shape as /api/alarm).
 function applyAlarmSnapshot(d) {
   const label = document.getElementById('alarm-state-label');
-  const card = document.getElementById('alarm-status-card');
   const detail = document.getElementById('alarm-state-detail');
   if (!label) return;
-  label.textContent = alarmLabels[d.state] || d.state;
+  label.textContent = alarmLabels[d.state] || d.state || 'Indisponible';
   label.style.color = alarmColors[d.state] || 'var(--text)';
-  card.style.borderColor = alarmColors[d.state] || 'var(--border)';
+
 
   let details = '';
   if (d.timer_remaining > 0) {
@@ -1051,6 +1018,9 @@ function applyAlarmSnapshot(d) {
     details += (details ? ' · ' : '') + `Déclenché par capteur #${d.triggered_by}`;
   }
   if (detail) detail.textContent = details;
+  document.getElementById('home-alarm').textContent = label.textContent;
+  document.getElementById('home-alarm-detail').textContent = details;
+  document.querySelector('.hero').classList.toggle('alert', ['triggered', 'pending'].includes(d.state));
 }
 
 // applyStatus updates the status bar (uptime, mqtt, sensor count).
@@ -1064,7 +1034,7 @@ function applyStatus(d) {
   if (status) status.textContent = d.mqtt_connected ? 'connecté' : 'déconnecté';
   if (uptime) uptime.textContent = formatUptime(d.uptime);
   if (count) count.textContent = d.sensor_count;
-  if (ver) ver.textContent = d.version || '--';
+  if (ver && d.version) ver.textContent = d.version;
 }
 
 // --- OTA update banner ---
@@ -1200,63 +1170,77 @@ async function installUpdate() {
   }
 }
 
-// renderSensors rebuilds the sensors list from an array (extracted from fetchSensors).
+// Les mises à jour radio ne doivent pas refermer une fiche en cours de lecture.
 function renderSensors(sensors) {
   const list = document.getElementById('sensors-list');
-  if (!list) return;
-  if (!sensors || sensors.length === 0) {
+  const opened = new Set(Array.from(list.querySelectorAll('details[open]'), item => item.dataset.id));
+  const active = document.activeElement;
+  const focusedId = active.closest('.sensor')?.dataset.id;
+  const focusedAction = active.dataset.action;
+  window.lastSensors = sensors || [];
+  if (!sensors?.length) {
     list.innerHTML = '<div class="empty">Aucun capteur appairé</div>';
     return;
   }
-  // Mémoriser la dernière liste pour permettre un re-render après
-  // changement de mode alarme (les flags par capteur disparaissent
-  // en mode alarmo).
-  window.lastSensors = sensors;
-  // night_allowed et instant disent à la sirène quels capteurs elle
-  // surveille, et avec quel délai : dans les deux modes, puisqu'en alarmo
-  // la sirène armée prend le relais si la caméra tombe.
-  list.innerHTML = sensors.map(s => {
-    const isSensor = s.type !== 'KPD' && s.type !== 'SRN';
-    const showNightAllowed = isSensor;
-    const nightChecked = s.night_allowed ? 'checked' : '';
-    const safeLabel = escapeHTML(s.label || (s.type + ' #' + s.id));
-    const safeLabelJS = escapeJSString(s.label || '');
+  list.innerHTML = sensors.map(sensor => {
+    const id = escapeHTML(sensor.id);
+    const [glyph, kind] = sensorTypes[sensor.type] || ['sensor', 'Capteur'];
+    const label = escapeHTML(sensor.label || sensor.type + ' #' + sensor.id);
+    const state = sensor.reachable ? sensorStateLabel(sensor) : 'Injoignable';
+    const tone = sensor.reachable ? sensorStateClass(sensor) : 'open';
+    const meta = [];
+    if (sensor.battery > 0) meta.push('Batterie ' + escapeHTML(sensor.battery) + ' %');
+    if (sensor.temperature != null) meta.push(escapeHTML(sensor.temperature) + ' °C');
     return `
-      <div class="card">
-        <div class="sensor-row">
-          <span class="sensor-icon">${sensorIcon(s.type)}</span>
-          <div style="flex:1">
-            <div class="card-header">
-              <span class="card-title">${safeLabel}</span>
-              <div style="display:flex;align-items:center;gap:8px">
-                <span class="sensor-state ${sensorStateClass(s)}">${sensorStateLabel(s)}</span>
-                ${s.type === 'SRN' ? `<button class="btn-icon" onclick="testSiren()" title="Test sirène">🔔</button>` : ''}
-                <button class="btn-icon" onclick="renameSensor(${s.id}, '${safeLabelJS}')" title="Renommer">✏️</button>
-                <button class="btn-icon" onclick="deleteSensor(${s.id})" title="Supprimer">🗑️</button>
-              </div>
-            </div>
-            <div class="card-meta">
-              ${s.battery > 0 ? `<span>Batterie: ${s.battery}%</span>` : ''}
-              ${s.temperature != null ? `<span>Température: ${s.temperature}°C</span>` : ''}
-              <span>${s.reachable ? 'Joignable' : 'Injoignable'}</span>
-            </div>
-            ${showNightAllowed ? `
-            <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);display:flex;align-items:center;gap:8px;font-size:13px">
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Si coché, ce capteur ne déclenche pas l'alarme en mode Nuit">
-                <input type="checkbox" ${nightChecked} onchange="setNightAllowed(${s.id}, this.checked)">
-                <span>🌙 Autoriser en mode nuit</span>
-              </label>
-              <label style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Si coché, ce capteur déclenche la sirène sans délai d'entrée (une fenêtre, par exemple)">
-                <input type="checkbox" ${s.instant ? 'checked' : ''} onchange="setSensorFlag(${s.id}, {instant: this.checked})">
-                <span>⚡ Instantané</span>
-              </label>
+      <details class="sensor" data-id="${id}" ${opened.has(String(sensor.id)) ? 'open' : ''}>
+        <summary data-action="expand">
+          <span class="sensor-icon"><svg class="icon" aria-hidden="true"><use href="#i-${glyph}"/></svg></span>
+          <span><strong class="sensor-name">${label}</strong><span class="sensor-kind">${kind}</span></span>
+          <span class="chip ${tone}">${state}</span>
+          <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </summary>
+        <div class="sensor-options">
+          ${meta.length ? '<p class="sensor-kind">' + meta.join(' · ') + '</p>' : ''}
+          ${sensor.type !== 'KPD' && sensor.type !== 'SRN' ? `
+            <div>
+              <label><input type="checkbox" data-action="night" ${sensor.night_allowed ? 'checked' : ''}>Autoriser en mode nuit</label>
+              <label><input type="checkbox" data-action="instant" ${sensor.instant ? 'checked' : ''}>Déclenchement instantané</label>
             </div>` : ''}
-          </div>
+          ${sensor.type === 'SRN' ? '<button class="option-action" data-action="test">Tester la sirène</button>' : ''}
+          <button class="option-action" data-action="rename">Renommer</button>
+          <button class="option-action danger" data-action="delete">Supprimer</button>
         </div>
-      </div>
-    `;
+      </details>`;
   }).join('');
+  if (focusedId && focusedAction) {
+    const card = Array.from(list.children).find(item => item.dataset.id === focusedId);
+    card?.querySelector('[data-action="' + focusedAction + '"]')?.focus({preventScroll:true});
+  }
 }
+
+const sensorList = document.getElementById('sensors-list');
+function sensorFor(control) {
+  const id = control.closest('.sensor')?.dataset.id;
+  return window.lastSensors?.find(sensor => String(sensor.id) === id);
+}
+sensorList.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const sensor = sensorFor(button);
+  if (!sensor) return;
+  switch (button.dataset.action) {
+    case 'rename': renameSensor(sensor.id, sensor.label || ''); break;
+    case 'delete': deleteSensor(sensor.id, sensor.label || sensor.type + ' #' + sensor.id); break;
+    case 'test': testSiren(); break;
+  }
+});
+sensorList.addEventListener('change', event => {
+  const control = event.target;
+  const sensor = sensorFor(control);
+  if (!sensor) return;
+  if (control.dataset.action === 'night') setNightAllowed(sensor.id, control.checked);
+  if (control.dataset.action === 'instant') setSensorFlag(sensor.id, {instant: control.checked});
+});
 
 startEventStream();
 </script>
