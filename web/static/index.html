@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>OpenQiara</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2319332c'/%3E%3Cpath d='M25 25h-9a9 9 0 1 1 9-9z' fill='none' stroke='%23def88c' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23def88c'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2313243a'/%3E%3Cpath d='M25 25h-9a9 9 0 1 1 9-9z' fill='none' stroke='%23b1d5ff' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23b1d5ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -16,7 +16,7 @@
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h8m4 0h6M3 17h3m4 0h11 M15 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M10 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
-  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-door" viewBox="0 0 24 24"><path d="M4 21h16M6 20V4l11-1v17M13 12h1"/></symbol>
   <symbol id="i-motion" viewBox="0 0 24 24"><path d="M5 9a9 9 0 0 1 14 0M8 12a5 5 0 0 1 8 0M11 15a1.5 1.5 0 1 1 2 2l-1 4"/></symbol>
   <symbol id="i-siren" viewBox="0 0 24 24"><path d="M5 18h14v3H5z M7 18v-6a5 5 0 0 1 10 0v6 M12 2v2M3 6l2 2m16-2-2 2"/></symbol>
@@ -45,71 +45,38 @@
 </div>
 
 <main class="container">
-  <div id="tab-sensors" class="tab-content">
-    <h1 class="page-title" tabindex="-1">Vue d’ensemble</h1>
-    <section class="hero" aria-labelledby="home-alarm">
-      <svg class="home-art" viewBox="0 0 340 190" aria-hidden="true">
-        <defs>
-          <pattern id="grid" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".75" fill="#cfe5b4" opacity=".42"/></pattern>
-          <pattern id="siding" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 0v6" stroke="#70967e" stroke-width="1"/></pattern>
-        </defs>
-        <rect width="340" height="190" fill="url(#grid)"/>
-        <g stroke-linejoin="round" stroke-linecap="round">
-          <g fill="none" stroke="#709982" stroke-width=".8" opacity=".75">
-            <path d="m8 136 120 48 198-76M7 155l83 33m87-7 147-56M35 119l177 68M96 95l213 82"/>
-          </g>
-          <path d="m46 134 121 45 134-48-122-44z" fill="#284f40" stroke="#8bb297"/>
-          <path d="m59 131 107 40 122-43-108-38z" fill="#547d63"/>
-          <path d="m83 97 83 30v38l-83-31z" fill="#80a890" stroke="#c4dec2"/>
-          <path d="m83 97 83 30v38l-83-31z" fill="url(#siding)"/>
-          <path d="m166 127 37-41 41 13v38l-78 28z" fill="#b9cbb0" stroke="#daead0"/>
-          <path d="m166 127 38-42 40 14" fill="none" stroke="#79987d" stroke-width="3"/>
-          <path d="m73 97 43-49 90 32-41 50z" fill="#305b4b" stroke="#d7e6bd" stroke-width="1.8"/>
-          <path d="m85 100 42-48m-31 52 42-48m-31 52 42-48m-31 52 42-48m-31 52 42-47m-31 51 42-47m-31 51 42-47" fill="none" stroke="#8faa80" stroke-width="1.1"/>
-          <path d="m115 48 45 12 92 34-46-14z" fill="#94ac81" stroke="#d7e6bd"/>
-          <path d="m206 80 46 14-7 5-41-12-38 44-2-3z" fill="#d2dfb7"/>
-          <path d="m144 53 0-17 10-4 11 4v23l-10 4z" fill="#638e75" stroke="#bed4b4"/>
-          <path d="m144 36 11 4 10-4m-10 4v23" stroke="#bed4b4" fill="none"/>
-          <g fill="#234c40" stroke="#cbdcbc" stroke-width="1.7">
-            <path d="m94 109 23 8v17l-23-8z M128 121l23 8v17l-23-8z"/>
-            <path d="m178 130 15-6v27l-15 6z M205 118l26-9v19l-26 9z"/>
-            <path d="m106 113 0 17m34-5v17m78-28v19"/>
-          </g>
-          <path d="m180 158 15-6 9 3-16 6z" fill="#daebaa"/>
-          <g stroke="#c3d6af" fill="#628b6c"><path d="M267 124V89m0 22-8-7m8 0 5-5"/><path d="M256 104q-3-7 2-13-1-11 7-14 8-4 12 6 9 7 3 17-3 10-13 9-7 1-11-5z"/><path d="M267 124v-27m0 8 5-5" fill="none"/></g>
-        </g>
-      </svg>
-      <div class="hero-body">
-        <div class="eyebrow"><svg aria-hidden="true" class="icon "><use href="#i-shield"/></svg> État de l’alarme</div>
-        <h2 id="home-alarm">En attente</h2>
-        <p id="home-alarm-detail" class="hero-detail"></p>
-        <button class="summary-link" data-tab="alarm">Gérer l’alarme <svg aria-hidden="true" class="icon "><use href="#i-arrow"/></svg></button>
+  <section id="alarm-panel" aria-labelledby="alarm-heading">
+    <div class="alarm-readout">
+      <svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>
+      <div>
+        <h1 id="alarm-heading" tabindex="-1">Alarme</h1>
+        <strong id="alarm-state-label" role="status">En attente</strong>
+        <p id="alarm-state-detail"></p>
       </div>
-    </section>
+    </div>
+    <div class="alarm-actions">
+      <button class="btn" data-command="arm_away">Armer total</button>
+      <button class="btn" data-command="arm_night">Armer nuit</button>
+      <button class="btn" data-command="disarm">Désarmer</button>
+    </div>
+    <div id="alarm-msg" role="status"></div>
+  </section>
+  <div id="tab-sensors" class="tab-content">
+    <aside id="sensor-alerts" aria-labelledby="alerts-heading" hidden>
+      <h2 id="alerts-heading">À surveiller</h2>
+      <ul></ul>
+    </aside>
     <div class="section-heading">
       <div class="section-title"><h2>Mes capteurs</h2><span id="sensor-count" class="count" aria-label="Nombre de capteurs">—</span></div>
-      <button class="btn btn-primary" data-tab="pairing" aria-label="Ajouter un capteur"><svg aria-hidden="true" class="icon "><use href="#i-plus"/></svg> Ajouter</button>
+      <button class="btn pair-link" data-tab="pairing" aria-label="Ajouter un capteur"><svg aria-hidden="true" class="icon "><use href="#i-plus"/></svg> Ajouter</button>
     </div>
     <div id="sensors-list"><div class="empty">Chargement des capteurs…</div></div>
   </div>
 
   <!-- Alarm tab -->
   <div id="tab-alarm" class="tab-content" style="display:none">
-    <h1 class="page-title" tabindex="-1">Alarme</h1>
-    <div class="card alarm-control" id="alarm-status-card">
-      <div class="eyebrow">État de l’alarme</div>
-      <div id="alarm-state-label">--</div>
-      <div id="alarm-state-detail" style="font-size:13px;color:var(--text-muted);min-height:18px;margin-bottom:16px"></div>
-      <div class="alarm-actions">
-        <button class="btn" onclick="setAlarm('arm_away')">Armement total</button>
-        <button class="btn" onclick="setAlarm('arm_night')">Mode nuit</button>
-        <button class="btn" onclick="setAlarm('disarm')">Désarmer</button>
-      </div>
-      <div id="alarm-msg"></div>
-    </div>
-
     <div class="card">
-      <div class="card-title" style="margin-bottom:12px">Codes clavier (KPD)</div>
+      <div class="card-title" style="margin-bottom:12px">Codes du clavier</div>
       <select aria-label="Clavier à configurer" id="kpd-select" style="display:none;margin-bottom:12px" onchange="kpdTarget=+this.value;fetchCodes()"></select>
       <div id="codes-list" style="margin-bottom:12px"></div>
       <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:12px">
@@ -188,7 +155,7 @@
     <h1 class="page-title" tabindex="-1">Réglages</h1>
     <div class="card">
       <!-- Alarme -->
-      <div class="card-title" style="margin-bottom:12px">Alarme</div>
+      <details class="config-section"><summary>Alarme et sirène</summary>
       <div class="form-group">
         <label for="cfg-alarm-mode">Mode</label>
         <select id="cfg-alarm-mode">
@@ -229,7 +196,7 @@
         </select>
         <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Ouvert quand l'alarme est armée, fermé quand elle est désarmée. « En mode absence » : ouvert seulement en absence (et vacances d'Alarmo), fermé en nuit et home. Dans les deux cas, il s'ouvre si l'alarme se déclenche. Cache fermé, la caméra se met en pause : plus d'image ni de détection de personnes. Un cache ouvert ou fermé à la main reste ainsi jusqu'au prochain changement.</small>
       </div>
-      <hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
+      </details>
 
         <!-- MQTT -->
         <details class="config-section"><summary>MQTT</summary>
@@ -317,11 +284,11 @@
         </details>
 
       <!-- Un seul bouton Enregistrer -->
-      <button class="btn btn-primary" id="cfg-save-all" style="margin-top:16px">Enregistrer</button>
+      <button class="btn btn-primary" id="cfg-save-all">Enregistrer</button>
       <div id="cfg-msg"></div>
 
       <!-- Sécurité : action à part, jamais envoyée par « Enregistrer » (#45) -->
-      <div style="font-weight:600;font-size:14px;margin:24px 0 8px;border-top:1px solid var(--border);padding-top:16px">Sécurité <span id="cfg-admin-status" style="color:var(--text-muted);font-size:12px;font-weight:normal"></span></div>
+      <details class="config-section"><summary>Sécurité <span id="cfg-admin-status" style="color:var(--text-muted);font-size:12px;font-weight:normal"></span></summary>
       <div class="form-group">
         <label for="cfg-admin-password">Nouveau mot de passe admin</label>
         <input type="password" id="cfg-admin-password" placeholder="8 caractères minimum" autocomplete="new-password">
@@ -334,11 +301,14 @@
       <button class="btn btn-danger" id="cfg-admin-disable" style="display:none" onclick="disableAdminAuth()">Désactiver l'authentification</button>
       <div id="cfg-admin-msg"></div>
 
+      </details>
+
       <!-- Système -->
-      <h2 class="config-heading">Système</h2>
+      <details class="config-section"><summary>Système</summary>
       <p class="system-meta"><span>Version <strong id="version">—</strong></span><span>En service depuis <strong id="uptime">—</strong></span></p>
       <p style="color:var(--text-muted);font-size:13px;margin:0 0 8px">Redémarre la caméra. Le flux vidéo et l'appairage sont coupés ~1 à 2 min.</p>
       <button class="btn" style="background:var(--danger);color:#fff" onclick="rebootCamera()" id="reboot-btn">Redémarrer la caméra</button>
+      </details>
     </div>
   </div>
 </main>
@@ -367,6 +337,8 @@ function escapeHTML(s) {
 document.querySelectorAll('[data-tab]').forEach(button => {
   button.addEventListener('click', () => {
     const target = button.dataset.tab;
+    const showAlarm = target === 'sensors' || target === 'alarm';
+    document.getElementById('alarm-panel').hidden = !showAlarm;
     document.querySelectorAll('.tab-content').forEach(panel => {
       panel.style.display = panel.id === 'tab-' + target ? 'block' : 'none';
     });
@@ -378,7 +350,8 @@ document.querySelectorAll('[data-tab]').forEach(button => {
       }
     });
     window.scrollTo(0, 0);
-    document.querySelector('#tab-' + target + ' h1').focus({preventScroll:true});
+    const heading = showAlarm ? document.getElementById('alarm-heading') : document.querySelector('#tab-' + target + ' h1');
+    heading.focus({preventScroll:true});
   });
 });
 
@@ -412,16 +385,23 @@ const sensorTypes = {
 
 function sensorStateLabel(sensor) {
   // open/motion absents : état inconnu tant que le capteur n'a rien rapporté
-  if (sensor.type === 'DWS') return sensor.open === undefined ? 'Inconnu' : sensor.open ? 'Ouvert' : 'Fermé';
-  if (sensor.type === 'PIR') return sensor.motion === undefined ? 'Inconnu' : sensor.motion ? 'Mouvement' : 'Au repos';
-  if (sensor.type === 'SRN') return sensor.reachable ? 'Prête' : 'Hors ligne';
-  return sensor.reachable ? 'En ligne' : 'Hors ligne';
+  if (sensor.type === 'DWS') return sensor.open == null ? 'Inconnu' : sensor.open ? 'Ouvert' : 'Fermé';
+  if (sensor.type === 'PIR') return sensor.motion == null ? 'Inconnu' : sensor.motion ? 'Mouvement' : 'Au repos';
+  if (sensor.type === 'SRN' && sensor.siren_state) {
+    const labels = {off:'Au repos', test:'En test', exit_delay:'Délai de sortie', armed:'Armée', entry_delay:'Délai d’entrée', alert:'Sirène active', alert_over:'Alerte terminée'};
+    if (labels[sensor.siren_state]) return labels[sensor.siren_state];
+  }
+  if (sensor.type === 'KPD' && alarmLabels[sensor.kpd_state]) return alarmLabels[sensor.kpd_state];
+  return sensor.reachable ? 'En ligne' : '';
 }
 
-function sensorStateClass(sensor) {
-  if (sensor.type === 'DWS') return sensor.open === undefined ? '' : sensor.open ? 'open' : 'closed';
-  if (sensor.type === 'PIR') return sensor.motion === undefined ? '' : sensor.motion ? 'open' : 'closed';
-  return sensor.reachable ? 'closed' : 'open';
+// Le contrat API réserve 0 aux capteurs qui n’ont pas encore donné de niveau.
+const lowBatteryPercent = 20;
+function sensorWarnings(sensor) {
+  const warnings = [];
+  if (!sensor.reachable) warnings.push('Injoignable');
+  if (sensor.battery > 0 && sensor.battery <= lowBatteryPercent) warnings.push('Pile faible · ' + sensor.battery + ' %');
+  return warnings;
 }
 
 async function fetchSensors() {
@@ -432,6 +412,7 @@ async function fetchSensors() {
   } catch (e) {
     const list = document.getElementById('sensors-list');
     if (list) list.innerHTML = '<div class="msg error">Erreur chargement capteurs</div>';
+    document.getElementById('sensor-alerts').hidden = true;
   }
 }
 
@@ -614,25 +595,16 @@ const alarmLabels = {
   pending: 'Intrusion détectée',
   triggered: 'Alarme déclenchée'
 };
-const alarmColors = {
-  disarmed: 'var(--success)',
-  arming: 'var(--warning)',
-  armed_away: 'var(--danger)',
-  armed_night: 'var(--warning)',
-  pending: 'var(--danger)',
-  triggered: 'var(--danger)'
-};
+
 
 async function fetchAlarm() {
   try {
     const r = await fetch(V1 + '/alarm');
+    if (!r.ok) throw new Error('État de l’alarme indisponible');
     const d = await r.json();
     applyAlarmSnapshot(d);
   } catch (e) {
-    const lbl = document.getElementById('alarm-state-label');
-    if (lbl) lbl.textContent = 'Indisponible';
-    document.getElementById('home-alarm').textContent = 'Indisponible';
-    document.getElementById('home-alarm-detail').textContent = '';
+    applyAlarmSnapshot({});
   }
 }
 
@@ -655,8 +627,14 @@ async function setSensorFlag(id, flag) {
   }
 }
 
+document.querySelector('.alarm-actions').addEventListener('click', event => {
+  const button = event.target.closest('[data-command]');
+  if (button) setAlarm(button.dataset.command);
+});
+
 async function setAlarm(action) {
   const msg = document.getElementById('alarm-msg');
+  msg.className = '';
   msg.textContent = '';
   try {
     const r = await fetch(V1 + '/commands/alarm', {
@@ -665,8 +643,8 @@ async function setAlarm(action) {
       body: JSON.stringify({action})
     });
     const d = await r.json();
-    if (d.error) throw new Error(d.error);
-    fetchAlarm();
+    if (!r.ok || d.error) throw new Error(d.error || 'Commande refusée');
+    await fetchAlarm();
   } catch (e) {
     msg.className = 'msg error';
     msg.textContent = e.message;
@@ -1000,8 +978,7 @@ function applyAlarmSnapshot(d) {
   const detail = document.getElementById('alarm-state-detail');
   if (!label) return;
   label.textContent = alarmLabels[d.state] || d.state || 'Indisponible';
-  label.style.color = alarmColors[d.state] || 'var(--text)';
-
+  document.querySelector('main').dataset.alarm = d.state || '';
 
   let details = '';
   if (d.timer_remaining > 0) {
@@ -1018,9 +995,6 @@ function applyAlarmSnapshot(d) {
     details += (details ? ' · ' : '') + `Déclenché par capteur #${d.triggered_by}`;
   }
   if (detail) detail.textContent = details;
-  document.getElementById('home-alarm').textContent = label.textContent;
-  document.getElementById('home-alarm-detail').textContent = details;
-  document.querySelector('.hero').classList.toggle('alert', ['triggered', 'pending'].includes(d.state));
 }
 
 // applyStatus updates the status bar (uptime, mqtt, sensor count).
@@ -1178,7 +1152,11 @@ function renderSensors(sensors) {
   const focusedId = active.closest('.sensor')?.dataset.id;
   const focusedAction = active.dataset.action;
   window.lastSensors = sensors || [];
+  const alerts = document.getElementById('sensor-alerts');
+  const alertRows = [];
   if (!sensors?.length) {
+    alerts.hidden = true;
+    alerts.querySelector('ul').replaceChildren();
     list.innerHTML = '<div class="empty">Aucun capteur appairé</div>';
     return;
   }
@@ -1186,17 +1164,24 @@ function renderSensors(sensors) {
     const id = escapeHTML(sensor.id);
     const [glyph, kind] = sensorTypes[sensor.type] || ['sensor', 'Capteur'];
     const label = escapeHTML(sensor.label || sensor.type + ' #' + sensor.id);
-    const state = sensor.reachable ? sensorStateLabel(sensor) : 'Injoignable';
-    const tone = sensor.reachable ? sensorStateClass(sensor) : 'open';
+    const state = sensorStateLabel(sensor);
+    const warnings = sensorWarnings(sensor);
+    if (warnings.length) alertRows.push(`<li><strong>${label}</strong> · ${warnings.join(' · ')}</li>`);
+    const lastKnown = !sensor.reachable && state && state !== 'Inconnu';
+    const active = sensor.reachable && (sensor.type === 'DWS' && sensor.open || sensor.type === 'PIR' && sensor.motion);
+    const battery = sensor.battery > 0 && sensor.battery <= 100 ? sensor.battery + ' %' : '';
     const meta = [];
-    if (sensor.battery > 0) meta.push('Batterie ' + escapeHTML(sensor.battery) + ' %');
     if (sensor.temperature != null) meta.push(escapeHTML(sensor.temperature) + ' °C');
     return `
       <details class="sensor" data-id="${id}" ${opened.has(String(sensor.id)) ? 'open' : ''}>
         <summary data-action="expand">
           <span class="sensor-icon"><svg class="icon" aria-hidden="true"><use href="#i-${glyph}"/></svg></span>
           <span><strong class="sensor-name">${label}</strong><span class="sensor-kind">${kind}</span></span>
-          <span class="chip ${tone}">${state}</span>
+          <span class="sensor-readings">
+            ${state ? `<span class="chip${active ? ' detection' : ''}">${lastKnown ? 'Dernier état · ' : ''}${state}</span>` : ''}
+            ${!sensor.reachable ? '<span class="fault">Injoignable</span>' : ''}
+            ${battery ? `<span class="battery${sensor.battery <= lowBatteryPercent ? ' low' : ''}">${sensor.battery <= lowBatteryPercent ? 'Pile faible' : 'Pile'} · ${battery}</span>` : ''}
+          </span>
           <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
         </summary>
         <div class="sensor-options">
@@ -1212,6 +1197,8 @@ function renderSensors(sensors) {
         </div>
       </details>`;
   }).join('');
+  alerts.querySelector('ul').innerHTML = alertRows.join('');
+  alerts.hidden = !alertRows.length;
   if (focusedId && focusedAction) {
     const card = Array.from(list.children).find(item => item.dataset.id === focusedId);
     card?.querySelector('[data-action="' + focusedAction + '"]')?.focus({preventScroll:true});
