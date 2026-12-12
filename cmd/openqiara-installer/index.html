@@ -85,16 +85,16 @@ section ol li { margin-bottom: 6px; }
 
   <!-- 0: intro -->
   <section class="card" data-screen="0">
-    <h2>Redonner vie à la caméra Qiara</h2>
-    <p>Qiara a fermé, et ses caméras ne marchent plus. OpenQiara les remet en route, sans abonnement ni compte : la caméra retrouve ses détecteurs (portes, mouvement, clavier, sirène) et l'alarme se pilote depuis une page web de la caméra, toute seule, ou depuis Home Assistant ou l'app Maison d'Apple.</p>
-    <p>Tout se passe sur la petite carte mémoire de la caméra. Une copie de la carte est faite avant tout changement : on peut toujours revenir en arrière.</p>
-    <p>Prévoir :</p>
+    <h2>Remettre en route l'alarme Qiara</h2>
+    <p>Qiara a fermé et son alarme ne fonctionne plus. OpenQiara la remet en route avec votre caméra et vos détecteurs, sans abonnement et sans compte à créer. Vous la pilotez depuis la page web de la caméra, ou depuis Home Assistant ou l'app Maison d'Apple.</p>
+    <p>L'installateur travaille sur la carte mémoire de la caméra. Il en fait d'abord une copie, pour pouvoir revenir en arrière.</p>
+    <p>Il vous faut :</p>
     <ul>
       <li>deux tournevis, dont un plat pour faire levier</li>
       <li>un lecteur de carte microSD (intégré à l'ordinateur, ou un adaptateur USB)</li>
       <li>le nom et le mot de passe du Wi-Fi</li>
       <li>4 Go de place libre et une connexion internet</li>
-      <li>environ 20 minutes</li>
+      <li>environ 10 minutes</li>
     </ul>
     <div class="actions"><button class="primary" onclick="go(1)">Commencer</button></div>
   </section>
@@ -107,10 +107,10 @@ section ol li { margin-bottom: 6px; }
       <img src="images/cam-socle-jonction.jpg" alt="Jonction du socle et du corps : l'encoche où faire levier">
     </div>
     <ol>
-      <li>Débrancher la caméra.</li>
-      <li>Retirer la vis à l'arrière, à côté de la charnière chromée (photo de gauche).</li>
-      <li>Séparer le corps du socle : glisser le tournevis plat dans l'encoche et faire levier (photo de droite).</li>
-      <li>Sortir la carte mémoire, en notant dans quel sens elle était insérée.</li>
+      <li>Débranchez la caméra.</li>
+      <li>Retirez la vis à l'arrière, à côté de la charnière chromée (photo de gauche).</li>
+      <li>Séparez le corps du socle : glissez le tournevis plat dans l'encoche et faites levier (photo de droite).</li>
+      <li>Sortez la carte mémoire, en notant dans quel sens elle était insérée.</li>
     </ol>
     <p class="muted">Photo de l'emplacement de la carte à venir.</p>
     <div class="actions">
@@ -122,9 +122,9 @@ section ol li { margin-bottom: 6px; }
   <!-- 2: card -->
   <section class="card" data-screen="2" hidden>
     <h2>Choisir la carte</h2>
-    <p class="muted">Insérer la carte de la caméra dans l'ordinateur.</p>
+    <p class="muted">Insérez la carte de la caméra dans l'ordinateur.</p>
     <div id="cards"></div>
-    <p id="no-card" class="note" hidden>Aucune carte trouvée. Insérer la carte, puis actualiser.</p>
+    <p id="no-card" class="note" hidden>Aucune carte trouvée. Insérez la carte, puis actualisez.</p>
     <p class="muted" id="card-wait" hidden>L'ordinateur demande son mot de passe pour ouvrir la carte…</p>
     <p class="note error" id="card-err" hidden></p>
     <div class="actions">
@@ -136,8 +136,8 @@ section ol li { margin-bottom: 6px; }
   <!-- 3: backup -->
   <section class="card" data-screen="3" hidden>
     <h2>Copier la carte</h2>
-    <p>La carte contient des codes propres à cette caméra, introuvables ailleurs. Sa copie permet de revenir en arrière ou de réparer la caméra.</p>
-    <p class="muted">Rangée dans : <code id="folder"></code></p>
+    <p>La carte contient des codes propres à cette caméra, qu'on ne trouve nulle part ailleurs. Avec la copie, vous pourrez revenir en arrière ou réparer la caméra.</p>
+    <p class="muted">Elle sera rangée dans : <code id="folder"></code></p>
     <div id="backup-run" hidden>
       <div class="bar"><div id="backup-bar"></div></div>
       <p class="muted" id="backup-text"></p>
@@ -154,7 +154,7 @@ section ol li { margin-bottom: 6px; }
   <!-- 4: settings -->
   <section class="card" data-screen="4" hidden>
     <h2>Wi-Fi de la caméra</h2>
-    <p class="muted">La caméra s'y connecte seule en démarrant. Elle ne capte que le Wi-Fi 2,4 GHz : si la box a deux réseaux, prendre celui sans « 5G » dans le nom.</p>
+    <p class="muted">La caméra s'y connecte seule en démarrant. Elle ne capte que le Wi-Fi 2,4 GHz : si la box a deux réseaux, prenez celui dont le nom ne contient pas « 5G ».</p>
     <label for="ssid">Nom du réseau</label>
     <input type="text" id="ssid" autocomplete="off" oninput="checkSettings()">
     <label for="pass">Mot de passe</label>
@@ -162,7 +162,7 @@ section ol li { margin-bottom: 6px; }
     <label class="check"><input type="checkbox" onchange="pass.type = this.checked ? 'text' : 'password'"> Afficher le mot de passe</label>
     <details>
       <summary>Avancé : clé de dépannage</summary>
-      <p class="muted" style="margin-top:8px">Une clé de dépannage est créée et rangée avec la copie de la carte. Pour utiliser sa propre clé SSH, coller ici la clé publique :</p>
+      <p class="muted" style="margin-top:8px">Une clé de dépannage est créée et rangée avec la copie de la carte. Pour utiliser votre propre clé SSH, collez ici sa clé publique :</p>
       <textarea id="sshkey" placeholder="ssh-ed25519 AAAA…"></textarea>
     </details>
     <p class="note" style="margin-top:16px">La carte va être réécrite. Si OpenQiara y est déjà installé, ses réglages et ses détecteurs seront à refaire.</p>
@@ -191,12 +191,12 @@ section ol li { margin-bottom: 6px; }
   <section class="card" data-screen="6" hidden>
     <h2>C'est prêt</h2>
     <ol>
-      <li>Éjecter la carte de l'ordinateur</li>
-      <li>La remettre dans la caméra, dans le même sens, puis refermer la caméra</li>
-      <li>Brancher la caméra et attendre environ une minute</li>
-      <li>Ouvrir <a href="http://openqiara.local" onclick="openURL(this.href); return false">http://openqiara.local</a>. S'il ne répond pas, chercher la caméra dans la liste des appareils de la box</li>
+      <li>Éjectez la carte de l'ordinateur.</li>
+      <li>Remettez-la dans la caméra, dans le même sens, puis refermez la caméra.</li>
+      <li>Branchez la caméra et attendez environ une minute.</li>
+      <li>Ouvrez <a href="http://openqiara.local" onclick="openURL(this.href); return false">http://openqiara.local</a>. Si la page ne s'ouvre pas, cherchez la caméra dans la liste des appareils connectés de votre box.</li>
     </ol>
-    <p class="note">Garder le dossier <code id="done-folder"></code> : il contient la copie de la carte<span id="done-key"> et la clé de dépannage</span>.</p>
+    <p class="note">Gardez le dossier <code id="done-folder"></code> : il contient la copie de la carte<span id="done-key"> et la clé de dépannage</span>.</p>
   </section>
 </main>
 
