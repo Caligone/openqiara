@@ -6,8 +6,8 @@
 // webkit2gtk), no browser. The card is saved before anything is written,
 // then patched with the latest openqiarad release.
 //
-// Listing and opening the computer's SD cards is still to come: for now,
-// -image points at an image of a card, which stands for the card.
+// Card readers are listed on macOS for now; -image points at an image of a
+// card, which stands for one.
 package main
 
 import (
@@ -52,7 +52,7 @@ type card struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	Size int64  `json:"size"`
-	path string
+	path string // raw device, or image
 }
 
 // status is the running or last task, polled by the page.
@@ -66,12 +66,15 @@ type status struct {
 }
 
 type server struct {
-	token  string
-	cards  []card
-	folder string // where the backup and the generated SSH key go
+	token   string
+	image   *card  // -image: an image standing for a card
+	virtual bool   // list disk images among the cards
+	folder  string // where the backup and the generated SSH key go
 
 	mu       sync.Mutex
 	st       status
+	cards    []card            // as last listed
+	granted  map[string]bool   // card id → its device is open to us
 	backedUp map[string]string // card id → backup path
 	keyPath  string            // generated private key, once installed
 }
@@ -80,10 +83,11 @@ func main() {
 	image := flag.String("image", demoImage, "image of a camera's SD card, standing for the card")
 	serve := flag.Bool("serve", false, "only serve the page and print its address, no window")
 	folder := flag.String("folder", "", "where the backup and the SSH key go (default ~/OpenQiara)")
+	virtual := flag.Bool("virtual", demoVirtual != "", "list disk images among the cards, to try on an attached image")
 	flag.Parse()
 
-	if *folder == "" && demoImage != "" {
-		*folder = filepath.Join(filepath.Dir(demoImage), "OpenQiara")
+	if *folder == "" {
+		*folder = demoFolder
 	}
 	if *folder == "" {
 		home, err := os.UserHomeDir()
@@ -92,13 +96,15 @@ func main() {
 		}
 		*folder = filepath.Join(home, "OpenQiara")
 	}
-	s := &server{token: randomHex(16), folder: *folder, backedUp: map[string]string{}}
+	s := &server{token: randomHex(16), folder: *folder, virtual: *virtual,
+		granted: map[string]bool{}, backedUp: map[string]string{}}
 	if *image != "" {
 		st, err := os.Stat(*image)
 		if err != nil {
 			log.Fatal(err)
 		}
-		s.cards = append(s.cards, card{ID: "image", Name: filepath.Base(*image), Size: st.Size(), path: *image})
+		s.image = &card{ID: "image", Name: filepath.Base(*image), Size: st.Size(), path: *image}
+		s.granted["image"] = true
 	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -128,14 +134,16 @@ func main() {
 	w.Run()
 }
 
-// demoImage is set at build time (-ldflags -X) for a test build that runs
-// from a double-click, where no flag can be passed.
-var demoImage string
+// Defaults set at build time (-ldflags -X) for a test build that runs from
+// a double-click, where no flag can be passed.
+var demoImage, demoFolder, demoVirtual string
 
 func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(assets))
 	mux.HandleFunc("GET /api/state", s.handleState)
+	mux.HandleFunc("POST /api/cards", s.handleCards)
+	mux.HandleFunc("POST /api/access", s.handleAccess)
 	mux.HandleFunc("POST /api/backup", s.handleBackup)
 	mux.HandleFunc("POST /api/install", s.handleInstall)
 	return s.guard(mux)
@@ -157,7 +165,6 @@ func (s *server) handleState(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	writeJSON(w, map[string]any{
-		"cards":     s.cards,
 		"folder":    s.folder,
 		"status":    s.st,
 		"backed_up": s.backedUp,
@@ -165,7 +172,62 @@ func (s *server) handleState(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+// handleCards lists the cards again, when the page shows them.
+func (s *server) handleCards(w http.ResponseWriter, _ *http.Request) {
+	cards, err := systemCards(s.virtual)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if s.image != nil {
+		cards = append([]card{*s.image}, cards...)
+	}
+	s.mu.Lock()
+	s.cards = cards
+	s.mu.Unlock()
+	writeJSON(w, cards)
+}
+
+// handleAccess opens the card to the app, then checks it comes from a
+// Qiara camera.
+func (s *server) handleAccess(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Card string `json:"card"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	c, ok := s.card(body.Card)
+	if !ok {
+		http.Error(w, "carte inconnue", http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	granted := s.granted[c.ID]
+	s.mu.Unlock()
+	if !granted {
+		if err := grantAccess(c); err != nil {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
+	}
+	f, err := os.Open(c.path)
+	if err != nil {
+		http.Error(w, "carte illisible : "+err.Error(), http.StatusForbidden)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	if err := sdcard.Check(f); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	s.granted[c.ID] = true
+	s.mu.Unlock()
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
 func (s *server) card(id string) (card, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, c := range s.cards {
 		if c.ID == id {
 			return c, true
@@ -219,9 +281,13 @@ func (s *server) handleBackup(w http.ResponseWriter, r *http.Request) {
 		if err := os.MkdirAll(s.folder, 0o700); err != nil {
 			return err
 		}
+		f, err := os.Open(c.path)
+		if err != nil {
+			return fmt.Errorf("carte illisible : %w", err)
+		}
+		defer func() { _ = f.Close() }()
 		s.progress("backup", 0, c.Size)
-		if err := sdcard.Backup(dst, c.path, func(done int64) { s.progress("backup", done, c.Size) }); err != nil {
-			_ = os.Remove(dst)
+		if err := sdcard.Backup(context.Background(), dst, f, c.Size, func(done, total int64) { s.progress("backup", done, total) }); err != nil {
 			return err
 		}
 		s.mu.Lock()
@@ -251,7 +317,7 @@ func (s *server) handleInstall(w http.ResponseWriter, r *http.Request) {
 	_, saved := s.backedUp[c.ID]
 	s.mu.Unlock()
 	if !saved {
-		http.Error(w, "sauvegarde la carte d'abord", http.StatusConflict)
+		http.Error(w, "copier la carte d'abord", http.StatusConflict)
 		return
 	}
 	s.start(w, "install", func() error {
@@ -278,10 +344,18 @@ func (s *server) handleInstall(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.progress("prepare", 0, 0)
-		if err := sdcard.Prepare(c.path, sdcard.Install{
+		f, err := os.OpenFile(c.path, os.O_RDWR, 0)
+		if err != nil {
+			return fmt.Errorf("carte inaccessible : %w", err)
+		}
+		err = sdcard.Prepare(f, sdcard.Install{
 			Daemon: daemon, BootSh: bootSh,
 			WifiSSID: body.WifiSSID, WifiPass: body.WifiPass, SSHPubKey: pub,
-		}); err != nil {
+		})
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
 			return err
 		}
 		s.mu.Lock()
