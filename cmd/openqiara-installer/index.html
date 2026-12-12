@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installer OpenQiara</title>
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --border: #2a2d3a;
+  --text: #e0e0e6;
+  --text-muted: #8888a0;
+  --primary: #6c8cff;
+  --success: #4caf80;
+  --danger: #e05050;
+  --warning: #e0a030;
+  --radius: 8px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; font-size: 15px; display: flex; flex-direction: column; }
+.header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; }
+.header h1 { font-size: 18px; font-weight: 600; }
+main { flex: 1; min-height: 0; width: 100%; max-width: 600px; margin: 0 auto; padding: 16px 20px; display: flex; flex-direction: column; }
+main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.actions { margin-top: auto !important; padding-top: 16px; }
+
+.steps { display: flex; gap: 8px; margin-bottom: 14px; font-size: 13px; color: var(--text-muted); }
+.steps li { list-style: none; flex: 1; border-top: 3px solid var(--border); padding-top: 6px; }
+.steps li.active { border-color: var(--primary); color: var(--text); }
+.steps li.past { border-color: var(--success); }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+h2 { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+p, ul, ol { margin-bottom: 12px; }
+ul, ol { padding-left: 20px; }
+.muted { color: var(--text-muted); font-size: 13px; }
+code { font-size: 13px; background: var(--bg); padding: 1px 4px; border-radius: 4px; word-break: break-all; }
+
+.note { border-left: 3px solid var(--warning); padding: 8px 12px; background: rgba(224,160,48,0.08); border-radius: 0 var(--radius) var(--radius) 0; font-size: 14px; margin-bottom: 12px; }
+.note.error { border-color: var(--danger); background: rgba(224,80,80,0.08); }
+.note.ok { border-color: var(--success); background: rgba(76,175,128,0.08); }
+
+label { display: block; font-size: 14px; margin: 12px 0 4px; }
+input[type=text], input[type=password], textarea { width: 100%; padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); font: inherit; }
+textarea { font-family: ui-monospace, monospace; font-size: 12px; min-height: 70px; }
+input:focus, textarea:focus { outline: none; border-color: var(--primary); }
+.check { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text-muted); margin-top: 6px; }
+details { margin-top: 16px; font-size: 14px; }
+summary { cursor: pointer; color: var(--text-muted); }
+
+.choice { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 8px; cursor: pointer; }
+.choice:has(input:checked) { border-color: var(--primary); }
+
+.actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+button { padding: 8px 16px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+
+.bar { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; margin: 12px 0 6px; }
+.bar div { height: 100%; background: var(--primary); width: 0; transition: width 0.3s; }
+.bar.busy div { width: 30%; animation: busy 1.2s infinite ease-in-out; }
+@keyframes busy { from { margin-left: -30%; } to { margin-left: 100%; } }
+
+.tasks { list-style: none; padding: 0; }
+.tasks li { padding: 6px 0; color: var(--text-muted); }
+.tasks li::before { content: "○"; display: inline-block; width: 22px; }
+.tasks li.run { color: var(--text); }
+.tasks li.run::before { content: "◐"; color: var(--primary); }
+.tasks li.ok { color: var(--text); }
+.tasks li.ok::before { content: "✓"; color: var(--success); }
+[hidden] { display: none !important; }
+.photos { display: flex; gap: 8px; margin: 4px 0 12px; }
+.photos img { flex: 1; min-width: 0; height: 190px; object-fit: cover; border-radius: var(--radius); }
+section ol li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<div class="header"><h1>OpenQiara · installation</h1></div>
+<main>
+  <ol class="steps" id="steps">
+    <li>Caméra</li><li>Carte</li><li>Copie</li><li>Wi-Fi</li><li>Installation</li>
+  </ol>
+
+  <!-- 0: intro -->
+  <section class="card" data-screen="0">
+    <h2>Remettre en route l'alarme Qiara</h2>
+    <p>Qiara a fermé et son alarme ne fonctionne plus. OpenQiara la remet en route avec votre caméra et vos détecteurs, sans abonnement et sans compte à créer. Vous la pilotez depuis la page web de la caméra, ou depuis Home Assistant ou l'app Maison d'Apple.</p>
+    <p>L'installateur travaille sur la carte mémoire de la caméra. Il en fait d'abord une copie, pour pouvoir revenir en arrière.</p>
+    <p>Il vous faut :</p>
+    <ul>
+      <li>deux tournevis, dont un plat pour faire levier</li>
+      <li>un lecteur de carte microSD (intégré à l'ordinateur, ou un adaptateur USB)</li>
+      <li>le nom et le mot de passe du Wi-Fi</li>
+      <li>4 Go de place libre et une connexion internet</li>
+      <li>environ 10 minutes</li>
+    </ul>
+    <div class="actions"><button class="primary" onclick="go(1)">Commencer</button></div>
+  </section>
+
+  <!-- 1: open the camera -->
+  <section class="card" data-screen="1" hidden>
+    <h2>Ouvrir la caméra et sortir la carte</h2>
+    <div class="photos">
+      <img src="images/cam-arriere-vis.jpg" alt="Arrière de la caméra : la vis à côté de la charnière">
+      <img src="images/cam-socle-jonction.jpg" alt="Jonction du socle et du corps : l'encoche où faire levier">
+    </div>
+    <ol>
+      <li>Débranchez la caméra.</li>
+      <li>Retirez la vis à l'arrière, à côté de la charnière chromée (photo de gauche).</li>
+      <li>Séparez le corps du socle : glissez le tournevis plat dans l'encoche et faites levier (photo de droite).</li>
+      <li>Sortez la carte mémoire, en notant dans quel sens elle était insérée.</li>
+    </ol>
+    <p class="muted">Photo de l'emplacement de la carte à venir.</p>
+    <div class="actions">
+      <button onclick="go(0)">Retour</button>
+      <button class="primary" onclick="go(2)">La carte est sortie</button>
+    </div>
+  </section>
+
+  <!-- 2: card -->
+  <section class="card" data-screen="2" hidden>
+    <h2>Choisir la carte</h2>
+    <p class="muted">Insérez la carte de la caméra dans l'ordinateur.</p>
+    <div id="cards"></div>
+    <p id="no-card" class="note" hidden>Aucune carte trouvée. Insérez la carte, puis actualisez.</p>
+    <p class="muted" id="card-wait" hidden>L'ordinateur demande son mot de passe pour ouvrir la carte…</p>
+    <p class="note error" id="card-err" hidden></p>
+    <div class="actions">
+      <button onclick="loadCards()">Actualiser</button>
+      <button class="primary" id="card-next" onclick="chooseCard()" disabled>Continuer</button>
+    </div>
+  </section>
+
+  <!-- 3: backup -->
+  <section class="card" data-screen="3" hidden>
+    <h2>Copier la carte</h2>
+    <p>La carte contient des codes propres à cette caméra, qu'on ne trouve nulle part ailleurs. Avec la copie, vous pourrez revenir en arrière ou réparer la caméra.</p>
+    <p class="muted">Elle sera rangée dans : <code id="folder"></code></p>
+    <div id="backup-run" hidden>
+      <div class="bar"><div id="backup-bar"></div></div>
+      <p class="muted" id="backup-text"></p>
+    </div>
+    <p class="note ok" id="backup-ok" hidden></p>
+    <p class="note error" id="backup-err" hidden></p>
+    <div class="actions">
+      <button onclick="go(2)" id="backup-back">Retour</button>
+      <button class="primary" id="backup-start" onclick="backup()">Copier la carte</button>
+      <button class="primary" id="backup-next" onclick="go(4)" hidden>Continuer</button>
+    </div>
+  </section>
+
+  <!-- 4: settings -->
+  <section class="card" data-screen="4" hidden>
+    <h2>Wi-Fi de la caméra</h2>
+    <p class="muted">La caméra s'y connecte seule en démarrant. Elle ne capte que le Wi-Fi 2,4 GHz : si la box a deux réseaux, prenez celui dont le nom ne contient pas « 5G ».</p>
+    <label for="ssid">Nom du réseau</label>
+    <input type="text" id="ssid" autocomplete="off" oninput="checkSettings()">
+    <label for="pass">Mot de passe</label>
+    <input type="password" id="pass" autocomplete="off" oninput="checkSettings()">
+    <label class="check"><input type="checkbox" onchange="pass.type = this.checked ? 'text' : 'password'"> Afficher le mot de passe</label>
+    <details>
+      <summary>Avancé : clé de dépannage</summary>
+      <p class="muted" style="margin-top:8px">Une clé de dépannage est créée et rangée avec la copie de la carte. Pour utiliser votre propre clé SSH, collez ici sa clé publique :</p>
+      <textarea id="sshkey" placeholder="ssh-ed25519 AAAA…"></textarea>
+    </details>
+    <p class="note" style="margin-top:16px">La carte va être réécrite. Si OpenQiara y est déjà installé, ses réglages et ses détecteurs seront à refaire.</p>
+    <div class="actions">
+      <button onclick="go(3)">Retour</button>
+      <button class="primary" id="install-start" onclick="install()" disabled>Installer</button>
+    </div>
+  </section>
+
+  <!-- 5: install -->
+  <section class="card" data-screen="5" hidden>
+    <h2>Installation</h2>
+    <ul class="tasks">
+      <li id="t-download">Téléchargement d'OpenQiara</li>
+      <li id="t-prepare">Écriture sur la carte et vérification</li>
+    </ul>
+    <div class="bar busy" id="install-bar"><div></div></div>
+    <p class="note error" id="install-err" hidden></p>
+    <div class="actions" id="install-actions" hidden>
+      <button onclick="go(4)">Retour</button>
+      <button class="primary" onclick="install()">Réessayer</button>
+    </div>
+  </section>
+
+  <!-- 6: done -->
+  <section class="card" data-screen="6" hidden>
+    <h2>C'est prêt</h2>
+    <ol>
+      <li>Éjectez la carte de l'ordinateur.</li>
+      <li>Remettez-la dans la caméra, dans le même sens, puis refermez la caméra.</li>
+      <li>Branchez la caméra et attendez environ une minute.</li>
+      <li>Ouvrez <a href="http://openqiara.local" onclick="openURL(this.href); return false">http://openqiara.local</a>. Si la page ne s'ouvre pas, cherchez la caméra dans la liste des appareils connectés de votre box.</li>
+    </ol>
+    <p class="note">Gardez le dossier <code id="done-folder"></code> : il contient la copie de la carte<span id="done-key"> et la clé de dépannage</span>.</p>
+  </section>
+</main>
+
+<script>
+// In the browser (Linux), links open in a new tab; the window binds its own.
+window.openURL = window.openURL || (u => window.open(u, "_blank"));
+const token = new URLSearchParams(location.search).get('t');
+let state = {}, cards = [], screen = 0, selected = null, polling = null;
+
+async function api(path, body) {
+  const r = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'X-Token': token, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) throw new Error((await r.text()).trim());
+  return r.json();
+}
+
+function go(n) {
+  screen = n;
+  if (n === 2) loadCards();
+  document.querySelectorAll('[data-screen]').forEach(s => s.hidden = +s.dataset.screen !== n);
+  document.querySelectorAll('#steps li').forEach((li, i) => {
+    li.className = i + 1 === n ? 'active' : i + 1 < n ? 'past' : '';
+  });
+  render();
+}
+
+function size(bytes) { return (bytes / 1e9).toFixed(1).replace('.', ',') + ' Go'; }
+function el(id) { return document.getElementById(id); }
+
+async function loadCards() {
+  cards = await api('/api/cards', {});
+  render();
+}
+
+async function chooseCard() {
+  el('card-next').disabled = true;
+  el('card-err').hidden = true;
+  el('card-wait').hidden = false;
+  try {
+    await api('/api/access', { card: selected });
+    go(3);
+  } catch (e) {
+    el('card-err').textContent = e.message;
+    el('card-err').hidden = false;
+  } finally {
+    el('card-wait').hidden = true;
+    render();
+  }
+}
+
+async function refresh() {
+  state = await api('/api/state');
+  render();
+}
+
+function render() {
+  el('cards').innerHTML = '';
+  for (const c of cards) {
+    const l = document.createElement('label');
+    l.className = 'choice';
+    l.innerHTML = '<input type="radio" name="card"><span><strong></strong><br><span class="muted"></span></span>';
+    l.querySelector('strong').textContent = c.name;
+    l.querySelector('.muted').textContent = size(c.size);
+    const input = l.querySelector('input');
+    input.checked = selected === c.id;
+    input.onchange = () => { selected = c.id; el('card-err').hidden = true; render(); };
+    el('cards').append(l);
+  }
+  el('no-card').hidden = cards.length > 0;
+  el('card-next').disabled = !cards.some(c => c.id === selected);
+  el('folder').textContent = el('done-folder').textContent = state.folder || '';
+
+  const st = state.status || {};
+  const saved = (state.backed_up || {})[selected];
+  const backingUp = st.task === 'backup' && st.running;
+  el('backup-run').hidden = !backingUp;
+  if (backingUp) {
+    const pct = st.total ? Math.floor(st.done * 100 / st.total) : 0;
+    el('backup-bar').style.width = pct + '%';
+    el('backup-text').textContent = `${pct} % · ${size(st.done)} sur ${size(st.total)}`;
+  }
+  el('backup-ok').hidden = !saved;
+  el('backup-ok').textContent = saved ? 'Copie terminée : ' + saved : '';
+  const backupErr = st.task === 'backup' && !st.running && st.error;
+  el('backup-err').hidden = !backupErr;
+  el('backup-err').textContent = backupErr ? 'Copie impossible : ' + st.error : '';
+  el('backup-start').hidden = !!saved;
+  el('backup-start').disabled = backingUp;
+  el('backup-back').disabled = backingUp;
+  el('backup-next').hidden = !saved;
+
+  if (st.task === 'install') {
+    const order = ['download', 'prepare', 'done'];
+    const at = order.indexOf(st.step);
+    ['download', 'prepare'].forEach((s, i) => {
+      el('t-' + s).className = i < at ? 'ok' : i === at && st.running ? 'run' : '';
+    });
+    el('install-bar').hidden = !st.running;
+    el('install-err').hidden = !st.error;
+    el('install-err').textContent = st.error ? 'Installation impossible : ' + st.error : '';
+    el('install-actions').hidden = st.running || !st.error;
+    if (st.step === 'done' && screen === 5) go(6);
+  }
+  el('done-key').hidden = !state.key_path;
+}
+
+function poll() {
+  clearInterval(polling);
+  polling = setInterval(async () => {
+    await refresh();
+    if (!state.status.running) clearInterval(polling);
+  }, 500);
+}
+
+async function backup() {
+  try { await api('/api/backup', { card: selected }); poll(); }
+  catch (e) { alert(e.message); }
+}
+
+function checkSettings() {
+  el('install-start').disabled = !el('ssid').value || !el('pass').value;
+}
+
+async function install() {
+  go(5);
+  try {
+    await api('/api/install', {
+      card: selected, wifi_ssid: el('ssid').value, wifi_pass: el('pass').value, ssh_key: el('sshkey').value,
+    });
+    poll();
+  } catch (e) { alert(e.message); go(4); }
+}
+
+refresh();
+</script>
+</body>
+</html>
