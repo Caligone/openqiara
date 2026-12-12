@@ -2,30 +2,44 @@
 // scripts/sd_setup*.sh do with debugfs and mke2fs, in Go, so that one
 // installer runs on every OS (#95).
 //
-// It works on a path: an image of the card, or the card's raw device, which
-// opening is the caller's business (rights, unmounting).
+// The card is any io.ReaderAt and io.WriterAt: an image file, or the card's
+// raw device opened by the caller. go-diskfs only ever works on temporary
+// files; the card itself is read and written in large aligned blocks, as raw
+// devices on macOS and Windows want, and only once everything is built and
+// checked.
 package sdcard
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
 	"debug/elf"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	pathpkg "path"
 	"strings"
 
-	diskfs "github.com/diskfs/go-diskfs"
-	"github.com/diskfs/go-diskfs/disk"
+	"github.com/diskfs/go-diskfs/backend/file"
 	"github.com/diskfs/go-diskfs/filesystem"
 	"github.com/diskfs/go-diskfs/filesystem/ext4"
 )
 
-// The card holds the rootfs, /data and /media, in this order.
+// Card is the SD card, or an image of it.
+type Card interface {
+	io.ReaderAt
+	io.WriterAt
+}
+
+// ErrNotQiara: the card does not come from a Qiara camera.
+var ErrNotQiara = errors.New("cette carte ne vient pas d'une caméra Qiara")
+
 const (
-	rootfsPart = 1
-	dataPart   = 2
-	rcSPath    = "etc/init.d/rcS.real" // go-diskfs paths: no leading /
+	sector  = 512
+	chunk   = 1 << 20               // card I/O unit: a multiple of any sector size
+	rcSPath = "etc/init.d/rcS.real" // go-diskfs paths: no leading /
 )
 
 // Install is what goes on the card.
@@ -40,98 +54,183 @@ type Install struct {
 func (in Install) validate() error {
 	f, err := elf.NewFile(bytes.NewReader(in.Daemon))
 	if err != nil || f.Machine != elf.EM_ARM {
-		return errors.New("openqiarad: not a binary for the camera (32-bit ARM)")
+		return errors.New("le programme téléchargé n'est pas fait pour la caméra")
 	}
 	if len(in.BootSh) == 0 {
-		return errors.New("boot.sh missing")
+		return errors.New("script de démarrage manquant")
 	}
 	if in.WifiSSID == "" || in.WifiPass == "" {
-		return errors.New("Wi-Fi network and password required")
+		return errors.New("nom et mot de passe du Wi-Fi requis")
 	}
 	// The camera reads the Wi-Fi files line by line: a line break would cut
 	// them in silence.
 	if strings.ContainsAny(in.WifiSSID+in.WifiPass, "\r\n") {
-		return errors.New("Wi-Fi network or password with a line break")
+		return errors.New("le nom ou le mot de passe du Wi-Fi contient un retour à la ligne")
 	}
-	if len(bytes.TrimSpace(in.SSHPubKey)) == 0 {
-		return errors.New("SSH public key required: without it, nobody can log into the camera")
+	key := string(bytes.TrimSpace(in.SSHPubKey))
+	if !strings.HasPrefix(key, "ssh-ed25519 ") && !strings.HasPrefix(key, "ssh-rsa ") && !strings.HasPrefix(key, "ecdsa-sha2-") {
+		return errors.New("clé SSH publique invalide : elle commence par ssh-ed25519, ssh-rsa ou ecdsa-sha2-")
 	}
 	return nil
 }
 
-// Prepare installs OpenQiara on the card at path: patches the rootfs's boot
-// script, recreates /data with the install's files, then reads them back.
-// Running it again on a prepared card is safe.
-func Prepare(path string, in Install) (err error) {
+// partition is a span of the card, in bytes.
+type partition struct{ start, size int64 }
+
+// partitions reads the card's MBR. A Qiara card holds the rootfs, /data and
+// /media, in this order, all Linux partitions.
+func partitions(card io.ReaderAt) (rootfs, data partition, err error) {
+	// 4 KiB, not just the MBR's 512 bytes: a raw device reads whole sectors.
+	mbr := make([]byte, 4096)
+	if _, err := card.ReadAt(mbr, 0); err != nil {
+		return rootfs, data, fmt.Errorf("lecture de la carte : %w", err)
+	}
+	if mbr[510] != 0x55 || mbr[511] != 0xaa {
+		return rootfs, data, ErrNotQiara
+	}
+	var parts []partition
+	for i := range 3 {
+		e := mbr[446+16*i:]
+		if e[4] != 0x83 { // Linux
+			return rootfs, data, ErrNotQiara
+		}
+		parts = append(parts, partition{
+			start: int64(binary.LittleEndian.Uint32(e[8:])) * sector,
+			size:  int64(binary.LittleEndian.Uint32(e[12:])) * sector,
+		})
+	}
+	for _, p := range parts[:2] {
+		if p.start%chunk != 0 || p.size%chunk != 0 {
+			return rootfs, data, fmt.Errorf("%w : partitions pas alignées sur 1 Mio", ErrNotQiara)
+		}
+	}
+	return parts[0], parts[1], nil
+}
+
+// Prepare installs OpenQiara on the card: patches the rootfs's boot script
+// and recreates /data with the install's files. Both are built in temporary
+// files and checked first; the card is then written, /data before the boot
+// script, so that a card cut short still boots, and read back. Running it
+// again on a prepared card is safe.
+func Prepare(card Card, in Install) error {
 	if err := in.validate(); err != nil {
 		return err
 	}
-	d, err := diskfs.Open(path, diskfs.WithOpenMode(diskfs.ReadWrite))
+	rootfsPart, dataPart, err := partitions(card)
 	if err != nil {
-		return fmt.Errorf("open %s: %w", path, err)
+		return err
 	}
-	// Closing flushes the writes to the card: its error is the install's.
-	defer func() {
-		if cerr := d.Close(); err == nil && cerr != nil {
-			err = fmt.Errorf("close %s: %w", path, cerr)
-		}
-	}()
 
-	if err := patchRootfs(d); err != nil {
+	rootfs, err := os.CreateTemp("", "openqiara-rootfs-*.img")
+	if err != nil {
 		return err
 	}
-	if err := writeData(d, in); err != nil {
+	defer func() { _ = rootfs.Close(); _ = os.Remove(rootfs.Name()) }()
+	sums, err := copyOut(rootfs, card, rootfsPart)
+	if err != nil {
 		return err
 	}
-	return verify(d, in)
+	if err := patchRootfs(rootfs, rootfsPart.size); err != nil {
+		return err
+	}
+
+	data, err := os.CreateTemp("", "openqiara-data-*.img")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = data.Close(); _ = os.Remove(data.Name()) }()
+	if err := buildData(data, dataPart.size, in); err != nil {
+		return err
+	}
+
+	// Nothing has touched the card so far.
+	if err := copyIn(card, dataPart, data, nil); err != nil {
+		return err
+	}
+	return copyIn(card, rootfsPart, rootfs, sums)
 }
 
-// patchRootfs applies PatchRcS to the rootfs's boot script, which also
-// tells a Qiara card from any other.
-func patchRootfs(d *disk.Disk) error {
-	if !hasPartitions(d, 3) {
-		return errors.New("not a Qiara camera card: 3 partitions expected")
+// copyOut copies a partition of the card to f, and returns each chunk's
+// hash, to write back only what changes.
+func copyOut(f *os.File, card io.ReaderAt, p partition) ([][32]byte, error) {
+	buf := make([]byte, chunk)
+	var sums [][32]byte
+	for off := int64(0); off < p.size; off += chunk {
+		if _, err := card.ReadAt(buf, p.start+off); err != nil {
+			return nil, fmt.Errorf("lecture de la carte : %w", err)
+		}
+		if _, err := f.WriteAt(buf, off); err != nil {
+			return nil, err
+		}
+		sums = append(sums, sha256.Sum256(buf))
 	}
-	fs, err := d.GetFilesystem(rootfsPart)
+	return sums, nil
+}
+
+// copyIn writes f to a partition of the card, the chunks whose hash differs
+// from sums (all, when sums is nil), then reads them back.
+func copyIn(card Card, p partition, f *os.File, sums [][32]byte) error {
+	buf, back := make([]byte, chunk), make([]byte, chunk)
+	for i, off := 0, int64(0); off < p.size; i, off = i+1, off+chunk {
+		if _, err := f.ReadAt(buf, off); err != nil {
+			return err
+		}
+		if sums != nil && sha256.Sum256(buf) == sums[i] {
+			continue
+		}
+		if _, err := card.WriteAt(buf, p.start+off); err != nil {
+			return fmt.Errorf("écriture sur la carte : %w", err)
+		}
+		if _, err := card.ReadAt(back, p.start+off); err != nil || !bytes.Equal(back, buf) {
+			return errors.New("la carte ne relit pas ce qui vient d'y être écrit : carte ou lecteur défaillant")
+		}
+	}
+	return nil
+}
+
+// patchRootfs applies patchRcS to the rootfs image f.
+func patchRootfs(f *os.File, size int64) error {
+	sb := make([]byte, 128)
+	if _, err := f.ReadAt(sb, 1024); err != nil {
+		return err
+	}
+	if binary.LittleEndian.Uint16(sb[0x38:]) != 0xef53 {
+		return ErrNotQiara
+	}
+	if err := replayJournal(f); err != nil {
+		return err
+	}
+	fs, err := ext4.Read(file.New(f, false), size, 0, sector)
 	if err != nil {
-		return fmt.Errorf("not a Qiara camera card: rootfs unreadable: %w", err)
+		return fmt.Errorf("%w : système illisible (%v)", ErrNotQiara, err)
 	}
 	rc, err := fs.ReadFile(rcSPath)
 	if err != nil {
-		return fmt.Errorf("not a Qiara camera card: /%s missing", rcSPath)
+		return fmt.Errorf("%w : /%s manquant", ErrNotQiara, rcSPath)
 	}
-	patched, changed := PatchRcS(rc)
+	patched, changed := patchRcS(rc)
 	if !changed {
 		return nil
 	}
-	return put(fs, rcSPath, patched, 0o755)
-}
-
-// hasPartitions tells whether the card has at least n partitions; an MBR
-// table lists its 4 slots, empty or not.
-func hasPartitions(d *disk.Disk, n int) bool {
-	t, err := d.GetPartitionTable()
-	if err != nil {
-		return false
+	if err := put(fs, rcSPath, patched, 0o755); err != nil {
+		return err
 	}
-	for _, p := range t.GetPartitions() {
-		if p.GetSize() > 0 {
-			n--
-		}
+	if got, err := fs.ReadFile(rcSPath); err != nil || !bytes.Equal(got, patched) {
+		return errors.New("vérification du script de démarrage : contenu différent")
 	}
-	return n <= 0
+	return nil
 }
 
 // autostart starts OpenQiara at boot, as sd_setup.sh adds it.
 const autostart = "\n\n# === OpenQiara autostart (added by sd_setup) ===\n" +
 	"[ -x /data/boot.sh ] && /data/boot.sh >> /data/boot_debug.log 2>&1 &\n"
 
-// PatchRcS patches the camera's boot script, and tells whether it changed:
+// patchRcS patches the camera's boot script, and tells whether it changed:
 //   - keep the journal on /data: the stock script strips it at each boot,
 //     and a power cut then lets e2fsck -y gut the partition. Also drops
 //     e2fsck's -c, a badblocks scan that wears the card at each boot.
 //   - start OpenQiara at boot.
-func PatchRcS(rc []byte) ([]byte, bool) {
+func patchRcS(rc []byte) ([]byte, bool) {
 	s := string(rc)
 	s = strings.ReplaceAll(s, "tune2fs -O ^has_journal", "tune2fs -O has_journal")
 	s = strings.ReplaceAll(s, "e2fsck -c -y -f /dev/mmcblk0p2", "e2fsck -y -f /dev/mmcblk0p2")
@@ -141,17 +240,15 @@ func PatchRcS(rc []byte) ([]byte, bool) {
 	return []byte(s), s != string(rc)
 }
 
-// files is what /data holds, with each file's mode.
-func (in Install) files() []struct {
+// dataFile is a file of /data.
+type dataFile struct {
 	name string
 	data []byte
 	mode os.FileMode
-} {
-	return []struct {
-		name string
-		data []byte
-		mode os.FileMode
-	}{
+}
+
+func (in Install) files() []dataFile {
+	return []dataFile{
 		{"openqiarad", in.Daemon, 0o755},
 		{"boot.sh", in.BootSh, 0o755},
 		{"wifi_ssid", []byte(in.WifiSSID), 0o644},
@@ -163,43 +260,36 @@ func (in Install) files() []struct {
 	}
 }
 
-// writeData recreates /data, as sd_setup.sh does with mke2fs: 4 KiB blocks
-// for the daemon binary, few inodes, and a journal so that a power cut does
-// not wipe the partition.
-func writeData(d *disk.Disk, in Install) error {
-	p, err := d.GetPartition(dataPart)
-	if err != nil {
-		return fmt.Errorf("/data partition: %w", err)
+// buildData builds /data in f, as sd_setup.sh does with mke2fs: 4 KiB
+// blocks for the daemon binary, few inodes, and a journal so that a power
+// cut does not wipe the partition. Then reads the files back.
+func buildData(f *os.File, size int64, in Install) error {
+	if err := f.Truncate(size); err != nil {
+		return err
 	}
-	fs, err := ext4.Create(d.Backend, p.GetSize(), p.GetStart(), d.LogicalBlocksize,
-		&ext4.Params{SectorsPerBlock: uint8(4096 / d.LogicalBlocksize), InodeCount: 128,
+	fs, err := ext4.Create(file.New(f, false), size, 0, sector,
+		&ext4.Params{SectorsPerBlock: 4096 / sector, InodeCount: 128,
 			// Room to grow the fs needs backup groups, which 20 MB in 4 KiB
 			// blocks does not have; /data never grows.
 			Features: []ext4.FeatureOpt{ext4.WithFeatureReservedGDTBlocksForExpansion(false)}})
 	if err != nil {
-		return fmt.Errorf("format /data: %w", err)
+		return fmt.Errorf("création de /data : %w", err)
 	}
-	for _, f := range in.files() {
-		if err := put(fs, f.name, f.data, f.mode); err != nil {
+	for _, df := range in.files() {
+		if err := put(fs, df.name, df.data, df.mode); err != nil {
+			if strings.Contains(err.Error(), "allocate") {
+				return errors.New("le programme ne tient pas dans la partition /data de la carte")
+			}
 			return err
 		}
 	}
-	return nil
-}
-
-// verify reads the install back from the card.
-func verify(d *disk.Disk, in Install) error {
-	fs, err := d.GetFilesystem(dataPart)
-	if err != nil {
-		return fmt.Errorf("verify /data: %w", err)
-	}
-	for _, f := range in.files() {
-		got, err := fs.ReadFile(f.name)
-		if err != nil || !bytes.Equal(got, f.data) {
-			return fmt.Errorf("verify /data/%s: content differs", f.name)
+	for _, df := range in.files() {
+		got, err := fs.ReadFile(df.name)
+		if err != nil || !bytes.Equal(got, df.data) {
+			return fmt.Errorf("vérification de /data/%s : contenu différent", df.name)
 		}
-		if st, err := fs.Stat(f.name); err != nil || st.Mode().Perm() != f.mode {
-			return fmt.Errorf("verify /data/%s: mode differs", f.name)
+		if st, err := fs.Stat(df.name); err != nil || st.Mode().Perm() != df.mode {
+			return fmt.Errorf("vérification de /data/%s : droits différents", df.name)
 		}
 	}
 	return nil
@@ -210,7 +300,20 @@ func verify(d *disk.Disk, in Install) error {
 // leading /, its other methods none.
 func put(fs filesystem.FileSystem, name string, data []byte, mode os.FileMode) error {
 	path := "/" + name
-	_ = fs.Remove(path)
+	// Its Stat error for a missing file is not fs.ErrNotExist: the parent
+	// directory tells instead.
+	entries, err := fs.ReadDir(pathpkg.Dir(name))
+	if err != nil {
+		return fmt.Errorf("read %s: %w", pathpkg.Dir(name), err)
+	}
+	for _, e := range entries {
+		if e.Name() != pathpkg.Base(name) {
+			continue
+		}
+		if err := fs.Remove(path); err != nil {
+			return fmt.Errorf("remove %s: %w", path, err)
+		}
+	}
 	f, err := fs.OpenFile(path, os.O_CREATE|os.O_RDWR)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", path, err)
@@ -228,40 +331,49 @@ func put(fs filesystem.FileSystem, name string, data []byte, mode os.FileMode) e
 	return nil
 }
 
-// Backup copies the card at src to the image dst, reporting the bytes done
-// so far. The card holds the only copy of the camera's keys: it is saved
-// before anything is written.
-func Backup(dst, src string, progress func(done int64)) error {
-	in, err := os.Open(src)
+// Backup copies the size bytes of the card to the image dst, reporting the
+// bytes done. The card holds the only copy of the camera's keys: it is saved
+// before anything is written. The image only takes its name once complete.
+func Backup(ctx context.Context, dst string, card io.ReaderAt, size int64, progress func(done, total int64)) error {
+	if _, err := os.Stat(dst); err == nil {
+		return fmt.Errorf("copie de la carte : %s existe déjà", dst)
+	}
+	part := dst + ".part"
+	out, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
-		return fmt.Errorf("open %s: %w", src, err)
+		return fmt.Errorf("création de la copie : %w", err)
 	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	err = backup(ctx, out, card, size, progress)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(part, dst)
+	}
 	if err != nil {
-		return fmt.Errorf("create %s: %w", dst, err)
+		_ = os.Remove(part)
+		return fmt.Errorf("copie de la carte : %w", err)
 	}
-	if _, err := io.Copy(out, io.TeeReader(in, &counter{report: progress})); err != nil {
-		_ = out.Close()
-		return fmt.Errorf("backup: %w", err)
-	}
-	if err := out.Sync(); err != nil {
-		_ = out.Close()
-		return fmt.Errorf("backup: %w", err)
-	}
-	return out.Close()
+	return nil
 }
 
-// counter reports the bytes written through it so far.
-type counter struct {
-	done   int64
-	report func(int64)
-}
-
-func (c *counter) Write(b []byte) (int, error) {
-	c.done += int64(len(b))
-	if c.report != nil {
-		c.report(c.done)
+func backup(ctx context.Context, out *os.File, card io.ReaderAt, size int64, progress func(done, total int64)) error {
+	buf := make([]byte, chunk)
+	for done := int64(0); done < size; {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n := min(int64(chunk), size-done)
+		if _, err := card.ReadAt(buf[:n], done); err != nil {
+			return err
+		}
+		if _, err := out.Write(buf[:n]); err != nil {
+			return err
+		}
+		done += n
+		if progress != nil {
+			progress(done, size)
+		}
 	}
-	return len(b), nil
+	return out.Sync()
 }
