@@ -41,6 +41,19 @@ const (
 // statusTopic is where the camera says whether it is on the broker.
 func statusTopic(prefix string) string { return prefix + "/status" }
 
+// sensorAvailability makes a sensor's entities follow its radio link, read
+// from the state it already publishes: unavailable once the sensor has been
+// silent past its limit. Alarmo ignores an unavailable sensor unless told
+// to trigger on it ("Trigger when unavailable", off by default).
+func sensorAvailability(prefix string, sensorID int) []availabilityItem {
+	return []availabilityItem{{
+		Topic:               stateTopic(prefix, sensorID),
+		PayloadAvailable:    statusOnline,
+		PayloadNotAvailable: statusOffline,
+		ValueTemplate:       "{{ '" + statusOnline + "' if value_json.reachable else '" + statusOffline + "' }}",
+	}}
+}
+
 // cameraAvailability makes an entity follow the camera's status topic.
 func cameraAvailability(prefix string) []availabilityItem {
 	return []availabilityItem{{Topic: statusTopic(prefix), PayloadAvailable: statusOnline, PayloadNotAvailable: statusOffline}}

@@ -173,6 +173,17 @@ Quand `alarm.mode = "alarmo"` :
 (heartbeat toutes les ~12 h). Une porte dont la pile est morte est donc
 signalée au plus tard le lendemain.
 
+Toutes les entités d'un capteur (état, batterie, température) suivent
+`reachable` comme disponibilité : un capteur muet passe `unavailable`
+dans Home Assistant. Une sirène aux piles mortes ne sonnera pas (#90),
+une automatisation sur `unavailable` permet d'être prévenu. Elles ne
+suivent pas `openqiara/status` : une cam qui perd le broker ferait sinon
+passer tous les capteurs `unavailable` d'un coup.
+
+Alarmo ignore un capteur `unavailable`, sauf si l'option « Trigger when
+unavailable » du capteur est cochée (décochée par défaut) : armé, il
+déclenche alors l'alarme, et désarmé, il bloque l'armement.
+
 Pour chaque capteur, une entité batterie, et une entité température créée
 au premier relevé (un capteur qui n'en envoie jamais n'en a pas) :
 ```

@@ -239,9 +239,10 @@ func TestHAPublisher_ImplementsPublisher(t *testing.T) {
 	var _ Publisher = (*HAPublisher)(nil)
 }
 
-// The camera's own entities follow <prefix>/status; the alarm's sensors never
-// do (Alarmo would see them unavailable when the broker coughs).
-func TestAvailability_CameraEntitiesOnly(t *testing.T) {
+// The camera's own entities follow <prefix>/status. A sensor's entities
+// follow its own radio link, never the camera's status: Alarmo would see
+// every sensor unavailable when the broker coughs (#90).
+func TestAvailability(t *testing.T) {
 	_, shutter := ShutterDiscoveryPayload("openqiara")
 	_, iv := IVDetectionDiscoveryPayload("openqiara", "human")
 	for name, raw := range map[string][]byte{"shutter": shutter, "iv": iv} {
@@ -257,15 +258,18 @@ func TestAvailability_CameraEntitiesOnly(t *testing.T) {
 		}
 	}
 
-	for _, typ := range []string{"DWS", "PIR", "SRN"} {
-		s := camera.Sensor{ID: 1, Type: typ}
-		p, _ := buildDiscoveryPayload("openqiara", s)
-		if p.Availability != nil {
-			t.Errorf("%s: alarm sensor must have no availability", typ)
+	for _, typ := range []string{"DWS", "PIR", "SRN", "KPD"} {
+		s := camera.Sensor{ID: 1, Type: typ, Temperature: new(20)}
+		var all []discoveryPayload
+		if p, ok := buildDiscoveryPayload("openqiara", s); ok {
+			all = append(all, p)
 		}
 		for _, e := range buildExtraDiscoveryTopics("openqiara", s) {
-			if e.Payload.Availability != nil {
-				t.Errorf("%s: extra %s must have no availability", typ, e.Topic)
+			all = append(all, e.Payload)
+		}
+		for _, p := range all {
+			if len(p.Availability) != 1 || p.Availability[0].Topic != "openqiara/sensor/1/state" {
+				t.Errorf("%s %s: availability = %+v, want the sensor's state topic only", typ, p.UniqueID, p.Availability)
 			}
 		}
 	}

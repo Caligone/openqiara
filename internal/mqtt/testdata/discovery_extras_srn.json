@@ -2,6 +2,14 @@
   {
     "topic": "homeassistant/sensor/openqiara_32_battery/config",
     "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/32/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
       "device": {
         "identifiers": [
           "openqiara_32"

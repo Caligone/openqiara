@@ -95,6 +95,7 @@ func buildDiscoveryPayload(prefix string, sensor camera.Sensor) (discoveryPayloa
 		PayloadOff:             "false",
 		JSONAttributesTopic:    st,
 		JSONAttributesTemplate: `{"battery": {{ value_json.battery }}, "reachable": {{ value_json.reachable | lower }}}`,
+		Availability:           sensorAvailability(prefix, sensor.ID),
 		Device:                 sensorDevice(sensor),
 	}
 
@@ -166,6 +167,7 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 			StateTopic:          st,
 			ValueTemplate:       "{{ value_json.battery }}",
 			JSONAttributesTopic: st,
+			Availability:        sensorAvailability(prefix, sensor.ID),
 			Device:              device,
 		},
 	})
@@ -195,6 +197,7 @@ func temperatureDiscovery(prefix string, sensor camera.Sensor) (string, discover
 		StateTopic:          st,
 		ValueTemplate:       "{{ value_json.temperature if value_json.temperature is defined else None }}",
 		JSONAttributesTopic: st,
+		Availability:        sensorAvailability(prefix, sensor.ID),
 		Device:              sensorDevice(sensor),
 	}
 }
