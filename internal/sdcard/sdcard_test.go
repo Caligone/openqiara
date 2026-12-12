@@ -134,7 +134,8 @@ func TestPrepare(t *testing.T) {
 	}
 	// A card from a camera Qiara ran: /data holds fbxhome's state, kept,
 	// and its log, not kept.
-	putData(t, path, map[string]string{"fbxhome.xml.3": `<state counter="7"/>`, "fbxhome.log": "log"})
+	putData(t, path, map[string]string{"fbxhome.xml.3": `<state counter="7"/>`, "fbxhome.log": "log",
+		"openqiara.json": `{"camera_id":"salon"}`, "homekit/keypair": "kp", "wifi_ssid": "OldWifi"})
 	// Twice: the boot script keeps a single autostart, /data is rewritten.
 	if err := prepare(t, path, in); err != nil {
 		t.Fatalf("Prepare again: %v", err)
@@ -161,11 +162,14 @@ func TestPrepare(t *testing.T) {
 	if _, err := data.ReadFile("fbxhome.log"); err == nil {
 		t.Error("/data/fbxhome.log kept")
 	}
-	for _, df := range append(in.files(), dataFile{"fbxhome.xml.3", []byte(`<state counter="7"/>`), 0o644}) {
+	for _, df := range append(in.files(),
+		dataFile{"fbxhome.xml.3", []byte(`<state counter="7"/>`), 0o644},
+		dataFile{"openqiara.json", []byte(`{"camera_id":"salon"}`), 0o600},
+		dataFile{"homekit/keypair", []byte("kp"), 0o640}) {
 		got, err := data.ReadFile(df.name)
 		st, serr := data.Stat(df.name)
 		if err != nil || serr != nil || !bytes.Equal(got, df.data) || st.Mode().Perm() != df.mode {
-			t.Errorf("/data/%s: %q %v %v", df.name, got, err, serr)
+			t.Errorf("/data/%s: %q %v %v mode %v", df.name, got, err, serr, st.Mode())
 		}
 	}
 }
@@ -182,8 +186,16 @@ func putData(t *testing.T, path string, files map[string]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	modes := map[string]os.FileMode{"openqiara.json": 0o600, "homekit/keypair": 0o640}
 	for name, data := range files {
-		if err := put(fs, name, []byte(data), 0o644); err != nil {
+		if dir := filepath.Dir(name); dir != "." {
+			_ = fs.Mkdir(dir)
+		}
+		mode := modes[name]
+		if mode == 0 {
+			mode = 0o644
+		}
+		if err := put(fs, name, []byte(data), mode); err != nil {
 			t.Fatal(err)
 		}
 	}

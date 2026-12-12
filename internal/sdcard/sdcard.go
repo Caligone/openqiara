@@ -21,6 +21,7 @@ import (
 	"os"
 	pathpkg "path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/diskfs/go-diskfs/backend/file"
@@ -335,6 +336,13 @@ func buildData(f *os.File, size int64, files []dataFile) error {
 		return fmt.Errorf("création de /data : %w", err)
 	}
 	for _, df := range files {
+		if dir := pathpkg.Dir(df.name); dir != "." {
+			if _, err := fs.ReadDir(dir); err != nil {
+				if err := fs.Mkdir(dir); err != nil {
+					return fmt.Errorf("création de /data/%s : %w", dir, err)
+				}
+			}
+		}
 		if err := put(fs, df.name, df.data, df.mode); err != nil {
 			if strings.Contains(err.Error(), "allocate") {
 				return errors.New("le programme ne tient pas dans la partition /data de la carte")
@@ -354,11 +362,18 @@ func buildData(f *os.File, size int64, files []dataFile) error {
 	return nil
 }
 
-// keptName is what /data keeps across an install: fbxhome's state, which
-// openqiarad imports at its first start to serve the sensors Qiara paired
-// without pairing them again (camera.ImportFbxhomeRadio). The sensors' keys
-// are in the camera's radio chip, not on the card.
-var keptName = regexp.MustCompile(`^fbxhome\.xml\.[0-9]$`)
+// What /data keeps across an install, so that installing again only
+// changes the Wi-Fi and the program:
+//   - fbxhome's state, which openqiarad imports at its first start to serve
+//     the sensors Qiara paired without pairing them again
+//     (camera.ImportFbxhomeRadio); their keys are in the camera's radio
+//     chip, not on the card
+//   - openqiarad's config (sensors, settings), alarm state and HomeKit
+//     pairings
+var (
+	keptName = regexp.MustCompile(`^(fbxhome\.xml\.[0-9]|openqiara\.json|openqiara_alarm\.json)$`)
+	keptDirs = []string{"homekit"}
+)
 
 // keptFiles reads the files /data keeps from the card's /data. A /data it
 // cannot read, a new card's say, keeps nothing: the sensors are then paired
@@ -372,7 +387,7 @@ func keptFiles(card io.ReaderAt, p partition) []dataFile {
 	if _, err := copyOut(f, card, p); err != nil {
 		return nil
 	}
-	// Its journal too: the camera was unplugged while writing fbxhome's state.
+	// Its journal too: the camera was unplugged while writing its state.
 	if _, err := replayJournal(f); err != nil {
 		return nil
 	}
@@ -380,19 +395,28 @@ func keptFiles(card io.ReaderAt, p partition) []dataFile {
 	if err != nil {
 		return nil
 	}
-	entries, err := fs.ReadDir(".")
-	if err != nil {
-		return nil
-	}
 	var kept []dataFile
-	for _, e := range entries {
-		if !keptName.MatchString(e.Name()) {
-			continue
-		}
-		if b, err := fs.ReadFile(e.Name()); err == nil {
-			kept = append(kept, dataFile{e.Name(), b, 0o644})
+	var walk func(dir string, keep func(name string) bool)
+	walk = func(dir string, keep func(string) bool) {
+		entries, _ := fs.ReadDir(dir)
+		for _, e := range entries {
+			name := pathpkg.Join(dir, e.Name())
+			switch {
+			case e.IsDir() && slices.Contains(keptDirs, name):
+				walk(name, func(string) bool { return true })
+			case !e.Type().IsRegular() || !keep(e.Name()):
+			default:
+				info, err := fs.Stat(name) // its DirEntry.Info has no mode
+				if err != nil {
+					continue
+				}
+				if b, err := fs.ReadFile(name); err == nil {
+					kept = append(kept, dataFile{name, b, info.Mode().Perm()})
+				}
+			}
 		}
 	}
+	walk(".", keptName.MatchString)
 	return kept
 }
 
