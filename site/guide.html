@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guide · OpenQiara</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="header">
+  <div class="wrap">
+    <a class="brand" href="./">OpenQiara</a>
+    <nav>
+      <a href="./">Accueil</a>
+      <a href="guide.html" class="current">Guide</a>
+      <a href="https://github.com/Caligone/openqiara">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap guide">
+  <nav class="toc">
+    <a href="#ouvrir">1. Ouvrir la caméra</a>
+    <a href="#installer">2. Installer</a>
+    <a href="#demarrer">3. Démarrer</a>
+    <a href="#detecteurs">4. Les détecteurs</a>
+    <a href="#maison">5. Home Assistant, Apple</a>
+    <a href="#arriere">Revenir en arrière</a>
+    <a href="#problemes">Problèmes courants</a>
+  </nav>
+
+  <div>
+    <section id="ouvrir">
+      <h2>1. Ouvrir la caméra</h2>
+      <p>La carte mémoire est à l'intérieur de la caméra. Débranchez-la avant de commencer.</p>
+      <ol>
+        <li>Retirez la vis à l'arrière, sous le cache.</li>
+        <li>Glissez un tournevis plat dans la jonction entre le socle et le corps, puis faites levier doucement.</li>
+        <li>Sortez la carte de son emplacement.</li>
+      </ol>
+      <div class="photos">
+        <img src="images/cam-arriere-vis.jpg" alt="La vis à l'arrière de la caméra">
+        <img src="images/cam-socle-jonction.jpg" alt="La jonction entre le socle et le corps">
+      </div>
+      <div class="todo">Photo à venir : l'emplacement de la carte, une fois la caméra ouverte</div>
+    </section>
+
+    <section id="installer">
+      <h2>2. Installer</h2>
+      <p>Mettez la carte dans le lecteur de l'ordinateur, puis ouvrez l'installateur. Il vous guide :</p>
+      <ol>
+        <li><strong>La carte</strong> : choisissez-la dans la liste. L'ordinateur vous demande son mot de passe pour accéder à la carte.</li>
+        <li><strong>La copie</strong> : l'installateur copie toute la carte sur l'ordinateur, dans le dossier OpenQiara. Gardez cette copie : c'est elle qui permet de tout remettre comme avant.</li>
+        <li><strong>Le Wi-Fi</strong> : indiquez le nom et le mot de passe du Wi-Fi de la maison, celui en 2,4 GHz.</li>
+        <li><strong>L'installation</strong> : elle prend quelques minutes. Ne retirez pas la carte avant la fin.</li>
+      </ol>
+      <div class="note">Sur Mac, le premier lancement est bloqué : l'installateur ne vient pas de l'App Store. Fermez le message, ouvrez <em>Réglages Système</em>, puis <em>Confidentialité et sécurité</em>, et cliquez sur <em>Ouvrir quand même</em> en bas de la page.</div>
+      <div class="todo">Captures de l'installateur à venir</div>
+    </section>
+
+    <section id="demarrer">
+      <h2>3. Démarrer</h2>
+      <ol>
+        <li>Remettez la carte dans la caméra, refermez-la et revissez.</li>
+        <li>Branchez la caméra et attendez une minute.</li>
+        <li>Depuis un téléphone ou un ordinateur sur le même Wi-Fi, ouvrez <a href="http://openqiara.local">openqiara.local</a>.</li>
+        <li>Choisissez un mot de passe : il protège la page de la caméra.</li>
+      </ol>
+      <p>C'est depuis cette page que vous armez et désarmez l'alarme, suivez les détecteurs et réglez les délais. Les mises à jour d'OpenQiara s'y installent aussi.</p>
+    </section>
+
+    <section id="detecteurs">
+      <h2>4. Les détecteurs</h2>
+      <p>Les détecteurs déjà associés sous Qiara reviennent seuls, dans l'onglet <strong>Capteurs</strong>. Pour en associer un nouveau, ouvrez l'onglet <strong>Appairage</strong> de la page de la caméra, choisissez son type, puis appuyez sur le bouton de réinitialisation du détecteur. C'est le même geste pour la porte, le mouvement, la sirène et le clavier. Le détecteur apparaît dans la liste en moins de 30 secondes.</p>
+      <div class="todo">Photos à venir : où est le bouton de réinitialisation de chaque détecteur</div>
+    </section>
+
+    <section id="maison">
+      <h2>5. Home Assistant et l'app Maison d'Apple</h2>
+      <p>Les deux sont facultatifs : la caméra gère l'alarme seule.</p>
+      <h3>Home Assistant</h3>
+      <p>Dans la page de la caméra, onglet <strong>Configuration</strong>, renseignez le serveur MQTT de Home Assistant. La caméra et les détecteurs y apparaissent tout seuls. L'alarme peut rester gérée par la caméra, ou être confiée à Alarmo.</p>
+      <h3 style="margin-top:16px">L'app Maison d'Apple</h3>
+      <p>Activez HomeKit dans l'onglet <strong>Configuration</strong>, puis ajoutez un accessoire dans l'app Maison avec le code affiché. La vidéo en direct, le son, les détecteurs et l'alarme y apparaissent.</p>
+    </section>
+
+    <section id="arriere">
+      <h2>Revenir en arrière</h2>
+      <p>La copie faite à l'étape 2 contient la carte telle qu'elle était. Pour la remettre, écrivez-la sur la carte avec <a href="https://etcher.balena.io">balenaEtcher</a>, gratuit pour macOS, Windows et Linux.</p>
+    </section>
+
+    <section id="problemes">
+      <h2>Problèmes courants</h2>
+      <details>
+        <summary>openqiara.local ne s'ouvre pas</summary>
+        <ul>
+          <li>Attendez deux minutes après avoir branché la caméra.</li>
+          <li>Vérifiez que le téléphone est sur le même Wi-Fi que la caméra.</li>
+          <li>Cherchez l'adresse de la caméra dans la page de votre box, rubrique des appareils connectés, et ouvrez-la à la place.</li>
+          <li>Le Wi-Fi doit être en 2,4 GHz : la caméra ne voit pas le 5 GHz.</li>
+        </ul>
+      </details>
+      <details>
+        <summary>Un détecteur ne s'associe pas</summary>
+        <p>Essayez d'abord une pile neuve, d'une autre marque. Une pile fatiguée allume encore la lumière du détecteur mais ne suffit plus pour la radio : c'est la cause la plus fréquente.</p>
+      </details>
+      <details>
+        <summary>La sirène ne sonne plus après avoir été débranchée</summary>
+        <p>Redémarrez la caméra : débranchez-la, puis rebranchez-la.</p>
+      </details>
+      <details>
+        <summary>Le Wi-Fi de la maison a changé</summary>
+        <p>Relancez l'installateur avec le nouveau Wi-Fi. Les réglages, et les détecteurs associés depuis OpenQiara, seront à refaire.</p>
+      </details>
+      <details>
+        <summary>Autre chose</summary>
+        <p>Décrivez le problème sur <a href="https://github.com/Caligone/openqiara/issues">GitHub</a>.</p>
+      </details>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>OpenQiara est un projet libre et bénévole, sans lien avec Qiara ni Free. <a href="https://github.com/Caligone/openqiara">Documentation technique sur GitHub</a>.</p>
+  </div>
+</footer>
+</body>
+</html>
