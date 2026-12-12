@@ -82,7 +82,7 @@ type partition struct{ start, size int64 }
 func partitions(card io.ReaderAt) (rootfs, data partition, err error) {
 	// 4 KiB, not just the MBR's 512 bytes: a raw device reads whole sectors.
 	mbr := make([]byte, 4096)
-	if _, err := card.ReadAt(mbr, 0); err != nil {
+	if err := readAt(card, mbr, 0); err != nil {
 		return rootfs, data, fmt.Errorf("lecture de la carte : %w", err)
 	}
 	if mbr[510] != 0x55 || mbr[511] != 0xaa {
@@ -107,11 +107,13 @@ func partitions(card io.ReaderAt) (rootfs, data partition, err error) {
 	return parts[0], parts[1], nil
 }
 
-// Prepare installs OpenQiara on the card: patches the rootfs's boot script
-// and recreates /data with the install's files. Both are built in temporary
-// files and checked first; the card is then written, /data before the boot
-// script, so that a card cut short still boots, and read back. Running it
-// again on a prepared card is safe.
+// Prepare installs OpenQiara on the card: replays the rootfs's journal,
+// patches its boot script and recreates /data with the install's files.
+// Both are built in temporary files and checked first; then the card is
+// written and read back: /data, then the rootfs, and last the two blocks
+// that tell its journal was replayed. An install cut short leaves a card
+// whose journal still replays and whose boot script is either the old one
+// or the new one; running Prepare again finishes it.
 func Prepare(card Card, in Install) error {
 	if err := in.validate(); err != nil {
 		return err
@@ -130,7 +132,8 @@ func Prepare(card Card, in Install) error {
 	if err != nil {
 		return err
 	}
-	if err := patchRootfs(rootfs, rootfsPart.size); err != nil {
+	last, err := patchRootfs(rootfs, rootfsPart.size)
+	if err != nil {
 		return err
 	}
 
@@ -147,7 +150,38 @@ func Prepare(card Card, in Install) error {
 	if err := copyIn(card, dataPart, data, nil); err != nil {
 		return err
 	}
-	return copyIn(card, rootfsPart, rootfs, sums)
+	return copyIn(card, rootfsPart, rootfs, sums, last...)
+}
+
+// readAt fills b from r at off. A ReaderAt may report io.EOF along with a
+// full read of the last block.
+func readAt(r io.ReaderAt, b []byte, off int64) error {
+	n, err := r.ReadAt(b, off)
+	if err == io.EOF && n == len(b) {
+		return nil
+	}
+	return err
+}
+
+// syncCard flushes the card's cache when it has one (a Linux /dev/sdX), so
+// that reading back reads the card.
+func syncCard(card Card) {
+	if s, ok := card.(interface{ Sync() error }); ok {
+		_ = s.Sync() // raw devices without a cache refuse it: nothing to flush
+	}
+}
+
+// writeBack writes b to the card at off, then reads it back.
+func writeBack(card Card, b []byte, off int64) error {
+	if _, err := card.WriteAt(b, off); err != nil {
+		return fmt.Errorf("écriture sur la carte : %w", err)
+	}
+	syncCard(card)
+	back := make([]byte, len(b))
+	if err := readAt(card, back, off); err != nil || !bytes.Equal(back, b) {
+		return errors.New("la carte ne relit pas ce qui vient d'y être écrit : carte ou lecteur défaillant")
+	}
+	return nil
 }
 
 // copyOut copies a partition of the card to f, and returns each chunk's
@@ -156,7 +190,7 @@ func copyOut(f *os.File, card io.ReaderAt, p partition) ([][32]byte, error) {
 	buf := make([]byte, chunk)
 	var sums [][32]byte
 	for off := int64(0); off < p.size; off += chunk {
-		if _, err := card.ReadAt(buf, p.start+off); err != nil {
+		if err := readAt(card, buf, p.start+off); err != nil {
 			return nil, fmt.Errorf("lecture de la carte : %w", err)
 		}
 		if _, err := f.WriteAt(buf, off); err != nil {
@@ -167,58 +201,81 @@ func copyOut(f *os.File, card io.ReaderAt, p partition) ([][32]byte, error) {
 	return sums, nil
 }
 
+// holdSize is the span written last around each held-back offset: one
+// 4 KiB sector, the largest a raw device asks to align on.
+const holdSize = 4096
+
 // copyIn writes f to a partition of the card, the chunks whose hash differs
-// from sums (all, when sums is nil), then reads them back.
-func copyIn(card Card, p partition, f *os.File, sums [][32]byte) error {
-	buf, back := make([]byte, chunk), make([]byte, chunk)
+// from sums (all, when sums is nil), each read back. The spans at the
+// offsets last keep the card's bytes meanwhile, and are written at the end,
+// in order.
+func copyIn(card Card, p partition, f *os.File, sums [][32]byte, last ...int64) error {
+	for i := range last {
+		last[i] = last[i] / holdSize * holdSize
+	}
+	buf := make([]byte, chunk)
 	for i, off := 0, int64(0); off < p.size; i, off = i+1, off+chunk {
 		if _, err := f.ReadAt(buf, off); err != nil {
 			return err
 		}
+		for _, h := range last {
+			if h >= off && h < off+chunk {
+				if err := readAt(card, buf[h-off:h-off+holdSize], p.start+h); err != nil {
+					return fmt.Errorf("lecture de la carte : %w", err)
+				}
+			}
+		}
 		if sums != nil && sha256.Sum256(buf) == sums[i] {
 			continue
 		}
-		if _, err := card.WriteAt(buf, p.start+off); err != nil {
-			return fmt.Errorf("écriture sur la carte : %w", err)
+		if err := writeBack(card, buf, p.start+off); err != nil {
+			return err
 		}
-		if _, err := card.ReadAt(back, p.start+off); err != nil || !bytes.Equal(back, buf) {
-			return errors.New("la carte ne relit pas ce qui vient d'y être écrit : carte ou lecteur défaillant")
+	}
+	for _, h := range last {
+		b := make([]byte, holdSize)
+		if _, err := f.ReadAt(b, h); err != nil {
+			return err
+		}
+		if err := writeBack(card, b, p.start+h); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// patchRootfs applies patchRcS to the rootfs image f.
-func patchRootfs(f *os.File, size int64) error {
+// patchRootfs replays the rootfs image f's journal and applies patchRcS to
+// it. It returns the offsets to write last (replayJournal).
+func patchRootfs(f *os.File, size int64) (last []int64, err error) {
 	sb := make([]byte, 128)
-	if _, err := f.ReadAt(sb, 1024); err != nil {
-		return err
+	if _, err := f.ReadAt(sb, sbOffset); err != nil {
+		return nil, err
 	}
-	if binary.LittleEndian.Uint16(sb[0x38:]) != 0xef53 {
-		return ErrNotQiara
+	if binary.LittleEndian.Uint16(sb[sbMagic:]) != 0xef53 {
+		return nil, ErrNotQiara
 	}
-	if err := replayJournal(f); err != nil {
-		return err
+	if last, err = replayJournal(f); err != nil {
+		return nil, err
 	}
 	fs, err := ext4.Read(file.New(f, false), size, 0, sector)
 	if err != nil {
-		return fmt.Errorf("%w : système illisible (%v)", ErrNotQiara, err)
+		return nil, fmt.Errorf("%w : système illisible (%v)", ErrNotQiara, err)
 	}
 	rc, err := fs.ReadFile(rcSPath)
 	if err != nil {
-		return fmt.Errorf("%w : /%s manquant", ErrNotQiara, rcSPath)
+		return nil, fmt.Errorf("%w : /%s manquant", ErrNotQiara, rcSPath)
 	}
 	patched, changed := patchRcS(rc)
 	if !changed {
-		return nil
+		return last, nil
 	}
 	if err := put(fs, rcSPath, patched, 0o755); err != nil {
-		return err
+		return nil, err
 	}
 	if got, err := fs.ReadFile(rcSPath); err != nil || !bytes.Equal(got, patched) {
-		return errors.New("vérification du script de démarrage : contenu différent")
+		return nil, errors.New("vérification du script de démarrage : contenu différent")
 	}
-	return nil
+	return last, nil
 }
 
 // autostart starts OpenQiara at boot, as sd_setup.sh adds it.
@@ -364,7 +421,7 @@ func backup(ctx context.Context, out *os.File, card io.ReaderAt, size int64, pro
 			return err
 		}
 		n := min(int64(chunk), size-done)
-		if _, err := card.ReadAt(buf[:n], done); err != nil {
+		if err := readAt(card, buf[:n], done); err != nil {
 			return err
 		}
 		if _, err := out.Write(buf[:n]); err != nil {
