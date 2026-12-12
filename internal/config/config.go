@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"sync"
 	"time"
@@ -21,6 +22,10 @@ const adminBcryptCost = 10
 
 // Config is the root configuration persisted to disk.
 type Config struct {
+	// CameraID tells this camera apart from others on the same network
+	// (#94, #96): Home Assistant ids and MQTT topics carry it. Empty, a
+	// single camera, ids unchanged. File only, checked by ValidCameraID.
+	CameraID   string        `json:"camera_id,omitempty"`
 	MQTT       MQTTConfig    `json:"mqtt"`
 	HomeKit    HomeKitConfig `json:"homekit"`
 	RTSP       RTSPConfig    `json:"rtsp,omitempty"`
@@ -501,4 +506,13 @@ func (c Config) clone() Config {
 	}
 	c.DeletedIDs = slices.Clone(c.DeletedIDs)
 	return c
+}
+
+// cameraIDPattern: lowercase words joined by single underscores, as the id
+// goes into Home Assistant's unique_ids and MQTT topics.
+var cameraIDPattern = regexp.MustCompile(`^[a-z0-9]+(_[a-z0-9]+)*$`)
+
+// ValidCameraID tells whether id can be a camera id.
+func ValidCameraID(id string) bool {
+	return len(id) <= 32 && cameraIDPattern.MatchString(id)
 }
