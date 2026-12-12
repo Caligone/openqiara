@@ -132,6 +132,9 @@ func TestPrepare(t *testing.T) {
 	if err := prepare(t, path, in); err != nil {
 		t.Fatalf("Prepare: %v", err)
 	}
+	// A card from a camera Qiara ran: /data holds fbxhome's state, kept,
+	// and its log, not kept.
+	putData(t, path, map[string]string{"fbxhome.xml.3": `<state counter="7"/>`, "fbxhome.log": "log"})
 	// Twice: the boot script keeps a single autostart, /data is rewritten.
 	if err := prepare(t, path, in); err != nil {
 		t.Fatalf("Prepare again: %v", err)
@@ -155,11 +158,33 @@ func TestPrepare(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, df := range in.files() {
+	if _, err := data.ReadFile("fbxhome.log"); err == nil {
+		t.Error("/data/fbxhome.log kept")
+	}
+	for _, df := range append(in.files(), dataFile{"fbxhome.xml.3", []byte(`<state counter="7"/>`), 0o644}) {
 		got, err := data.ReadFile(df.name)
 		st, serr := data.Stat(df.name)
 		if err != nil || serr != nil || !bytes.Equal(got, df.data) || st.Mode().Perm() != df.mode {
 			t.Errorf("/data/%s: %q %v %v", df.name, got, err, serr)
+		}
+	}
+}
+
+// putData writes files to the card's /data.
+func putData(t *testing.T, path string, files map[string]string) {
+	t.Helper()
+	d, err := diskfs.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	fs, err := d.GetFilesystem(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range files {
+		if err := put(fs, name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

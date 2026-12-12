@@ -20,6 +20,7 @@ import (
 	"io"
 	"os"
 	pathpkg "path"
+	"regexp"
 	"strings"
 
 	"github.com/diskfs/go-diskfs/backend/file"
@@ -108,7 +109,8 @@ func partitions(card io.ReaderAt) (rootfs, data partition, err error) {
 }
 
 // Prepare installs OpenQiara on the card: replays the rootfs's journal,
-// patches its boot script and recreates /data with the install's files.
+// patches its boot script and recreates /data with the install's files and
+// the sensors Qiara paired (keptFiles).
 // Both are built in temporary files and checked first; then the card is
 // written and read back: /data, then the rootfs, and last the two blocks
 // that tell its journal was replayed. An install cut short leaves a card
@@ -142,7 +144,7 @@ func Prepare(card Card, in Install) error {
 		return err
 	}
 	defer func() { _ = data.Close(); _ = os.Remove(data.Name()) }()
-	if err := buildData(data, dataPart.size, in); err != nil {
+	if err := buildData(data, dataPart.size, append(in.files(), keptFiles(card, dataPart)...)); err != nil {
 		return err
 	}
 
@@ -320,7 +322,7 @@ func (in Install) files() []dataFile {
 // buildData builds /data in f, as sd_setup.sh does with mke2fs: 4 KiB
 // blocks for the daemon binary, few inodes, and a journal so that a power
 // cut does not wipe the partition. Then reads the files back.
-func buildData(f *os.File, size int64, in Install) error {
+func buildData(f *os.File, size int64, files []dataFile) error {
 	if err := f.Truncate(size); err != nil {
 		return err
 	}
@@ -332,7 +334,7 @@ func buildData(f *os.File, size int64, in Install) error {
 	if err != nil {
 		return fmt.Errorf("création de /data : %w", err)
 	}
-	for _, df := range in.files() {
+	for _, df := range files {
 		if err := put(fs, df.name, df.data, df.mode); err != nil {
 			if strings.Contains(err.Error(), "allocate") {
 				return errors.New("le programme ne tient pas dans la partition /data de la carte")
@@ -340,7 +342,7 @@ func buildData(f *os.File, size int64, in Install) error {
 			return err
 		}
 	}
-	for _, df := range in.files() {
+	for _, df := range files {
 		got, err := fs.ReadFile(df.name)
 		if err != nil || !bytes.Equal(got, df.data) {
 			return fmt.Errorf("vérification de /data/%s : contenu différent", df.name)
@@ -350,6 +352,48 @@ func buildData(f *os.File, size int64, in Install) error {
 		}
 	}
 	return nil
+}
+
+// keptName is what /data keeps across an install: fbxhome's state, which
+// openqiarad imports at its first start to serve the sensors Qiara paired
+// without pairing them again (camera.ImportFbxhomeRadio). The sensors' keys
+// are in the camera's radio chip, not on the card.
+var keptName = regexp.MustCompile(`^fbxhome\.xml\.[0-9]$`)
+
+// keptFiles reads the files /data keeps from the card's /data. A /data it
+// cannot read, a new card's say, keeps nothing: the sensors are then paired
+// again from the camera's page.
+func keptFiles(card io.ReaderAt, p partition) []dataFile {
+	f, err := os.CreateTemp("", "openqiara-olddata-*.img")
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
+	if _, err := copyOut(f, card, p); err != nil {
+		return nil
+	}
+	// Its journal too: the camera was unplugged while writing fbxhome's state.
+	if _, err := replayJournal(f); err != nil {
+		return nil
+	}
+	fs, err := ext4.Read(file.New(f, true), p.size, 0, sector)
+	if err != nil {
+		return nil
+	}
+	entries, err := fs.ReadDir(".")
+	if err != nil {
+		return nil
+	}
+	var kept []dataFile
+	for _, e := range entries {
+		if !keptName.MatchString(e.Name()) {
+			continue
+		}
+		if b, err := fs.ReadFile(e.Name()); err == nil {
+			kept = append(kept, dataFile{e.Name(), b, 0o644})
+		}
+	}
+	return kept
 }
 
 // put writes the file name (no leading /). go-diskfs fails to rewrite an
