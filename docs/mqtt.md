@@ -35,6 +35,12 @@ Avec `camera_id` :
   commandes (alarme, cache) partiraient aux deux caméras. Un préfixe
   personnalisé est gardé tel quel : à toi qu'il soit différent par caméra
 
+Le `topic_prefix` affiché par l'API et l'UI reste celui du fichier : avec
+le préfixe par défaut, les topics réels sont sous `openqiara_<camera_id>/`.
+Ajouter un `camera_id` à une caméra existante laisse ses anciens messages
+retenus sous `openqiara/…` (dont `openqiara/status` à `online`) : à
+effacer sur le broker, par exemple `mosquitto_pub -r -n -t openqiara/status`.
+
 Sans `camera_id`, rien ne change pour une installation existante. Un
 `camera_id` invalide est ignoré avec une erreur dans le log. Le changer
 après coup crée de nouvelles entités : Alarmo et les automatisations sont

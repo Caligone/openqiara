@@ -44,6 +44,19 @@ func clientID() string {
 	return "openqiara"
 }
 
+// TopicPrefix is the prefix of the camera's MQTT topics. Two cameras on
+// the default prefix would share their state and command topics: a camera
+// with an id gets its own. A custom prefix is kept as is.
+func TopicPrefix(prefix, cameraID string) string {
+	if prefix == "" {
+		prefix = "openqiara"
+	}
+	if cameraID != "" && prefix == "openqiara" {
+		return "openqiara_" + cameraID
+	}
+	return prefix
+}
+
 // cameraDeviceID is the identifier of the camera's device in Home Assistant.
 func cameraDeviceID() string { return objectID("camera") }
 
@@ -317,15 +330,15 @@ func ShutterDiscoveryPayload(prefix string) (string, []byte) {
 // kind est "human" ou "pet" — utilisé pour le suffixe topic + unique_id
 // + nom convivial + device_class HA (motion/occupancy).
 func IVDetectionDiscoveryPayload(prefix, kind string) (string, []byte) {
-	displayName := "Humain détecté"
+	name := "Humain détecté"
 	deviceClass := "motion"
 	if kind == "pet" {
-		displayName = "Animal détecté"
+		name = "Animal détecté"
 		deviceClass = "occupancy"
 	}
 	topic := "homeassistant/binary_sensor/" + objectID("iv_%s", kind) + "/config"
 	payload := discoveryPayload{
-		Name:                   displayName,
+		Name:                   name,
 		UniqueID:               objectID("iv_%s", kind),
 		DeviceClass:            deviceClass,
 		StateTopic:             prefix + "/iv/" + kind + "/state",

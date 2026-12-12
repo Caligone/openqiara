@@ -167,19 +167,12 @@ func main() {
 			TLSClientKey:  cfg.MQTT.TLSClientKey,
 			TLSInsecure:   cfg.MQTT.TLSInsecure,
 		}
-		if mqttCfg.TopicPrefix == "" {
-			mqttCfg.TopicPrefix = "openqiara"
-		}
 		cameraID := cfg.CameraID
 		if cameraID != "" && !config.ValidCameraID(cameraID) {
 			logger.Error("camera_id ignored: lowercase letters and digits, words joined by _, 32 at most", "camera_id", cameraID)
 			cameraID = ""
 		}
-		// Two cameras on the default prefix would share their state and
-		// command topics: a camera with an id gets its own (#94).
-		if cameraID != "" && mqttCfg.TopicPrefix == "openqiara" {
-			mqttCfg.TopicPrefix = "openqiara_" + cameraID
-		}
+		mqttCfg.TopicPrefix = mqtt.TopicPrefix(mqttCfg.TopicPrefix, cameraID)
 		mqtt.SetCameraVersion(BuildInfo())
 		mqtt.SetCameraID(cameraID)
 		mqttPub = publisher.NewMQTTPublisher(mqttCfg, logger)

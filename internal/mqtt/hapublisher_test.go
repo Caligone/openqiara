@@ -441,8 +441,32 @@ func TestCameraIDNamespacesIDs(t *testing.T) {
 		}
 	}
 
+	pub, c = newRecordingPublisher()
+	_ = pub.PublishAlarmDiscovery(context.Background(), camera.Sensor{ID: 14, Type: "KPD"})
+	var alarm alarmDiscoveryPayload
+	if err := json.Unmarshal([]byte(c.published[0].payload), &alarm); err != nil {
+		t.Fatal(err)
+	}
+	if alarm.UniqueID != "openqiara_garage_alarm" || alarm.Device.Identifiers[0] != "openqiara_garage_alarm" || alarm.Name != "OpenQiara Alarm (garage)" {
+		t.Errorf("alarm: %q, %q, %q, want the camera's", alarm.UniqueID, alarm.Device.Identifiers[0], alarm.Name)
+	}
+
 	SetCameraID("")
 	if p, _ := buildDiscoveryPayload("openqiara", srn); p.UniqueID != "openqiara_srn_29" || p.Device.ViaDevice != "openqiara_camera" || p.Device.Name != "OpenQiara SRN 29" || clientID() != "openqiara" {
 		t.Errorf("without camera id: %q, %q, %q, client %q, want the single camera's", p.UniqueID, p.Device.ViaDevice, p.Device.Name, clientID())
+	}
+}
+
+func TestTopicPrefix(t *testing.T) {
+	for _, tc := range []struct{ prefix, id, want string }{
+		{"", "", "openqiara"},
+		{"openqiara", "", "openqiara"},
+		{"", "garage", "openqiara_garage"},
+		{"openqiara", "garage", "openqiara_garage"},
+		{"maison", "garage", "maison"},
+	} {
+		if got := TopicPrefix(tc.prefix, tc.id); got != tc.want {
+			t.Errorf("TopicPrefix(%q, %q) = %q, want %q", tc.prefix, tc.id, got, tc.want)
+		}
 	}
 }
