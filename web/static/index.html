@@ -519,7 +519,7 @@ document.getElementById('pair-start').addEventListener('click', async () => {
     const d = await r.json();
     if (d.error) throw new Error(d.error);
     pairingSession = d.session;
-    msg.textContent = 'Appairage en cours... Activez le capteur.';
+    msg.textContent = 'Appairage en cours... Appuyez sur le bouton de reset du capteur.';
     document.getElementById('pair-start').style.display = 'none';
     document.getElementById('pair-cancel').style.display = 'inline-block';
     pairingTimer = setInterval(pollPairing, 2000);
