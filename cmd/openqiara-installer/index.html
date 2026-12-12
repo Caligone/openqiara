@@ -125,9 +125,11 @@ section ol li { margin-bottom: 6px; }
     <p class="muted">Insérer la carte de la caméra dans l'ordinateur.</p>
     <div id="cards"></div>
     <p id="no-card" class="note" hidden>Aucune carte trouvée. Insérer la carte, puis actualiser.</p>
+    <p class="muted" id="card-wait" hidden>L'ordinateur demande son mot de passe pour ouvrir la carte…</p>
+    <p class="note error" id="card-err" hidden></p>
     <div class="actions">
-      <button onclick="refresh()">Actualiser</button>
-      <button class="primary" id="card-next" onclick="go(3)" disabled>Continuer</button>
+      <button onclick="loadCards()">Actualiser</button>
+      <button class="primary" id="card-next" onclick="chooseCard()" disabled>Continuer</button>
     </div>
   </section>
 
@@ -200,7 +202,7 @@ section ol li { margin-bottom: 6px; }
 
 <script>
 const token = new URLSearchParams(location.search).get('t');
-let state = {}, screen = 0, selected = null, polling = null;
+let state = {}, cards = [], screen = 0, selected = null, polling = null;
 
 async function api(path, body) {
   const r = await fetch(path, {
@@ -214,6 +216,7 @@ async function api(path, body) {
 
 function go(n) {
   screen = n;
+  if (n === 2) loadCards();
   document.querySelectorAll('[data-screen]').forEach(s => s.hidden = +s.dataset.screen !== n);
   document.querySelectorAll('#steps li').forEach((li, i) => {
     li.className = i + 1 === n ? 'active' : i + 1 < n ? 'past' : '';
@@ -224,13 +227,33 @@ function go(n) {
 function size(bytes) { return (bytes / 1e9).toFixed(1).replace('.', ',') + ' Go'; }
 function el(id) { return document.getElementById(id); }
 
+async function loadCards() {
+  cards = await api('/api/cards', {});
+  render();
+}
+
+async function chooseCard() {
+  el('card-next').disabled = true;
+  el('card-err').hidden = true;
+  el('card-wait').hidden = false;
+  try {
+    await api('/api/access', { card: selected });
+    go(3);
+  } catch (e) {
+    el('card-err').textContent = e.message;
+    el('card-err').hidden = false;
+  } finally {
+    el('card-wait').hidden = true;
+    render();
+  }
+}
+
 async function refresh() {
   state = await api('/api/state');
   render();
 }
 
 function render() {
-  const cards = state.cards || [];
   el('cards').innerHTML = '';
   for (const c of cards) {
     const l = document.createElement('label');
@@ -240,7 +263,7 @@ function render() {
     l.querySelector('.muted').textContent = size(c.size);
     const input = l.querySelector('input');
     input.checked = selected === c.id;
-    input.onchange = () => { selected = c.id; render(); };
+    input.onchange = () => { selected = c.id; el('card-err').hidden = true; render(); };
     el('cards').append(l);
   }
   el('no-card').hidden = cards.length > 0;
