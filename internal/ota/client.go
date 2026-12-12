@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -89,9 +90,17 @@ func (c *Client) CheckLatest(ctx context.Context, force bool) (*CheckResult, err
 		return nil, fmt.Errorf("github fetch: status %d: %s", resp.StatusCode, body)
 	}
 
-	var list []Release
-	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
+	var all []Release
+	if err := json.NewDecoder(resp.Body).Decode(&all); err != nil {
 		return nil, fmt.Errorf("decode releases: %w", err)
+	}
+	// The repo also releases the installer (installer-vX.Y.Z), which has
+	// no daemon: only v* tags are the camera's.
+	var list []Release
+	for _, r := range all {
+		if strings.HasPrefix(r.TagName, "v") {
+			list = append(list, r)
+		}
 	}
 
 	// Aucune release publiée → pas d'update, pas une erreur.
