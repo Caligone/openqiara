@@ -2,12 +2,15 @@ package camera
 
 // Sensor represents a paired DomusRF sensor.
 type Sensor struct {
-	ID        int    `json:"id"`
-	Type      string `json:"type"`      // "DWS", "PIR", "SRN", "KPD"
-	TypeName  string `json:"type_name"` // e.g. "Node.DomusNode.HlDws"
-	ItemID    string `json:"item_id"`   // hardware identifier
-	Battery   int    `json:"battery"`   // percent, as fbxhome showed it
-	Reachable bool   `json:"reachable"`
+	ID       int    `json:"id"`
+	Type     string `json:"type"`      // "DWS", "PIR", "SRN", "KPD"
+	TypeName string `json:"type_name"` // e.g. "Node.DomusNode.HlDws"
+	ItemID   string `json:"item_id"`   // hardware identifier
+	Battery  int    `json:"battery"`   // percent, as fbxhome showed it
+	// BatteryLow: siren only, the one sensor that reports a real level (the
+	// others always send 255). Absent while unknown. Set by setBattery.
+	BatteryLow *bool `json:"battery_low,omitempty"`
+	Reachable  bool  `json:"reachable"`
 	// Temperature in °C, nil until the sensor sent one.
 	Temperature *int `json:"temperature,omitempty"`
 	// Open (DWS) and Motion (PIR): nil until the sensor reports after a
@@ -21,6 +24,19 @@ type Sensor struct {
 	SirenState string `json:"siren_state,omitempty"`
 	LastSeen   int64  `json:"last_seen"`
 	Label      string `json:"label,omitempty"` // user-defined name
+}
+
+// lowBatteryPercent is where a siren's battery is low (#99).
+const lowBatteryPercent = 20
+
+// setBattery sets the level and, for a siren, whether it is low. 0 is a
+// level never reported: unknown, not empty.
+func (s *Sensor) setBattery(typ string, pct int) {
+	s.Battery, s.BatteryLow = pct, nil
+	if typ == "SRN" && pct > 0 {
+		low := pct <= lowBatteryPercent
+		s.BatteryLow = &low
+	}
 }
 
 // StateKnown tells whether the sensor has a state to publish: a door or

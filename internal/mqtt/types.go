@@ -70,6 +70,7 @@ type srnState struct {
 	Active      bool   `json:"active"`          // wailing
 	State       string `json:"state,omitempty"` // as the siren reports it (camera.Sensor.SirenState)
 	Battery     int    `json:"battery"`
+	BatteryLow  *bool  `json:"battery_low,omitempty"` // absent while unknown
 	Reachable   bool   `json:"reachable"`
 	Temperature *int   `json:"temperature,omitempty"` // °C, absent until reported
 }

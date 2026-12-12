@@ -172,6 +172,29 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 		},
 	})
 
+	// Low battery: the siren only, the one sensor that reports a real level.
+	// The form Home Assistant expects for an alert (badges, battery
+	// dashboards), the threshold being the server's (#99).
+	if sensor.Type == "SRN" {
+		extras = append(extras, struct {
+			Topic   string
+			Payload discoveryPayload
+		}{
+			Topic: batteryLowTopic(sensor.ID),
+			Payload: discoveryPayload{
+				Name:          "Pile faible",
+				UniqueID:      fmt.Sprintf("openqiara_%s_%d_battery_low", typeLower, sensor.ID),
+				DeviceClass:   "battery",
+				StateTopic:    st,
+				ValueTemplate: "{{ value_json.battery_low | lower if value_json.battery_low is defined else '' }}",
+				PayloadOn:     "true",
+				PayloadOff:    "false",
+				Availability:  sensorAvailability(prefix, sensor.ID),
+				Device:        device,
+			},
+		})
+	}
+
 	// Temperature sensor: only for a sensor that has sent one. The motion
 	// detector and the keypad may never, and an entity that stays unknown for
 	// good is noise: PublishState creates it with the first reading.
@@ -200,6 +223,10 @@ func temperatureDiscovery(prefix string, sensor camera.Sensor) (string, discover
 		Availability:        sensorAvailability(prefix, sensor.ID),
 		Device:              sensorDevice(sensor),
 	}
+}
+
+func batteryLowTopic(sensorID int) string {
+	return fmt.Sprintf("homeassistant/binary_sensor/openqiara_%d_battery_low/config", sensorID)
 }
 
 func modelForType(sensorType string) string {

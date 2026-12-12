@@ -125,7 +125,7 @@ rapporté depuis le démarrage.
 ```
 Topic:     homeassistant/siren/openqiara_<ID>/config
 Command:   openqiara/siren/<ID>/set   (payload: "true"/"false" ou "ON"/"OFF")
-State:     openqiara/sensor/<ID>/state  {"active": false, "state": "armed", "battery": 81, "reachable": true}
+State:     openqiara/sensor/<ID>/state  {"active": false, "state": "armed", "battery": 81, "battery_low": false, "reachable": true}
 ```
 
 La sirène lit son état par `state_value_template` (l'entité MQTT `siren`
@@ -189,6 +189,14 @@ au premier relevé (un capteur qui n'en envoie jamais n'en a pas) :
 ```
 homeassistant/sensor/openqiara_<ID>_battery/config
 homeassistant/sensor/openqiara_<ID>_temperature/config
+```
+
+La sirène, seul capteur qui envoie un vrai niveau, a en plus une entité
+`Pile faible` (`binary_sensor`, `device_class: battery`) qui lit
+`battery_low` : seuil fixé par le serveur, 20 %. Pas de `battery_low` ni
+d'entité pour les autres capteurs, qui envoient toujours 255 :
+```
+homeassistant/binary_sensor/openqiara_<ID>_battery_low/config
 ```
 
 La batterie est en pourcentage, calculé comme fbxhome le faisait à partir

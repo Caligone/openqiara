@@ -27,5 +27,34 @@
       "unit_of_measurement": "%",
       "value_template": "{{ value_json.battery }}"
     }
+  },
+  {
+    "topic": "homeassistant/binary_sensor/openqiara_32_battery_low/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/32/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_32"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABSRN",
+        "name": "OpenQiara SRN 32",
+        "via_device": "openqiara_camera"
+      },
+      "device_class": "battery",
+      "name": "Pile faible",
+      "payload_off": "false",
+      "payload_on": "true",
+      "state_topic": "openqiara/sensor/32/state",
+      "unique_id": "openqiara_srn_32_battery_low",
+      "value_template": "{{ value_json.battery_low | lower if value_json.battery_low is defined else '' }}"
+    }
   }
 ]
