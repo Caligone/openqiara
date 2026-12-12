@@ -685,3 +685,44 @@ func TestRadioHealthMuteSiren(t *testing.T) {
 		t.Errorf("after the MCU's report: %v", err)
 	}
 }
+
+// TestRadioBatteryLow: a siren under 20 % is low, from its saved level at
+// start as from a heartbeat. The other sensors, which always send 255, and
+// a siren that never reported, have no verdict (#99).
+func TestRadioBatteryLow(t *testing.T) {
+	siren := srn
+	siren.Battery = 76 // 31 %
+	door := dws
+	door.Battery = 255
+	c, mcu, _ := newRadio(t, siren, door)
+	if s, _ := c.ReadSensor(context.Background(), 29); s == nil || s.BatteryLow == nil || *s.BatteryLow {
+		t.Errorf("siren at 31 %% = %+v, want battery_low false", s)
+	}
+	for _, s := range c.CachedSensors() { // a door's state is unknown: not readable
+		if s.ID == dws.ID && (s.Battery != 100 || s.BatteryLow != nil) {
+			t.Errorf("door = %+v, want 100 %% and no battery_low", s)
+		}
+	}
+	mcu.sent(t) // the siren's state, asked at Connect
+
+	mcu.rx(fromSensor(6, 40, 0x82, 0x81, 30)) // 30×98/255+2 = 13 %
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if s, _ := c.ReadSensor(context.Background(), 29); s != nil && s.Battery == 13 {
+			if s.BatteryLow == nil || !*s.BatteryLow {
+				t.Errorf("siren at 13 %% = %+v, want battery_low true", s)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("heartbeat at 13 % not applied")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	never := Sensor{Type: "SRN"}
+	never.setBattery(0)
+	if never.BatteryLow != nil {
+		t.Error("a level never reported must have no verdict")
+	}
+}
