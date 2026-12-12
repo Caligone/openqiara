@@ -35,7 +35,6 @@ import (
 	"sync"
 	"time"
 
-	webview "github.com/webview/webview_go"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/caligone/openqiara/internal/ota"
@@ -118,20 +117,7 @@ func main() {
 	}
 	go func() { log.Fatal(http.Serve(ln, s.routes())) }()
 
-	// The window runs on the main thread, as macOS wants; closing it quits.
-	w := webview.New(false)
-	defer w.Destroy()
-	w.SetTitle("Installer OpenQiara")
-	// Fixed size: each screen is laid out to fit it, without scrolling.
-	w.SetSize(680, 780, webview.HintFixed)
-	// Links open in the browser, not in the guide's window.
-	_ = w.Bind("openURL", func(u string) {
-		if strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
-			openBrowser(u)
-		}
-	})
-	w.Navigate(url)
-	w.Run()
+	runWindow(url)
 }
 
 // Defaults set at build time (-ldflags -X) for a test build that runs from
