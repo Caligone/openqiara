@@ -28,18 +28,18 @@ func (p *HAPublisher) PublishAlarmDiscovery(ctx context.Context, sensor camera.S
 	defer p.mu.Unlock()
 
 	name := sensorDisplayName(sensor)
-	topic := fmt.Sprintf("homeassistant/alarm_control_panel/openqiara_%d/config", sensor.ID)
+	topic := alarmTopic(sensor.ID)
 
 	disc := alarmDiscoveryPayload{
-		Name:          "OpenQiara Alarm",
-		UniqueID:      "openqiara_alarm",
+		Name:          displayName("OpenQiara Alarm"),
+		UniqueID:      objectID("alarm"),
 		StateTopic:    fmt.Sprintf("%s/alarm/state", p.prefix),
 		CommandTopic:  fmt.Sprintf("%s/alarm/set", p.prefix),
 		CodeArmReq:    false,
 		CodeDisarmReq: false,
 		Device: haDevice{
-			Identifiers:  []string{"openqiara_alarm"},
-			Name:         "OpenQiara Alarm",
+			Identifiers:  []string{objectID("alarm")},
+			Name:         displayName("OpenQiara Alarm"),
 			Manufacturer: "OpenQiara",
 			Model:        "DomusRF Alarm",
 		},
@@ -60,8 +60,12 @@ func (p *HAPublisher) PublishAlarmDiscovery(ctx context.Context, sensor camera.S
 func (p *HAPublisher) RemoveAlarmDiscovery(ctx context.Context, sensorID int) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	topic := fmt.Sprintf("homeassistant/alarm_control_panel/openqiara_%d/config", sensorID)
+	topic := alarmTopic(sensorID)
 	return p.publish(ctx, topic, []byte(""), retained)
+}
+
+func alarmTopic(sensorID int) string {
+	return fmt.Sprintf("homeassistant/alarm_control_panel/%s/config", objectID("%d", sensorID))
 }
 
 // PublishAlarmState publishes the current alarm state.

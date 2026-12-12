@@ -8,8 +8,44 @@ import (
 	"github.com/caligone/openqiara/internal/camera"
 )
 
+// cameraID tells cameras sharing a broker apart (#94). Empty, the ids are
+// those of a single camera, as before: entities and Alarmo keep theirs.
+var cameraID string
+
+// SetCameraID records the camera's id. To be called before the publisher
+// starts.
+func SetCameraID(id string) { cameraID = id }
+
+// objectID is an id of ours in Home Assistant (unique_id, device, discovery
+// object), made unique per camera when it has an id.
+func objectID(format string, args ...any) string {
+	id := fmt.Sprintf(format, args...)
+	if cameraID != "" {
+		return "openqiara_" + cameraID + "_" + id
+	}
+	return "openqiara_" + id
+}
+
+// displayName is a name shown in Home Assistant, with the camera's id when
+// it has one: two devices of the same name are hard to tell apart there.
+func displayName(name string) string {
+	if cameraID != "" {
+		return name + " (" + cameraID + ")"
+	}
+	return name
+}
+
+// clientID is the MQTT client id: two clients with the same one would have
+// the broker drop each in turn.
+func clientID() string {
+	if cameraID != "" {
+		return "openqiara_" + cameraID
+	}
+	return "openqiara"
+}
+
 // cameraDeviceID is the identifier of the camera's device in Home Assistant.
-const cameraDeviceID = "openqiara_camera"
+func cameraDeviceID() string { return objectID("camera") }
 
 // cameraVersion is the daemon's version, shown as the camera device's
 // sw_version.
@@ -22,8 +58,8 @@ func SetCameraVersion(v string) { cameraVersion = v }
 // cameraDevice is the camera's own device block.
 func cameraDevice() haDevice {
 	return haDevice{
-		Identifiers:  []string{cameraDeviceID},
-		Name:         "OpenQiara Caméra",
+		Identifiers:  []string{cameraDeviceID()},
+		Name:         displayName("OpenQiara Caméra"),
 		Manufacturer: "Qiara/Cofidur",
 		Model:        "HOMELABCAM",
 		SWVersion:    cameraVersion,
@@ -47,17 +83,17 @@ func sensorDisplayName(sensor camera.Sensor) string {
 	if sensor.Label != "" {
 		return sensor.Label
 	}
-	return fmt.Sprintf("OpenQiara %s %d", sensor.Type, sensor.ID)
+	return displayName(fmt.Sprintf("OpenQiara %s %d", sensor.Type, sensor.ID))
 }
 
 func sensorDevice(sensor camera.Sensor) haDevice {
 	return haDevice{
-		Identifiers:  []string{fmt.Sprintf("openqiara_%d", sensor.ID)},
+		Identifiers:  []string{objectID("%d", sensor.ID)},
 		Name:         sensorDisplayName(sensor),
 		Manufacturer: "Qiara/Cofidur",
 		Model:        modelForType(sensor.Type),
 		// The camera is the sensors' hub: Home Assistant draws the link.
-		ViaDevice: cameraDeviceID,
+		ViaDevice: cameraDeviceID(),
 	}
 }
 
@@ -67,7 +103,7 @@ func buildDiscoveryTopic(sensor camera.Sensor) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return fmt.Sprintf("homeassistant/%s/openqiara_%d/config", meta.domain, sensor.ID), true
+	return fmt.Sprintf("homeassistant/%s/%s/config", meta.domain, objectID("%d", sensor.ID)), true
 }
 
 // buildDiscoveryPayload returns the HA auto-discovery JSON payload for a sensor.
@@ -78,7 +114,7 @@ func buildDiscoveryPayload(prefix string, sensor camera.Sensor) (discoveryPayloa
 	}
 
 	typeLower := strings.ToLower(sensor.Type)
-	uniqueID := fmt.Sprintf("openqiara_%s_%d", typeLower, sensor.ID)
+	uniqueID := objectID("%s_%d", typeLower, sensor.ID)
 	name := sensorDisplayName(sensor)
 	st := stateTopic(prefix, sensor.ID)
 	// A state left out (a door not heard since the start) renders nothing:
@@ -158,10 +194,10 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 		Topic   string
 		Payload discoveryPayload
 	}{
-		Topic: fmt.Sprintf("homeassistant/sensor/openqiara_%d_battery/config", sensor.ID),
+		Topic: batteryTopic(sensor.ID),
 		Payload: discoveryPayload{
 			Name:                "Batterie",
-			UniqueID:            fmt.Sprintf("openqiara_%s_%d_battery", typeLower, sensor.ID),
+			UniqueID:            objectID("%s_%d_battery", typeLower, sensor.ID),
 			DeviceClass:         "battery",
 			UnitOfMeasurement:   "%",
 			StateTopic:          st,
@@ -183,7 +219,7 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 			Topic: batteryLowTopic(sensor.ID),
 			Payload: discoveryPayload{
 				Name:          "Pile faible",
-				UniqueID:      fmt.Sprintf("openqiara_%s_%d_battery_low", typeLower, sensor.ID),
+				UniqueID:      objectID("%s_%d_battery_low", typeLower, sensor.ID),
 				DeviceClass:   "battery",
 				StateTopic:    st,
 				ValueTemplate: "{{ value_json.battery_low | lower if value_json.battery_low is defined else None }}",
@@ -212,9 +248,9 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 // temperatureDiscovery is the temperature entity of a sensor that reports one.
 func temperatureDiscovery(prefix string, sensor camera.Sensor) (string, discoveryPayload) {
 	st := stateTopic(prefix, sensor.ID)
-	return fmt.Sprintf("homeassistant/sensor/openqiara_%d_temperature/config", sensor.ID), discoveryPayload{
+	return temperatureTopic(sensor.ID), discoveryPayload{
 		Name:                "Température",
-		UniqueID:            fmt.Sprintf("openqiara_%s_%d_temperature", strings.ToLower(sensor.Type), sensor.ID),
+		UniqueID:            objectID("%s_%d_temperature", strings.ToLower(sensor.Type), sensor.ID),
 		DeviceClass:         "temperature",
 		UnitOfMeasurement:   "°C",
 		StateTopic:          st,
@@ -226,7 +262,15 @@ func temperatureDiscovery(prefix string, sensor camera.Sensor) (string, discover
 }
 
 func batteryLowTopic(sensorID int) string {
-	return fmt.Sprintf("homeassistant/binary_sensor/openqiara_%d_battery_low/config", sensorID)
+	return fmt.Sprintf("homeassistant/binary_sensor/%s/config", objectID("%d_battery_low", sensorID))
+}
+
+func batteryTopic(sensorID int) string {
+	return fmt.Sprintf("homeassistant/sensor/%s/config", objectID("%d_battery", sensorID))
+}
+
+func temperatureTopic(sensorID int) string {
+	return fmt.Sprintf("homeassistant/sensor/%s/config", objectID("%d_temperature", sensorID))
 }
 
 func modelForType(sensorType string) string {
@@ -251,10 +295,10 @@ func stateTopic(prefix string, sensorID int) string {
 
 // ShutterDiscoveryPayload returns the HA auto-discovery config for the camera shutter as a switch.
 func ShutterDiscoveryPayload(prefix string) (string, []byte) {
-	topic := "homeassistant/switch/openqiara_shutter/config"
+	topic := "homeassistant/switch/" + objectID("shutter") + "/config"
 	payload := discoveryPayload{
-		Name:          "OpenQiara Shutter",
-		UniqueID:      "openqiara_shutter",
+		Name:          displayName("OpenQiara Shutter"),
+		UniqueID:      objectID("shutter"),
 		StateTopic:    prefix + "/shutter/state",
 		CommandTopic:  prefix + "/shutter/set",
 		ValueTemplate: "{{ value_json.state }}",
@@ -279,10 +323,10 @@ func IVDetectionDiscoveryPayload(prefix, kind string) (string, []byte) {
 		displayName = "Animal détecté"
 		deviceClass = "occupancy"
 	}
-	topic := "homeassistant/binary_sensor/openqiara_iv_" + kind + "/config"
+	topic := "homeassistant/binary_sensor/" + objectID("iv_%s", kind) + "/config"
 	payload := discoveryPayload{
 		Name:                   displayName,
-		UniqueID:               "openqiara_iv_" + kind,
+		UniqueID:               objectID("iv_%s", kind),
 		DeviceClass:            deviceClass,
 		StateTopic:             prefix + "/iv/" + kind + "/state",
 		ValueTemplate:          "{{ value_json.detected | lower }}",

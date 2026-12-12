@@ -15,6 +15,31 @@
 
 Si `broker` est vide, MQTT est désactivé et openqiarad tourne sans.
 
+### Plusieurs caméras sur le même broker
+
+Chaque caméra a un `camera_id`, à la racine du fichier de config
+(`/data/openqiara.json`, pas d'API ni d'UI) : des mots en minuscules et
+chiffres, séparés par un seul `_`, 32 caractères au plus.
+
+```json
+{ "camera_id": "garage", "mqtt": { "broker": "tcp://192.168.1.42:1883" } }
+```
+
+Avec `camera_id` :
+- les identifiants Home Assistant deviennent `openqiara_garage_…` au lieu
+  de `openqiara_…` (entités, devices, topics de discovery), et les noms
+  affichés finissent par ` (garage)`
+- le client MQTT devient `openqiara_garage` : deux clients au même id se
+  font couper l'un l'autre par le broker
+- le `topic_prefix` par défaut devient `openqiara_garage`, sinon les
+  commandes (alarme, cache) partiraient aux deux caméras. Un préfixe
+  personnalisé est gardé tel quel : à toi qu'il soit différent par caméra
+
+Sans `camera_id`, rien ne change pour une installation existante. Un
+`camera_id` invalide est ignoré avec une erreur dans le log. Le changer
+après coup crée de nouvelles entités : Alarmo et les automatisations sont
+à repointer, et les anciennes entités à supprimer dans Home Assistant.
+
 ### TLS / mTLS
 
 Pour chiffrer la connexion au broker, utiliser un schéma `ssl://` (ou `tls://`,

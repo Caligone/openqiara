@@ -3,6 +3,7 @@ package mqtt
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/caligone/openqiara/internal/camera"
@@ -287,7 +288,7 @@ func TestDiscoveryMetadata(t *testing.T) {
 
 	// The sensors hang off the camera, whose device carries the version.
 	dws, _ := buildDiscoveryPayload("openqiara", camera.Sensor{ID: 2, Type: "DWS"})
-	if dws.Device.ViaDevice != cameraDeviceID || cameraDevice().SWVersion != "1.2.3" {
+	if dws.Device.ViaDevice != cameraDeviceID() || cameraDevice().SWVersion != "1.2.3" {
 		t.Errorf("via_device=%q sw_version=%q", dws.Device.ViaDevice, cameraDevice().SWVersion)
 	}
 
@@ -379,4 +380,69 @@ func TestRemoveDiscoveryClearsBatteryLow(t *testing.T) {
 		}
 	}
 	t.Errorf("low battery entity not cleared: %+v", c.published)
+}
+
+// With a camera id, every id of ours in Home Assistant carries it, so that
+// two cameras on one broker do not collide; without, they are unchanged
+// (#94).
+func TestCameraIDNamespacesIDs(t *testing.T) {
+	SetCameraID("garage")
+	t.Cleanup(func() { SetCameraID("") })
+
+	srn := camera.Sensor{ID: 29, Type: "SRN", Temperature: new(20)}
+	topic, _ := buildDiscoveryTopic(srn)
+	p, _ := buildDiscoveryPayload("openqiara_garage", srn)
+	extras := buildExtraDiscoveryTopics("openqiara_garage", srn)
+	shutterTopic, shutterRaw := ShutterDiscoveryPayload("openqiara_garage")
+	ivTopic, ivRaw := IVDetectionDiscoveryPayload("openqiara_garage", "human")
+	var shutter, iv discoveryPayload
+	if err := json.Unmarshal(shutterRaw, &shutter); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(ivRaw, &iv); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct{ name, got, want string }{
+		{"siren topic", topic, "homeassistant/siren/openqiara_garage_29/config"},
+		{"siren unique_id", p.UniqueID, "openqiara_garage_srn_29"},
+		{"siren device", p.Device.Identifiers[0], "openqiara_garage_29"},
+		{"siren via", p.Device.ViaDevice, "openqiara_garage_camera"},
+		{"siren name", p.Device.Name, "OpenQiara SRN 29 (garage)"},
+		{"battery topic", extras[0].Topic, "homeassistant/sensor/openqiara_garage_29_battery/config"},
+		{"battery unique_id", extras[0].Payload.UniqueID, "openqiara_garage_srn_29_battery"},
+		{"low battery topic", extras[1].Topic, "homeassistant/binary_sensor/openqiara_garage_29_battery_low/config"},
+		{"low battery unique_id", extras[1].Payload.UniqueID, "openqiara_garage_srn_29_battery_low"},
+		{"temperature topic", extras[2].Topic, "homeassistant/sensor/openqiara_garage_29_temperature/config"},
+		{"temperature unique_id", extras[2].Payload.UniqueID, "openqiara_garage_srn_29_temperature"},
+		{"shutter topic", shutterTopic, "homeassistant/switch/openqiara_garage_shutter/config"},
+		{"shutter unique_id", shutter.UniqueID, "openqiara_garage_shutter"},
+		{"shutter name", shutter.Name, "OpenQiara Shutter (garage)"},
+		{"camera device", shutter.Device.Identifiers[0], "openqiara_garage_camera"},
+		{"camera name", shutter.Device.Name, "OpenQiara Caméra (garage)"},
+		{"iv topic", ivTopic, "homeassistant/binary_sensor/openqiara_garage_iv_human/config"},
+		{"iv unique_id", iv.UniqueID, "openqiara_garage_iv_human"},
+		{"alarm topic", alarmTopic(14), "homeassistant/alarm_control_panel/openqiara_garage_14/config"},
+		{"mqtt client", clientID(), "openqiara_garage"},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %q, want %q", tc.name, tc.got, tc.want)
+		}
+	}
+
+	// Removing a sensor or the alarm clears the camera's own entities.
+	pub, c := newRecordingPublisher()
+	pub.prefix = "openqiara_garage"
+	_ = pub.RemoveDiscovery(context.Background(), 29)
+	_ = pub.RemoveAlarmDiscovery(context.Background(), 14)
+	for _, m := range c.published {
+		if strings.HasPrefix(m.topic, "homeassistant/") && !strings.Contains(m.topic, "/openqiara_garage_") {
+			t.Errorf("removal cleared %s, not this camera's", m.topic)
+		}
+	}
+
+	SetCameraID("")
+	if p, _ := buildDiscoveryPayload("openqiara", srn); p.UniqueID != "openqiara_srn_29" || p.Device.ViaDevice != "openqiara_camera" || p.Device.Name != "OpenQiara SRN 29" || clientID() != "openqiara" {
+		t.Errorf("without camera id: %q, %q, %q, client %q, want the single camera's", p.UniqueID, p.Device.ViaDevice, p.Device.Name, clientID())
+	}
 }
