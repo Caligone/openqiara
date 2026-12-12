@@ -186,7 +186,7 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 				UniqueID:      fmt.Sprintf("openqiara_%s_%d_battery_low", typeLower, sensor.ID),
 				DeviceClass:   "battery",
 				StateTopic:    st,
-				ValueTemplate: "{{ value_json.battery_low | lower if value_json.battery_low is defined else '' }}",
+				ValueTemplate: "{{ value_json.battery_low | lower if value_json.battery_low is defined else None }}",
 				PayloadOn:     "true",
 				PayloadOff:    "false",
 				Availability:  sensorAvailability(prefix, sensor.ID),

@@ -292,9 +292,11 @@ func TestDiscoveryMetadata(t *testing.T) {
 	}
 
 	// Entities are named by what they are: HA prepends the device name.
-	for _, e := range buildExtraDiscoveryTopics("openqiara", camera.Sensor{ID: 2, Type: "DWS", Label: "Porte"}) {
-		if n := e.Payload.Name; n != "Batterie" && n != "Température" && n != "Pile faible" {
-			t.Errorf("extra %s named %q", e.Topic, n)
+	for _, s := range []camera.Sensor{{ID: 2, Type: "DWS", Label: "Porte"}, {ID: 29, Type: "SRN", Label: "Sirène"}} {
+		for _, e := range buildExtraDiscoveryTopics("openqiara", s) {
+			if n := e.Payload.Name; n != "Batterie" && n != "Température" && n != "Pile faible" {
+				t.Errorf("extra %s named %q", e.Topic, n)
+			}
 		}
 	}
 }

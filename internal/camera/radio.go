@@ -232,8 +232,8 @@ func (c *RadioClient) reload() {
 		}
 		s, ok := c.sensors[se.ID]
 		if !ok {
-			s = Sensor{ID: se.ID, Reachable: true, Temperature: se.Temperature}
-			s.setBattery(se.Type, batteryPercent(se.Type, se.Battery))
+			s = Sensor{ID: se.ID, Type: se.Type, Reachable: true, Temperature: se.Temperature}
+			s.setBattery(batteryPercent(se.Type, se.Battery))
 		}
 		s.Type, s.ItemID = se.Type, se.Radio.UID
 		if se.Radio.Addr == 0 {
@@ -476,7 +476,7 @@ func (c *RadioClient) publish(ev radio.Event) {
 		return
 	case radio.Battery:
 		if pct := batteryPercent(s.Type, ev.Value); pct != s.Battery {
-			s.setBattery(s.Type, pct)
+			s.setBattery(pct)
 			c.save(id, func(se *config.SensorEntry) { se.Battery = ev.Value })
 		}
 	case radio.Temperature:

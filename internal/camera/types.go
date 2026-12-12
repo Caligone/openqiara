@@ -30,10 +30,11 @@ type Sensor struct {
 const lowBatteryPercent = 20
 
 // setBattery sets the level and, for a siren, whether it is low. 0 is a
-// level never reported: unknown, not empty.
-func (s *Sensor) setBattery(typ string, pct int) {
+// level never reported: unknown, not empty. Call it only when the level
+// changes: a new pointer each time would republish an unchanged sensor.
+func (s *Sensor) setBattery(pct int) {
 	s.Battery, s.BatteryLow = pct, nil
-	if typ == "SRN" && pct > 0 {
+	if s.Type == "SRN" && pct > 0 {
 		low := pct <= lowBatteryPercent
 		s.BatteryLow = &low
 	}

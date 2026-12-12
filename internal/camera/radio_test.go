@@ -720,8 +720,8 @@ func TestRadioBatteryLow(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 
-	var never Sensor
-	never.setBattery("SRN", 0)
+	never := Sensor{Type: "SRN"}
+	never.setBattery(0)
 	if never.BatteryLow != nil {
 		t.Error("a level never reported must have no verdict")
 	}

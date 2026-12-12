@@ -54,7 +54,7 @@
       "payload_on": "true",
       "state_topic": "openqiara/sensor/32/state",
       "unique_id": "openqiara_srn_32_battery_low",
-      "value_template": "{{ value_json.battery_low | lower if value_json.battery_low is defined else '' }}"
+      "value_template": "{{ value_json.battery_low | lower if value_json.battery_low is defined else None }}"
     }
   }
 ]
