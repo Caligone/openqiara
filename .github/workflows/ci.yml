@@ -53,3 +53,13 @@ jobs:
         with:
           name: binaries
           path: bin/
+
+  # The installer's window (WebKit, cgo) builds on a Mac only.
+  installer-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+      - run: scripts/build_installer_macos.sh 0.0.0-ci

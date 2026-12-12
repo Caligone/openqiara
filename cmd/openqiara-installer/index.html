@@ -201,6 +201,8 @@ section ol li { margin-bottom: 6px; }
 </main>
 
 <script>
+// In the browser (Linux), links open in a new tab; the window binds its own.
+window.openURL = window.openURL || (u => window.open(u, "_blank"));
 const token = new URLSearchParams(location.search).get('t');
 let state = {}, cards = [], screen = 0, selected = null, polling = null;
 

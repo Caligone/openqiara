@@ -27,7 +27,7 @@ func systemCards(virtual bool) ([]card, error) {
 	var cards []card
 	for _, m := range diskLine.FindAllStringSubmatch(string(out), -1) {
 		id, kind := m[1], m[2]
-		if kind != "external, physical" && !(virtual && kind == "disk image") {
+		if kind != "external, physical" && (!virtual || kind != "disk image") {
 			continue
 		}
 		info, err := exec.Command("/usr/sbin/diskutil", "info", id).Output()
