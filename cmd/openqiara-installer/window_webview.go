@@ -24,6 +24,8 @@ func runWindow(url string) {
 			openBrowser(u)
 		}
 	})
+	// The end screen's Close button.
+	_ = w.Bind("quit", func() { w.Terminate() })
 	w.Navigate(url)
 	w.Run()
 }

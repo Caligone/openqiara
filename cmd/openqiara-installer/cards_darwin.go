@@ -60,6 +60,14 @@ func systemCards(virtual bool) ([]card, error) {
 	return cards, nil
 }
 
+// ejectCard ejects the card, once installed: it can be pulled out.
+func ejectCard(c card) error {
+	if !diskID.MatchString(c.ID) {
+		return errors.New("carte inconnue")
+	}
+	return exec.Command("/usr/sbin/diskutil", "eject", "/dev/"+c.ID).Run()
+}
+
 // openCard unmounts the card and opens its raw device for reading and
 // writing. macOS's authopen asks for an admin password, opens the device
 // and hands the open file over through a socket: the app itself never runs

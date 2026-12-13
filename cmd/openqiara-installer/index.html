@@ -20,8 +20,9 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; overflow: hidden; }
 body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.45; font-size: 15px; display: flex; flex-direction: column; }
-.header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 20px; }
-.header h1 { font-size: 18px; font-weight: 600; }
+.header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px 20px; display: flex; align-items: center; gap: 10px; }
+.header img { width: 28px; height: 28px; }
+.header h1 { font-size: 17px; font-weight: 600; }
 main { flex: 1; min-height: 0; width: 100%; max-width: 600px; margin: 0 auto; padding: 16px 20px; display: flex; flex-direction: column; }
 main > section { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .actions { margin-top: auto !important; padding-top: 16px; }
@@ -74,10 +75,16 @@ button:disabled { opacity: 0.5; cursor: default; }
 .photos { display: flex; gap: 8px; margin: 4px 0 12px; }
 .photos img { flex: 1; min-width: 0; height: 190px; object-fit: cover; border-radius: var(--radius); }
 section ol li { margin-bottom: 6px; }
+.need { background: var(--bg); border-radius: var(--radius); padding: 12px 16px 4px; }
+.need p { margin-bottom: 6px; font-weight: 600; font-size: 14px; }
+.need ul { margin-bottom: 8px; }
+button.link { border: none; color: var(--text-muted); text-decoration: underline; padding: 8px 6px; margin-right: auto; }
+.inline { display: flex; gap: 8px; margin: 4px 0 12px; }
+.bottom { margin-top: auto; }
 </style>
 </head>
 <body>
-<div class="header"><h1>OpenQiara · installation</h1></div>
+<div class="header"><img src="images/icon.png" alt=""><h1>Installer OpenQiara</h1></div>
 <main>
   <ol class="steps" id="steps">
     <li>Caméra</li><li>Carte</li><li>Copie</li><li>Wi-Fi</li><li>Installation</li>
@@ -88,7 +95,8 @@ section ol li { margin-bottom: 6px; }
     <h2>Remettre en route l'alarme Qiara</h2>
     <p>Qiara a fermé et son alarme ne fonctionne plus. OpenQiara la remet en route avec votre caméra et vos détecteurs, sans abonnement et sans compte à créer. Vous la pilotez depuis la page web de la caméra, ou depuis Home Assistant ou l'app Maison d'Apple.</p>
     <p>L'installateur travaille sur la carte mémoire de la caméra. Il en fait d'abord une copie, pour pouvoir revenir en arrière.</p>
-    <p>Il vous faut :</p>
+    <div class="need">
+    <p>Il vous faut</p>
     <ul>
       <li>deux tournevis, dont un plat pour faire levier</li>
       <li>un lecteur de carte microSD (intégré à l'ordinateur, ou un adaptateur USB)</li>
@@ -96,6 +104,7 @@ section ol li { margin-bottom: 6px; }
       <li>4 Go de place libre et une connexion internet</li>
       <li>environ 10 minutes</li>
     </ul>
+    </div>
     <div class="actions"><button class="primary" onclick="go(1)">Commencer</button></div>
   </section>
 
@@ -112,7 +121,6 @@ section ol li { margin-bottom: 6px; }
       <li>Séparez le corps du socle : glissez le tournevis plat dans l'encoche et faites levier (photo de droite).</li>
       <li>Sortez la carte mémoire, en notant dans quel sens elle était insérée.</li>
     </ol>
-    <p class="muted">Photo de l'emplacement de la carte à venir.</p>
     <div class="actions">
       <button onclick="go(0)">Retour</button>
       <button class="primary" onclick="go(2)">La carte est sortie</button>
@@ -137,7 +145,7 @@ section ol li { margin-bottom: 6px; }
   <section class="card" data-screen="3" hidden>
     <h2>Copier la carte</h2>
     <p>La carte contient des codes propres à cette caméra, qu'on ne trouve nulle part ailleurs. Avec la copie, vous pourrez revenir en arrière ou réparer la caméra.</p>
-    <p class="muted">Elle sera rangée dans : <code id="folder"></code></p>
+    <p class="muted">Elle sera rangée dans le dossier <span id="folder"></span>.<br>Comptez 5 à 15 minutes selon la carte.</p>
     <div id="backup-run" hidden>
       <div class="bar"><div id="backup-bar"></div></div>
       <p class="muted" id="backup-text"></p>
@@ -147,7 +155,7 @@ section ol li { margin-bottom: 6px; }
     <p class="note" id="skip-warn" hidden>Sans copie, impossible de revenir en arrière si l'installation se passe mal. Passez seulement si cette carte a déjà été copiée.</p>
     <div class="actions">
       <button onclick="go(2)" id="backup-back">Retour</button>
-      <button id="backup-skip" onclick="skipBackup()">Passer</button>
+      <button class="link" id="backup-skip" onclick="skipBackup()">Passer</button>
       <button class="primary" id="backup-start" onclick="backup()">Copier la carte</button>
       <button class="primary" id="backup-next" onclick="go(4)" hidden>Continuer</button>
     </div>
@@ -184,6 +192,7 @@ section ol li { margin-bottom: 6px; }
       <li id="t-prepare">Écriture sur la carte et vérification</li>
     </ul>
     <div class="bar busy" id="install-bar"><div></div></div>
+    <p class="muted" id="install-hint">Ne retirez pas la carte pendant l'installation.</p>
     <p class="note error" id="install-err" hidden></p>
     <div class="actions" id="install-actions" hidden>
       <button onclick="go(4)">Retour</button>
@@ -195,17 +204,20 @@ section ol li { margin-bottom: 6px; }
   <section class="card" data-screen="6" hidden>
     <h2>C'est prêt</h2>
     <ol>
-      <li>Éjectez la carte de l'ordinateur.</li>
+      <li id="done-eject">Éjectez la carte de l'ordinateur.</li>
       <li>Remettez-la dans la caméra, dans le même sens, puis refermez la caméra.</li>
       <li>Branchez la caméra, puis cliquez sur <em>Trouver la caméra</em>. Elle met environ une minute à démarrer.</li>
     </ol>
-    <div class="actions" style="justify-content:flex-start;margin:8px 0 12px">
+    <div class="inline">
       <button class="primary" id="find-start" onclick="findCamera()">Trouver la caméra</button>
     </div>
     <p class="muted" id="find-wait" hidden>Recherche de la caméra sur le réseau…</p>
     <div id="find-found" hidden></div>
     <p class="note" id="find-none" hidden>Caméra introuvable. Vérifiez qu'elle est branchée et que l'ordinateur est sur le même Wi-Fi, puis cherchez la caméra dans la liste des appareils connectés de votre box. <a href="https://caligone.github.io/openqiara/guide.html#problemes" onclick="openURL(this.href); return false">Voir l'aide</a></p>
-    <p class="note" id="done-note">Gardez le dossier <code id="done-folder"></code> : il contient <span id="done-what"></span>.</p>
+    <p class="note bottom" id="done-note">Gardez le dossier <span id="done-folder"></span> : il contient <span id="done-what"></span>.</p>
+    <div class="actions" style="margin-top:4px !important">
+      <button onclick="quit()">Fermer</button>
+    </div>
   </section>
 </main>
 
@@ -215,6 +227,7 @@ section ol li { margin-bottom: 6px; }
 function capsLock(e) { document.getElementById('caps').hidden = !e.getModifierState('CapsLock'); }
 // In the browser (Linux), links open in a new tab; the window binds its own.
 window.openURL = window.openURL || (u => window.open(u, "_blank"));
+window.quit = window.quit || (() => window.close());
 const token = new URLSearchParams(location.search).get('t');
 let state = {}, cards = [], screen = 0, selected = null, polling = null;
 
@@ -267,6 +280,8 @@ async function refresh() {
   render();
 }
 
+let backupFrom = null;
+
 function render() {
   el('cards').innerHTML = '';
   for (const c of cards) {
@@ -291,8 +306,13 @@ function render() {
   if (backingUp) {
     const pct = st.total ? Math.floor(st.done * 100 / st.total) : 0;
     el('backup-bar').style.width = pct + '%';
-    el('backup-text').textContent = `${pct} % · ${size(st.done)} sur ${size(st.total)}`;
-  }
+    // Time left, from the speed so far: cards differ tenfold.
+    if (!backupFrom) backupFrom = { t: Date.now(), done: st.done };
+    const secs = (Date.now() - backupFrom.t) / 1000, rate = (st.done - backupFrom.done) / secs;
+    const left = secs > 5 && rate > 0 ? Math.ceil((st.total - st.done) / rate / 60) : 0;
+    el('backup-text').textContent = `${pct} % · ${size(st.done)} sur ${size(st.total)}` +
+      (left ? ` · encore ${left <= 1 ? 'une minute' : 'environ ' + left + ' minutes'}` : '');
+  } else backupFrom = null;
   el('backup-ok').hidden = !saved;
   el('backup-ok').textContent = saved ? 'Copie terminée : ' + saved : '';
   const backupErr = st.task === 'backup' && !st.running && st.error;
@@ -302,6 +322,7 @@ function render() {
   el('backup-start').disabled = backingUp;
   el('backup-back').disabled = backingUp;
   el('backup-next').hidden = !saved;
+  el('backup-skip').hidden = !!saved || backingUp;
 
   if (st.task === 'install') {
     const order = ['download', 'prepare', 'done'];
@@ -311,12 +332,14 @@ function render() {
     });
     el('install-bar').hidden = !st.running;
     el('install-err').hidden = !st.error;
+    el('install-hint').hidden = !!st.error;
     el('install-err').textContent = st.error ? 'Installation impossible : ' + st.error : '';
     el('install-actions').hidden = st.running || !st.error;
     if (st.step === 'done' && screen === 5) go(6);
   }
   const kept = [noBackup ? '' : 'la copie de la carte', state.key_path ? 'la clé de dépannage' : ''].filter(Boolean);
   el('done-what').textContent = kept.join(' et ');
+  el('done-eject').textContent = state.ejected ? "La carte est éjectée : retirez-la de l'ordinateur." : "Éjectez la carte de l'ordinateur.";
   el('done-note').hidden = !kept.length;
 }
 
