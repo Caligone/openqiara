@@ -144,6 +144,7 @@ section ol li { margin-bottom: 6px; }
     </div>
     <p class="note ok" id="backup-ok" hidden></p>
     <p class="note error" id="backup-err" hidden></p>
+    <p class="note" id="skip-warn" hidden>Sans copie, impossible de revenir en arrière si l'installation se passe mal. Passez seulement si cette carte a déjà été copiée.</p>
     <div class="actions">
       <button onclick="go(2)" id="backup-back">Retour</button>
       <button id="backup-skip" onclick="skipBackup()">Passer</button>
@@ -167,7 +168,8 @@ section ol li { margin-bottom: 6px; }
       <p class="muted" style="margin-top:8px">Une clé de dépannage est créée et rangée avec la copie de la carte. Pour utiliser votre propre clé SSH, collez ici sa clé publique :</p>
       <textarea id="sshkey" placeholder="ssh-ed25519 AAAA…"></textarea>
     </details>
-    <p class="note" style="margin-top:16px">La carte va être réécrite. Si OpenQiara y est déjà installé, ses réglages et ses détecteurs seront à refaire.</p>
+    <p class="note" style="margin-top:16px">La carte va être réécrite. Les détecteurs déjà associés et les réglages d'OpenQiara sont gardés.</p>
+    <p class="note error" id="settings-err" hidden></p>
     <div class="actions">
       <button onclick="go(3)">Retour</button>
       <button class="primary" id="install-start" onclick="install()" disabled>Installer</button>
@@ -322,17 +324,23 @@ function poll() {
 }
 
 // Without a copy, nothing brings the card back if it goes wrong: only for
-// a card copied before, installed again to change the Wi-Fi say.
+// a card copied before, installed again to change the Wi-Fi say. The
+// window shows no confirm() nor alert(): the page asks and tells itself.
 let noBackup = false;
 function skipBackup() {
-  if (!confirm("Sans copie, impossible de revenir en arrière si l'installation se passe mal. Passer seulement si cette carte a déjà été copiée. Continuer sans copie ?")) return;
+  if (el('skip-warn').hidden) {
+    el('skip-warn').hidden = false;
+    el('backup-skip').textContent = 'Passer sans copie';
+    return;
+  }
   noBackup = true;
   go(4);
 }
 
 async function backup() {
+  el('backup-err').hidden = true;
   try { await api('/api/backup', { card: selected }); poll(); }
-  catch (e) { alert(e.message); }
+  catch (e) { el('backup-err').textContent = e.message; el('backup-err').hidden = false; }
 }
 
 function checkSettings() {
@@ -340,6 +348,7 @@ function checkSettings() {
 }
 
 async function install() {
+  el('settings-err').hidden = true;
   go(5);
   try {
     await api('/api/install', {
@@ -347,7 +356,11 @@ async function install() {
       no_backup: noBackup,
     });
     poll();
-  } catch (e) { alert(e.message); go(4); }
+  } catch (e) {
+    go(4);
+    el('settings-err').textContent = e.message;
+    el('settings-err').hidden = false;
+  }
 }
 
 refresh();
