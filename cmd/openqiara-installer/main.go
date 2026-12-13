@@ -295,6 +295,9 @@ func (s *server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		WifiSSID string `json:"wifi_ssid"`
 		WifiPass string `json:"wifi_pass"`
 		SSHKey   string `json:"ssh_key"` // empty: generate one
+		// The user chose to go on without a copy, a card already copied
+		// say: installing again on it to change the Wi-Fi.
+		NoBackup bool `json:"no_backup"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "requête invalide", http.StatusBadRequest)
@@ -308,7 +311,7 @@ func (s *server) handleInstall(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	_, saved := s.backedUp[c.ID]
 	s.mu.Unlock()
-	if !saved {
+	if !saved && !body.NoBackup {
 		http.Error(w, "copier la carte d'abord", http.StatusConflict)
 		return
 	}

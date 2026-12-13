@@ -146,6 +146,7 @@ section ol li { margin-bottom: 6px; }
     <p class="note error" id="backup-err" hidden></p>
     <div class="actions">
       <button onclick="go(2)" id="backup-back">Retour</button>
+      <button id="backup-skip" onclick="skipBackup()">Passer</button>
       <button class="primary" id="backup-start" onclick="backup()">Copier la carte</button>
       <button class="primary" id="backup-next" onclick="go(4)" hidden>Continuer</button>
     </div>
@@ -197,7 +198,7 @@ section ol li { margin-bottom: 6px; }
       <li>Branchez la caméra et attendez environ une minute.</li>
       <li>Ouvrez <a href="http://openqiara.local" onclick="openURL(this.href); return false">http://openqiara.local</a>. Si la page ne s'ouvre pas, cherchez la caméra dans la liste des appareils connectés de votre box.</li>
     </ol>
-    <p class="note">Gardez le dossier <code id="done-folder"></code> : il contient la copie de la carte<span id="done-key"> et la clé de dépannage</span>.</p>
+    <p class="note" id="done-note">Gardez le dossier <code id="done-folder"></code> : il contient <span id="done-what"></span>.</p>
   </section>
 </main>
 
@@ -307,7 +308,9 @@ function render() {
     el('install-actions').hidden = st.running || !st.error;
     if (st.step === 'done' && screen === 5) go(6);
   }
-  el('done-key').hidden = !state.key_path;
+  const kept = [noBackup ? '' : 'la copie de la carte', state.key_path ? 'la clé de dépannage' : ''].filter(Boolean);
+  el('done-what').textContent = kept.join(' et ');
+  el('done-note').hidden = !kept.length;
 }
 
 function poll() {
@@ -316,6 +319,15 @@ function poll() {
     await refresh();
     if (!state.status.running) clearInterval(polling);
   }, 500);
+}
+
+// Without a copy, nothing brings the card back if it goes wrong: only for
+// a card copied before, installed again to change the Wi-Fi say.
+let noBackup = false;
+function skipBackup() {
+  if (!confirm("Sans copie, impossible de revenir en arrière si l'installation se passe mal. Passer seulement si cette carte a déjà été copiée. Continuer sans copie ?")) return;
+  noBackup = true;
+  go(4);
 }
 
 async function backup() {
@@ -332,6 +344,7 @@ async function install() {
   try {
     await api('/api/install', {
       card: selected, wifi_ssid: el('ssid').value, wifi_pass: el('pass').value, ssh_key: el('sshkey').value,
+      no_backup: noBackup,
     });
     poll();
   } catch (e) { alert(e.message); go(4); }
