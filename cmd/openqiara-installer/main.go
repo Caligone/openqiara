@@ -86,6 +86,9 @@ func main() {
 	start := flag.Int("screen", 0, "screen to open on, to try one (6: the end, finding the camera)")
 	virtual := flag.Bool("virtual", demoVirtual != "", "list disk images among the cards, to try on an attached image")
 	flag.Parse()
+	if !singleInstance() {
+		return
+	}
 
 	if *folder == "" {
 		*folder = demoFolder
