@@ -98,6 +98,14 @@ func main() {
 		// Not ~/OpenQiara: a clone of the repo may already be there.
 		*folder = filepath.Join(home, "Copie carte Qiara")
 	}
+	// A log next to the copy: the window has no console, and a user can
+	// send it when an install fails.
+	if err := os.MkdirAll(*folder, 0o755); err == nil {
+		if f, err := os.OpenFile(filepath.Join(*folder, "installateur.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+			log.SetOutput(io.MultiWriter(os.Stderr, f))
+		}
+	}
+	log.Printf("installer started on %s", runtime.GOOS)
 	s := &server{token: randomHex(16), folder: *folder, virtual: *virtual,
 		open: map[string]*os.File{}, backedUp: map[string]string{}}
 	if *image != "" {
@@ -256,9 +264,11 @@ func (s *server) start(w http.ResponseWriter, task string, run func() error) {
 		defer s.mu.Unlock()
 		s.st.Running = false
 		if err != nil {
+			log.Printf("%s: %v", task, err)
 			s.st.Error = err.Error()
 			return
 		}
+		log.Printf("%s: done", task)
 		s.st.Step = "done"
 	}()
 	writeJSON(w, map[string]bool{"ok": true})

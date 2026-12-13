@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"regexp"
@@ -75,46 +76,54 @@ var (
 	locks   = map[string][]windows.Handle{} // card id → its volumes, locked
 )
 
-// lockVolumes locks and dismounts the volumes on disk n.
+// lockVolumes locks and dismounts the volumes on disk n. Every volume of the
+// card must lock: one left mounted makes Windows refuse the writes to its
+// sectors ("Access is denied").
 func lockVolumes(n uint32) ([]windows.Handle, error) {
 	name := make([]uint16, windows.MAX_PATH)
 	find, err := windows.FindFirstVolume(&name[0], uint32(len(name)))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("liste des volumes : %w", err)
 	}
 	defer func() { _ = windows.FindVolumeClose(find) }()
 	var held []windows.Handle
 	for {
 		// \\?\Volume{…}\ opens the volume once its trailing \ is dropped.
 		path := strings.TrimSuffix(windows.UTF16ToString(name), `\`)
-		if h, ok := openVolumeOn(path, n); ok {
-			var ret uint32
-			if err := windows.DeviceIoControl(h, fsctlLockVolume, nil, 0, nil, 0, &ret, nil); err != nil {
-				_ = windows.CloseHandle(h)
+		on, err := volumeOnDisk(path, n)
+		if err != nil {
+			log.Printf("volume %s: %v", path, err)
+		}
+		if on {
+			h, err := lockVolume(path)
+			if err != nil {
+				log.Printf("volume %s on disk %d: %v", path, n, err)
 				unlock(held)
 				return nil, errors.New("la carte est utilisée par une autre application : fermez les fenêtres qui l'affichent, puis réessayez")
 			}
-			_ = windows.DeviceIoControl(h, fsctlDismountVolume, nil, 0, nil, 0, &ret, nil)
+			log.Printf("volume %s on disk %d: locked, dismounted", path, n)
 			held = append(held, h)
 		}
 		if err := windows.FindNextVolume(find, &name[0], uint32(len(name))); err != nil {
 			break // ERROR_NO_MORE_FILES
 		}
 	}
+	log.Printf("disk %d: %d volumes locked", n, len(held))
 	return held, nil
 }
 
-// openVolumeOn opens the volume at path when it lies on disk n.
-func openVolumeOn(path string, n uint32) (windows.Handle, bool) {
+// volumeOnDisk tells whether the volume at path lies on disk n. It opens the
+// volume without access rights: enough to ask, and never refused.
+func volumeOnDisk(path string, n uint32) (bool, error) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return 0, false
+		return false, err
 	}
-	h, err := windows.CreateFile(p, windows.GENERIC_READ|windows.GENERIC_WRITE,
-		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	h, err := windows.CreateFile(p, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
 	if err != nil {
-		return 0, false
+		return false, err
 	}
+	defer func() { _ = windows.CloseHandle(h) }()
 	// VOLUME_DISK_EXTENTS: a count, then {disk number, offset, length}s.
 	type extent struct {
 		Disk          uint32
@@ -127,17 +136,40 @@ func openVolumeOn(path string, n uint32) (windows.Handle, bool) {
 		Extents [maxExtents]extent
 	}
 	var ret uint32
-	err = windows.DeviceIoControl(h, ioctlVolumeGetVolumeDiskExtents, nil, 0,
-		(*byte)(unsafe.Pointer(&buf)), uint32(unsafe.Sizeof(buf)), &ret, nil)
-	if err == nil {
-		for i := range min(buf.Count, maxExtents) {
-			if buf.Extents[i].Disk == n {
-				return h, true
-			}
+	if err := windows.DeviceIoControl(h, ioctlVolumeGetVolumeDiskExtents, nil, 0,
+		(*byte)(unsafe.Pointer(&buf)), uint32(unsafe.Sizeof(buf)), &ret, nil); err != nil {
+		return false, nil // a CD drive, a volume without extents: not the card's
+	}
+	for i := range min(buf.Count, maxExtents) {
+		if buf.Extents[i].Disk == n {
+			return true, nil
 		}
 	}
-	_ = windows.CloseHandle(h)
-	return 0, false
+	return false, nil
+}
+
+// lockVolume opens the volume at path, locks and dismounts it. The lock
+// lasts as long as the handle.
+func lockVolume(path string) (windows.Handle, error) {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	h, err := windows.CreateFile(p, windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return 0, fmt.Errorf("open: %w", err)
+	}
+	var ret uint32
+	if err := windows.DeviceIoControl(h, fsctlLockVolume, nil, 0, nil, 0, &ret, nil); err != nil {
+		_ = windows.CloseHandle(h)
+		return 0, fmt.Errorf("lock: %w", err)
+	}
+	if err := windows.DeviceIoControl(h, fsctlDismountVolume, nil, 0, nil, 0, &ret, nil); err != nil {
+		_ = windows.CloseHandle(h)
+		return 0, fmt.Errorf("dismount: %w", err)
+	}
+	return h, nil
 }
 
 func unlock(held []windows.Handle) {
@@ -162,6 +194,12 @@ func openCard(c card) (*os.File, error) {
 	if err != nil {
 		unlock(held)
 		return nil, fmt.Errorf("accès à la carte : %w", err)
+	}
+	// The disk itself locks too on some Windows versions (Rufus does it);
+	// a refusal is not fatal, the volumes are what matters.
+	var ret uint32
+	if err := windows.DeviceIoControl(windows.Handle(f.Fd()), fsctlLockVolume, nil, 0, nil, 0, &ret, nil); err != nil {
+		log.Printf("%s: lock: %v", c.ID, err)
 	}
 	locksMu.Lock()
 	locks[c.ID] = held
