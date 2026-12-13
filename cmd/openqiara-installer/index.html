@@ -158,7 +158,8 @@ section ol li { margin-bottom: 6px; }
     <label for="ssid">Nom du réseau</label>
     <input type="text" id="ssid" autocomplete="off" oninput="checkSettings()">
     <label for="pass">Mot de passe</label>
-    <input type="password" id="pass" autocomplete="off" oninput="checkSettings()">
+    <input type="password" id="pass" autocomplete="off" oninput="checkSettings()" onkeyup="capsLock(event)" onkeydown="capsLock(event)">
+    <p class="note" id="caps" hidden>Les majuscules sont verrouillées.</p>
     <label class="check"><input type="checkbox" onchange="pass.type = this.checked ? 'text' : 'password'"> Afficher le mot de passe</label>
     <details>
       <summary>Avancé : clé de dépannage</summary>
@@ -201,6 +202,9 @@ section ol li { margin-bottom: 6px; }
 </main>
 
 <script>
+// A Wi-Fi password typed hidden with Caps Lock on reaches the camera
+// inverted, and the camera stays off the network.
+function capsLock(e) { document.getElementById('caps').hidden = !e.getModifierState('CapsLock'); }
 // In the browser (Linux), links open in a new tab; the window binds its own.
 window.openURL = window.openURL || (u => window.open(u, "_blank"));
 const token = new URLSearchParams(location.search).get('t');
