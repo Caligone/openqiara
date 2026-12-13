@@ -17,10 +17,12 @@ for arch in arm64 amd64; do
         go build -trimpath -ldflags="-s -w" -o "$OUT/installer-$arch" ./cmd/openqiara-installer
 done
 
-mkdir -p "$OUT/$APP/Contents/MacOS"
+mkdir -p "$OUT/$APP/Contents/MacOS" "$OUT/$APP/Contents/Resources"
+# icon.icns comes from icon.svg (magick, then iconutil), see the commit.
+cp cmd/openqiara-installer/icon.icns "$OUT/$APP/Contents/Resources/"
 lipo -create -output "$OUT/$APP/Contents/MacOS/openqiara-installer" "$OUT/installer-arm64" "$OUT/installer-amd64"
 sed "s/__VERSION__/$VERSION/g" cmd/openqiara-installer/Info.plist > "$OUT/$APP/Contents/Info.plist"
 codesign --force --deep --sign - "$OUT/$APP"
 rm -f OpenQiara-Installer-macOS.zip
-ditto -c -k --keepParent "$OUT/$APP" OpenQiara-Installer-macOS.zip
+ditto -c -k --norsrc --noextattr --keepParent "$OUT/$APP" OpenQiara-Installer-macOS.zip
 echo "OpenQiara-Installer-macOS.zip ($VERSION)"
