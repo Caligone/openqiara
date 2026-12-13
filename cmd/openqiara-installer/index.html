@@ -262,6 +262,10 @@ async function loadCards() {
 async function chooseCard() {
   el('card-next').disabled = true;
   el('card-err').hidden = true;
+  // Only macOS asks for a password here; Windows asked at launch.
+  el('card-wait').textContent = state.os === 'darwin'
+    ? "L'ordinateur va demander son mot de passe pour ouvrir la carte. La fenêtre peut mettre jusqu'à 30 secondes à apparaître."
+    : 'Ouverture de la carte…';
   el('card-wait').hidden = false;
   try {
     await api('/api/access', { card: selected });

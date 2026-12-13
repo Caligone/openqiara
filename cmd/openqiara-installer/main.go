@@ -166,6 +166,7 @@ func (s *server) handleState(w http.ResponseWriter, _ *http.Request) {
 	defer s.mu.Unlock()
 	writeJSON(w, map[string]any{
 		"folder":    folderLabel(s.folder),
+		"os":        runtime.GOOS,
 		"status":    s.st,
 		"backed_up": s.backedUp,
 		"key_path":  s.keyPath,
