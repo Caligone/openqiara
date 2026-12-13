@@ -137,7 +137,14 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /api/access", s.handleAccess)
 	mux.HandleFunc("POST /api/backup", s.handleBackup)
 	mux.HandleFunc("POST /api/install", s.handleInstall)
+	mux.HandleFunc("POST /api/find", s.handleFind)
 	return s.guard(mux)
+}
+
+// handleFind looks once for the camera on the network (findCameras); the
+// page asks again while the camera starts.
+func (s *server) handleFind(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string][]string{"cameras": findCameras(r.Context())})
 }
 
 // guard keeps other sites the browser has open off the API: they cannot
