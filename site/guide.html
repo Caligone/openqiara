@@ -50,7 +50,7 @@
       <p>Mettez la carte dans le lecteur de l'ordinateur, puis ouvrez l'installateur. Il vous guide :</p>
       <ol>
         <li><strong>La carte</strong> : choisissez-la dans la liste. L'ordinateur vous demande son mot de passe pour accéder à la carte.</li>
-        <li><strong>La copie</strong> : l'installateur copie toute la carte sur l'ordinateur, dans le dossier OpenQiara. Gardez cette copie : c'est elle qui permet de tout remettre comme avant.</li>
+        <li><strong>La copie</strong> : l'installateur copie toute la carte sur l'ordinateur, dans le dossier « Copie carte Qiara » de votre dossier personnel. Gardez cette copie : c'est elle qui permet de tout remettre comme avant.</li>
         <li><strong>Le Wi-Fi</strong> : indiquez le nom et le mot de passe du Wi-Fi de la maison, celui en 2,4 GHz.</li>
         <li><strong>L'installation</strong> : elle prend quelques minutes. Ne retirez pas la carte avant la fin.</li>
       </ol>
@@ -63,7 +63,7 @@
       <ol>
         <li>Remettez la carte dans la caméra, refermez-la et revissez.</li>
         <li>Branchez la caméra et attendez une minute.</li>
-        <li>Depuis un téléphone ou un ordinateur sur le même Wi-Fi, ouvrez <a href="http://openqiara.local">openqiara.local</a>.</li>
+        <li>Dans l'installateur, cliquez sur <em>Trouver la caméra</em>, puis ouvrez sa page. Depuis un téléphone sur le même Wi-Fi, <a href="http://openqiara.local">openqiara.local</a> marche aussi le plus souvent (<a href="#problemes">sinon</a>).</li>
         <li>Choisissez un mot de passe : il protège la page de la caméra.</li>
       </ol>
       <p>C'est depuis cette page que vous armez et désarmez l'alarme, suivez les détecteurs et réglez les délais. Les mises à jour d'OpenQiara s'y installent aussi.</p>
@@ -92,12 +92,14 @@
     <section id="problemes">
       <h2>Problèmes courants</h2>
       <details>
-        <summary>openqiara.local ne s'ouvre pas</summary>
+        <summary>La page de la caméra ne s'ouvre pas</summary>
+        <p>Selon la box ou l'appareil (Windows, Android, certains réseaux maillés), le nom openqiara.local ne marche pas toujours, ou met quelques secondes à répondre. L'adresse de la caméra, de la forme 192.168.1.42, marche partout.</p>
         <ul>
           <li>Attendez deux minutes après avoir branché la caméra.</li>
-          <li>Vérifiez que le téléphone est sur le même Wi-Fi que la caméra.</li>
-          <li>Cherchez l'adresse de la caméra dans la page de votre box, rubrique des appareils connectés, et ouvrez-la à la place.</li>
-          <li>Le Wi-Fi doit être en 2,4 GHz : la caméra ne voit pas le 5 GHz.</li>
+          <li>À la fin de l'installation, le bouton <em>Trouver la caméra</em> de l'installateur cherche la caméra sur le réseau et donne son adresse.</li>
+          <li>Sinon, cherchez la caméra dans la page de votre box, rubrique des appareils connectés : son adresse y figure.</li>
+          <li>Vérifiez que le téléphone ou l'ordinateur est sur le même Wi-Fi que la caméra, et pas sur un Wi-Fi invité.</li>
+          <li>Le Wi-Fi doit être en 2,4 GHz : la caméra ne voit pas le 5 GHz. Si c'est le mauvais réseau ou le mauvais mot de passe, relancez l'installateur : il garde les réglages et les détecteurs.</li>
         </ul>
       </details>
       <details>
@@ -110,7 +112,7 @@
       </details>
       <details>
         <summary>Le Wi-Fi de la maison a changé</summary>
-        <p>Relancez l'installateur avec le nouveau Wi-Fi. Les réglages, et les détecteurs associés depuis OpenQiara, seront à refaire.</p>
+        <p>Relancez l'installateur avec le nouveau Wi-Fi. Les réglages et les détecteurs associés sont gardés, et l'étape de copie peut être passée si la carte a déjà été copiée.</p>
       </details>
       <details>
         <summary>Autre chose</summary>
