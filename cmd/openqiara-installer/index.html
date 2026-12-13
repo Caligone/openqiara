@@ -403,6 +403,8 @@ async function install() {
 }
 
 refresh();
+// -screen N opens on a screen, to try it.
+if (+location.hash.slice(1)) go(+location.hash.slice(1));
 </script>
 </body>
 </html>
