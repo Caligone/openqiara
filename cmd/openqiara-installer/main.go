@@ -75,6 +75,7 @@ type server struct {
 	cards    []card              // as last listed
 	open     map[string]*os.File // card id → its device, open for reading and writing
 	backedUp map[string]string   // card id → backup path
+	ejected  bool                // the card was ejected after the install
 	keyPath  string              // generated private key, once installed
 }
 
@@ -164,10 +165,11 @@ func (s *server) handleState(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	writeJSON(w, map[string]any{
-		"folder":    s.folder,
+		"folder":    folderLabel(s.folder),
 		"status":    s.st,
 		"backed_up": s.backedUp,
 		"key_path":  s.keyPath,
+		"ejected":   s.ejected,
 	})
 }
 
@@ -358,11 +360,27 @@ func (s *server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		// Done with the card: eject it, so that it can be pulled out.
 		s.mu.Lock()
 		s.keyPath = keyPath
+		delete(s.open, c.ID)
+		s.mu.Unlock()
+		_ = f.Close()
+		ejected := c.ID != "image" && ejectCard(c) == nil
+		s.mu.Lock()
+		s.ejected = ejected
 		s.mu.Unlock()
 		return nil
 	})
+}
+
+// folderLabel names the folder as a Finder or Explorer user sees it: by
+// its name, in their personal folder, rather than by its path.
+func folderLabel(dir string) string {
+	if home, err := os.UserHomeDir(); err == nil && filepath.Dir(dir) == home {
+		return "« " + filepath.Base(dir) + " », dans votre dossier personnel"
+	}
+	return dir
 }
 
 // generateKey creates an SSH key pair in the folder, the private key kept
