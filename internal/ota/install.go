@@ -21,7 +21,6 @@ import (
 // (cause racine des cartes SD pleines → boot cassé, cf. rapports terrain).
 const minStageFreeBytes = 30 * 1024 * 1024
 
-
 // purgeStaleBinaries supprime les binaires OTA orphelins sur StageDir pour
 // éviter qu'ils s'accumulent (chaque install laisse potentiellement un .new,
 // et les déploiements manuels laissent des .bak/.pre/.old divers). On garde
