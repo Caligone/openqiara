@@ -3,11 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 var (
@@ -58,21 +60,54 @@ func systemCards(virtual bool) ([]card, error) {
 	return cards, nil
 }
 
-// grantAccess unmounts the card and gives its raw device to the user, after
-// macOS asks for an admin password: the app itself never runs as root.
-// macOS gives the device back to root when the card is reinserted.
-func grantAccess(c card) error {
+// openCard unmounts the card and opens its raw device for reading and
+// writing. macOS's authopen asks for an admin password, opens the device
+// and hands the open file over through a socket: the app itself never runs
+// as root, and the device keeps its owner (root may not even change it, on
+// a Mac's built-in reader).
+func openCard(c card) (*os.File, error) {
 	if !diskID.MatchString(c.ID) {
-		return errors.New("carte inconnue")
+		return nil, errors.New("carte inconnue")
 	}
-	script := fmt.Sprintf(`do shell script "/usr/sbin/diskutil unmountDisk /dev/%s && /usr/sbin/chown %d /dev/r%s" `+
-		`with prompt "L'installateur OpenQiara a besoin de lire et d'écrire la carte." with administrator privileges`,
-		c.ID, os.Getuid(), c.ID)
-	if out, err := exec.Command("/usr/bin/osascript", "-e", script).CombinedOutput(); err != nil {
-		if strings.Contains(string(out), "-128") {
-			return errors.New("accès à la carte refusé")
+	if out, err := exec.Command("/usr/sbin/diskutil", "unmountDisk", "/dev/"+c.ID).CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("la carte est utilisée par une autre application : %s", strings.TrimSpace(string(out)))
+	}
+	return authOpen(c.path)
+}
+
+// authOpen opens path for reading and writing through authopen, which asks
+// for an admin password when the user may not open it.
+func authOpen(path string) (*os.File, error) {
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		return nil, err
+	}
+	ours, theirs := os.NewFile(uintptr(fds[0]), "authopen"), os.NewFile(uintptr(fds[1]), "authopen")
+	defer func() { _ = ours.Close() }()
+	cmd := exec.Command("/usr/libexec/authopen", "-stdoutpipe", "-o", strconv.Itoa(os.O_RDWR), path)
+	cmd.Stdout = theirs
+	err = cmd.Start()
+	_ = theirs.Close()
+	if err != nil {
+		return nil, err
+	}
+	conn, err := net.FileConn(ours)
+	if err != nil {
+		_ = cmd.Wait()
+		return nil, err
+	}
+	defer func() { _ = conn.Close() }()
+	// Its single message carries the open file, or nothing when the
+	// password was refused.
+	oob := make([]byte, syscall.CmsgSpace(4))
+	_, oobn, _, _, rerr := conn.(*net.UnixConn).ReadMsgUnix(make([]byte, 64), oob)
+	_ = cmd.Wait()
+	if rerr == nil && oobn > 0 {
+		if msgs, err := syscall.ParseSocketControlMessage(oob[:oobn]); err == nil && len(msgs) > 0 {
+			if fds, err := syscall.ParseUnixRights(&msgs[0]); err == nil && len(fds) > 0 {
+				return os.NewFile(uintptr(fds[0]), path), nil
+			}
 		}
-		return fmt.Errorf("accès à la carte : %s", strings.TrimSpace(string(out)))
 	}
-	return nil
+	return nil, errors.New("accès à la carte refusé")
 }

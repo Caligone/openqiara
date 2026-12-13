@@ -72,10 +72,10 @@ type server struct {
 
 	mu       sync.Mutex
 	st       status
-	cards    []card            // as last listed
-	granted  map[string]bool   // card id → its device is open to us
-	backedUp map[string]string // card id → backup path
-	keyPath  string            // generated private key, once installed
+	cards    []card              // as last listed
+	open     map[string]*os.File // card id → its device, open for reading and writing
+	backedUp map[string]string   // card id → backup path
+	keyPath  string              // generated private key, once installed
 }
 
 func main() {
@@ -96,14 +96,18 @@ func main() {
 		*folder = filepath.Join(home, "OpenQiara")
 	}
 	s := &server{token: randomHex(16), folder: *folder, virtual: *virtual,
-		granted: map[string]bool{}, backedUp: map[string]string{}}
+		open: map[string]*os.File{}, backedUp: map[string]string{}}
 	if *image != "" {
 		st, err := os.Stat(*image)
 		if err != nil {
 			log.Fatal(err)
 		}
 		s.image = &card{ID: "image", Name: filepath.Base(*image), Size: st.Size(), path: *image}
-		s.granted["image"] = true
+		f, err := os.OpenFile(*image, os.O_RDWR, 0)
+		if err != nil {
+			log.Fatal(err)
+		}
+		s.open["image"] = f
 	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -186,29 +190,31 @@ func (s *server) handleAccess(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "carte inconnue", http.StatusBadRequest)
 		return
 	}
-	s.mu.Lock()
-	granted := s.granted[c.ID]
-	s.mu.Unlock()
-	if !granted {
-		if err := grantAccess(c); err != nil {
+	// Opened once, the password asked once: the backup and the install use
+	// it, until the installer quits.
+	f := s.device(c.ID)
+	if f == nil {
+		var err error
+		if f, err = openCard(c); err != nil {
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}
+		s.mu.Lock()
+		s.open[c.ID] = f
+		s.mu.Unlock()
 	}
-	f, err := os.Open(c.path)
-	if err != nil {
-		http.Error(w, "carte illisible : "+err.Error(), http.StatusForbidden)
-		return
-	}
-	defer func() { _ = f.Close() }()
 	if err := sdcard.Check(f); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s.mu.Lock()
-	s.granted[c.ID] = true
-	s.mu.Unlock()
 	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// device is the card's open device, nil before access was granted.
+func (s *server) device(id string) *os.File {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.open[id]
 }
 
 func (s *server) card(id string) (card, bool) {
@@ -267,11 +273,10 @@ func (s *server) handleBackup(w http.ResponseWriter, r *http.Request) {
 		if err := os.MkdirAll(s.folder, 0o700); err != nil {
 			return err
 		}
-		f, err := os.Open(c.path)
-		if err != nil {
-			return fmt.Errorf("carte illisible : %w", err)
+		f := s.device(c.ID)
+		if f == nil {
+			return errors.New("carte pas encore choisie")
 		}
-		defer func() { _ = f.Close() }()
 		s.progress("backup", 0, c.Size)
 		if err := sdcard.Backup(context.Background(), dst, f, c.Size, func(done, total int64) { s.progress("backup", done, total) }); err != nil {
 			return err
@@ -330,17 +335,14 @@ func (s *server) handleInstall(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.progress("prepare", 0, 0)
-		f, err := os.OpenFile(c.path, os.O_RDWR, 0)
-		if err != nil {
-			return fmt.Errorf("carte inaccessible : %w", err)
+		f := s.device(c.ID)
+		if f == nil {
+			return errors.New("carte pas encore choisie")
 		}
 		err = sdcard.Prepare(f, sdcard.Install{
 			Daemon: daemon, BootSh: bootSh,
 			WifiSSID: body.WifiSSID, WifiPass: body.WifiPass, SSHPubKey: pub,
 		})
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
 		if err != nil {
 			return err
 		}
