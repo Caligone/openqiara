@@ -82,6 +82,7 @@ func main() {
 	image := flag.String("image", demoImage, "image of a camera's SD card, standing for the card")
 	serve := flag.Bool("serve", false, "only serve the page and print its address, no window")
 	folder := flag.String("folder", "", "where the backup and the SSH key go (default ~/Copie carte Qiara)")
+	start := flag.Int("screen", 0, "screen to open on, to try one (6: the end, finding the camera)")
 	virtual := flag.Bool("virtual", demoVirtual != "", "list disk images among the cards, to try on an attached image")
 	flag.Parse()
 
@@ -115,7 +116,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	url := fmt.Sprintf("http://%s/?t=%s", ln.Addr(), s.token)
+	url := fmt.Sprintf("http://%s/?t=%s#%d", ln.Addr(), s.token, *start)
 	if *serve {
 		fmt.Println("OpenQiara installer:", url)
 		log.Fatal(http.Serve(ln, s.routes()))
