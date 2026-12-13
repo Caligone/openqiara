@@ -102,7 +102,9 @@ func main() {
 	// send it when an install fails.
 	if err := os.MkdirAll(*folder, 0o755); err == nil {
 		if f, err := os.OpenFile(filepath.Join(*folder, "installateur.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
-			log.SetOutput(io.MultiWriter(os.Stderr, f))
+			// The file first: under Windows the GUI app has no stderr, and
+			// MultiWriter stops at the first writer that fails.
+			log.SetOutput(io.MultiWriter(f, os.Stderr))
 		}
 	}
 	log.Printf("installer started on %s", runtime.GOOS)
