@@ -81,7 +81,7 @@ type server struct {
 func main() {
 	image := flag.String("image", demoImage, "image of a camera's SD card, standing for the card")
 	serve := flag.Bool("serve", false, "only serve the page and print its address, no window")
-	folder := flag.String("folder", "", "where the backup and the SSH key go (default ~/OpenQiara)")
+	folder := flag.String("folder", "", "where the backup and the SSH key go (default ~/Copie carte Qiara)")
 	virtual := flag.Bool("virtual", demoVirtual != "", "list disk images among the cards, to try on an attached image")
 	flag.Parse()
 
@@ -93,7 +93,8 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		*folder = filepath.Join(home, "OpenQiara")
+		// Not ~/OpenQiara: a clone of the repo may already be there.
+		*folder = filepath.Join(home, "Copie carte Qiara")
 	}
 	s := &server{token: randomHex(16), folder: *folder, virtual: *virtual,
 		open: map[string]*os.File{}, backedUp: map[string]string{}}
