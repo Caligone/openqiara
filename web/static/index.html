@@ -90,8 +90,8 @@ a { color: var(--primary); }
   </div>
 </div>
 
-<!-- Bandeau sirène (#90) : une sirène injoignable ne sonnera pas -->
-<div id="siren-banner" style="display:none;padding:10px 16px;background:#4a1f1f;color:#fcc;border-bottom:1px solid #6a2a2a;font-size:13px"></div>
+<!-- Bandeau capteurs (#90) : un capteur muet ne protège plus -->
+<div id="sensor-banner" role="status" style="display:none;padding:10px 16px;background:#4a1f1f;color:#fcc;border-bottom:1px solid #6a2a2a;font-size:13px"></div>
 
 <!-- Bannière update : affichée seulement si une nouvelle version est dispo -->
 <div id="update-banner" style="display:none;padding:10px 16px;background:#1f3a52;color:#cde;border-bottom:1px solid #2a4a66;font-size:13px">
@@ -1203,23 +1203,36 @@ async function installUpdate() {
   }
 }
 
-// renderSensors rebuilds the sensors list from an array (extracted from fetchSensors).
-// renderSirenBanner warns when a siren would stay silent through an
-// intrusion: unreachable (usually dead batteries), or batteries nearly flat.
-function renderSirenBanner(sensors) {
-  const lines = (sensors || []).filter(s => s.type === 'SRN').map(s => {
-    const name = escapeHTML(s.label || 'La sirène');
-    if (!s.reachable) return `<div><strong>${name} ne répond plus</strong> : elle ne sonnera pas en cas d'intrusion. Vérifiez ses piles et qu'elle est branchée.</div>`;
-    if (s.battery_low) return `<div><strong>${name} a des piles presque vides</strong> : remplacez-les avant qu'elle ne réponde plus.</div>`;
+// sensorConsequence says what a silent sensor no longer does.
+const sensorConsequence = {
+  SRN: 'la sirène ne sonnera pas en cas d\'intrusion',
+  KPD: 'le clavier ne peut plus armer ni désarmer l\'alarme',
+};
+
+// renderSensorBanner warns about the sensors that no longer protect the
+// home: silent (reachable=false, whatever the cause: batteries, distance,
+// configuration) or with batteries nearly flat. Rewritten only on change,
+// so that screen readers announce it once.
+function renderSensorBanner(sensors) {
+  const lines = (sensors || []).map(s => {
+    const name = escapeHTML(s.label || (s.type + ' #' + s.id));
+    if (!s.reachable) return `<div><strong>${name} ne répond plus</strong> : ${sensorConsequence[s.type] || 'ses détections ne sont plus prises en compte'}.</div>`;
+    if (s.battery_low) return `<div><strong>${name} a des piles presque vides</strong> : remplacez-les.</div>`;
     return '';
   }).filter(Boolean);
-  const banner = document.getElementById('siren-banner');
-  banner.innerHTML = lines.join('');
-  banner.style.display = lines.length ? 'block' : 'none';
+  const html = lines.length ? lines.join('') + '<div style="color:#d99;margin-top:4px">Causes fréquentes : piles vides, capteur trop loin de la caméra.</div>' : '';
+  // Compared with what was written, not innerHTML, which the browser
+  // re-serializes.
+  if (html === renderSensorBanner.last) return;
+  renderSensorBanner.last = html;
+  const banner = document.getElementById('sensor-banner');
+  banner.innerHTML = html;
+  banner.style.display = html ? 'block' : 'none';
 }
 
+// renderSensors rebuilds the sensors list from an array (extracted from fetchSensors).
 function renderSensors(sensors) {
-  renderSirenBanner(sensors);
+  renderSensorBanner(sensors);
   const list = document.getElementById('sensors-list');
   if (!list) return;
   if (!sensors || sensors.length === 0) {
