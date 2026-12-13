@@ -1,0 +1,36 @@
+name: Release installer
+
+# The installer is versioned apart from the camera: `git push origin
+# installer-vX.Y.Z`. Its files keep the same names from one release to the
+# next, for the site's download button. release.yml (v*) does not match
+# these tags, and the camera's OTA skips them.
+on:
+  push:
+    tags:
+      - 'installer-v*'
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - name: Build the app
+        run: scripts/build_installer_macos.sh "${GITHUB_REF_NAME#installer-v}"
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" OpenQiara-Installer-macOS.zip \
+            --title "Installateur ${GITHUB_REF_NAME#installer-v}" \
+            --latest=false \
+            --notes "Installateur d'OpenQiara pour macOS (Apple Silicon et Intel). Il télécharge lui-même la dernière version d'OpenQiara pour la caméra.
+
+          Mode d'emploi : https://caligone.github.io/openqiara/guide.html"

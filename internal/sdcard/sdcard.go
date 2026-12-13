@@ -109,6 +109,13 @@ func partitions(card io.ReaderAt) (rootfs, data partition, err error) {
 	return parts[0], parts[1], nil
 }
 
+// Check tells whether the card comes from a Qiara camera, from its
+// partitions, without writing anything.
+func Check(card io.ReaderAt) error {
+	_, _, err := partitions(card)
+	return err
+}
+
 // Prepare installs OpenQiara on the card: replays the rootfs's journal,
 // patches its boot script and recreates /data with the install's files and
 // the sensors Qiara paired (keptFiles).

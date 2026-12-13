@@ -13,6 +13,7 @@ require (
 	github.com/hashicorp/mdns v1.0.6
 	github.com/pion/rtp v1.10.2
 	github.com/pion/srtp/v3 v3.0.12
+	github.com/webview/webview_go v0.0.0-20240831120633-6173450d4dd6
 	golang.org/x/crypto v0.53.0
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 )
