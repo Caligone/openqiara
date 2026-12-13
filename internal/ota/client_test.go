@@ -81,6 +81,21 @@ func TestCheckLatest_UpdateAvailable(t *testing.T) {
 	}
 }
 
+// The installer's releases are not the camera's: newer, they are skipped.
+func TestCheckLatest_SkipsInstallerReleases(t *testing.T) {
+	body := `[{"tag_name":"installer-v0.1.0"},{"tag_name":"v0.2.0"},{"tag_name":"v0.1.0"}]`
+	srv, c := newMockGitHub(t, 200, body)
+	defer srv.Close()
+
+	res, err := c.CheckLatest(context.Background(), false)
+	if err != nil {
+		t.Fatalf("CheckLatest: %v", err)
+	}
+	if res.Latest.TagName != "v0.2.0" || !res.Newer {
+		t.Errorf("Latest = %q, Newer = %v; want v0.2.0, true", res.Latest.TagName, res.Newer)
+	}
+}
+
 func TestCheckLatest_UpToDate(t *testing.T) {
 	body := `[{"tag_name":"v0.1.0","name":"r","body":"","html_url":"","prerelease":false}]`
 	srv, c := newMockGitHub(t, 200, body)
