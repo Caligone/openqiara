@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232838"/>
+      <stop offset="1" stop-color="#0f1117"/>
+    </linearGradient>
+  </defs>
+  <!-- macOS grid: 824 px body, 100 px margin -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100.5" y="100.5" width="823" height="823" rx="185" fill="none" stroke="#2a2d3a" stroke-width="3"/>
+  <!-- the round camera: body, lens ring, lens, glint -->
+  <circle cx="512" cy="512" r="270" fill="#1a1d27" stroke="#6c8cff" stroke-width="44"/>
+  <circle cx="512" cy="512" r="118" fill="#6c8cff"/>
+  <circle cx="512" cy="512" r="62" fill="#0f1117"/>
+  <circle cx="548" cy="476" r="20" fill="#e0e0e6"/>
+</svg>
