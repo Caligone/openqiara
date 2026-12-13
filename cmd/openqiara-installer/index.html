@@ -197,9 +197,14 @@ section ol li { margin-bottom: 6px; }
     <ol>
       <li>Éjectez la carte de l'ordinateur.</li>
       <li>Remettez-la dans la caméra, dans le même sens, puis refermez la caméra.</li>
-      <li>Branchez la caméra et attendez environ une minute.</li>
-      <li>Ouvrez <a href="http://openqiara.local" onclick="openURL(this.href); return false">http://openqiara.local</a>. Si la page ne s'ouvre pas, cherchez la caméra dans la liste des appareils connectés de votre box.</li>
+      <li>Branchez la caméra, puis cliquez sur <em>Trouver la caméra</em>. Elle met environ une minute à démarrer.</li>
     </ol>
+    <div class="actions" style="justify-content:flex-start;margin:8px 0 12px">
+      <button class="primary" id="find-start" onclick="findCamera()">Trouver la caméra</button>
+    </div>
+    <p class="muted" id="find-wait" hidden>Recherche de la caméra sur le réseau…</p>
+    <div id="find-found" hidden></div>
+    <p class="note" id="find-none" hidden>Caméra introuvable. Vérifiez qu'elle est branchée et que l'ordinateur est sur le même Wi-Fi, puis cherchez la caméra dans la liste des appareils connectés de votre box. <a href="https://caligone.github.io/openqiara/guide.html#problemes" onclick="openURL(this.href); return false">Voir l'aide</a></p>
     <p class="note" id="done-note">Gardez le dossier <code id="done-folder"></code> : il contient <span id="done-what"></span>.</p>
   </section>
 </main>
@@ -335,6 +340,40 @@ function skipBackup() {
   }
   noBackup = true;
   go(4);
+}
+
+// The camera takes about a minute to start: look again every few seconds,
+// three minutes at most.
+async function findCamera() {
+  el('find-start').disabled = true;
+  el('find-none').hidden = true;
+  el('find-wait').hidden = false;
+  const until = Date.now() + 3 * 60 * 1000;
+  while (Date.now() < until) {
+    let cams = [];
+    try { cams = (await api('/api/find', {})).cameras || []; } catch (e) {}
+    if (cams.length) {
+      el('find-wait').hidden = true;
+      const box = el('find-found');
+      box.replaceChildren(...cams.map(ip => {
+        const p = document.createElement('p');
+        p.className = 'note ok';
+        const a = document.createElement('a');
+        a.href = 'http://' + ip;
+        a.textContent = 'Ouvrir la page de la caméra (' + ip + ')';
+        a.onclick = () => { openURL(a.href); return false; };
+        p.append('Caméra trouvée. ', a);
+        return p;
+      }));
+      box.hidden = false;
+      el('find-start').disabled = false;
+      return;
+    }
+    await new Promise(r => setTimeout(r, 3000));
+  }
+  el('find-wait').hidden = true;
+  el('find-none').hidden = false;
+  el('find-start').disabled = false;
 }
 
 async function backup() {
