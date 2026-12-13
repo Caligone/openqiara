@@ -15,6 +15,7 @@ func runWindow(url string) {
 	w := webview.New(false)
 	defer w.Destroy()
 	w.SetTitle("Installer OpenQiara")
+	addMenus()
 	// Fixed size: each screen is laid out to fit it, without scrolling.
 	w.SetSize(680, 780, webview.HintFixed)
 	// Links open in the browser, not in the guide's window.
