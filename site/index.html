@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenQiara · votre alarme Qiara, sans Qiara</title>
+<meta name="description" content="Qiara a fermé. OpenQiara remet en route son alarme, avec votre caméra et vos détecteurs, sans abonnement et sans compte à créer.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="header">
+  <div class="wrap">
+    <a class="brand" href="./">OpenQiara</a>
+    <nav>
+      <a href="./" class="current">Accueil</a>
+      <a href="guide.html">Guide</a>
+      <a href="https://github.com/Caligone/openqiara">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Votre alarme Qiara, sans Qiara</h1>
+      <p class="lead">Qiara a fermé et son alarme ne fonctionne plus.<br>OpenQiara la remet en route avec votre caméra et vos détecteurs, sans abonnement et sans compte à créer.</p>
+      <div class="cta">
+        <a class="button" id="download" href="https://github.com/Caligone/openqiara/releases">Télécharger l'installateur</a>
+        <a class="button ghost" href="guide.html">Lire le guide</a>
+      </div>
+      <p class="muted" id="download-other" style="margin-top:12px">Pour macOS, Windows et Linux. Gratuit et libre.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Ce que fait OpenQiara</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Une alarme qui marche seule</h3>
+          <p>Les détecteurs de porte et de mouvement, le clavier et la sirène fonctionnent comme avant. L'alarme se pilote depuis une page web de la caméra.</p>
+        </div>
+        <div class="card">
+          <h3>Home Assistant</h3>
+          <p>La caméra et les détecteurs y apparaissent tout seuls. L'alarme peut aussi être confiée à Alarmo.</p>
+        </div>
+        <div class="card">
+          <h3>L'app Maison d'Apple</h3>
+          <p>Vous retrouvez la vidéo en direct avec le son, les détecteurs et l'alarme sur iPhone, iPad et Mac.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Les étapes</h2>
+      <div class="grid">
+        <div class="card">
+          <span class="step-num">1</span>
+          <h3>Sortir la carte de la caméra</h3>
+          <p>Retirez une vis, puis ouvrez le boîtier avec un tournevis plat. La carte mémoire est à l'intérieur.</p>
+        </div>
+        <div class="card">
+          <span class="step-num">2</span>
+          <h3>Lancer l'installateur</h3>
+          <p>Il fait d'abord une copie de la carte, puis y installe OpenQiara réglé sur le Wi-Fi de la maison.</p>
+        </div>
+        <div class="card">
+          <span class="step-num">3</span>
+          <h3>Remettre la carte et brancher</h3>
+          <p>Une minute plus tard, la caméra est sur le Wi-Fi. Les détecteurs déjà associés sous Qiara reviennent tout seuls.</p>
+        </div>
+      </div>
+      <p class="muted" style="margin-top:16px">Comptez 10 minutes. Si besoin, la copie de la carte permet de tout remettre comme avant.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Avant de commencer</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Le matériel</h3>
+          <ul class="muted" style="margin:0">
+            <li>la caméra Qiara ronde, avec son cache</li>
+            <li>ses détecteurs, s'il y en a</li>
+            <li>deux tournevis, dont un plat</li>
+            <li>un lecteur de carte microSD</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>À la maison</h3>
+          <ul class="muted" style="margin:0">
+            <li>un ordinateur macOS, Windows ou Linux</li>
+            <li>un Wi-Fi 2,4 GHz, celui de la plupart des box</li>
+            <li>une connexion internet, le temps de l'installation</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>OpenQiara est un projet libre et bénévole, sans lien avec Qiara ni Free. <a href="https://github.com/Caligone/openqiara">Code source, documentation technique et signalement de problèmes sur GitHub</a>.</p>
+  </div>
+</footer>
+
+<script>
+// The download button names the visitor's system and downloads its
+// installer straight away. Installer releases are tagged installer-vX.Y.Z,
+// apart from the camera's; their files keep the same names. Without an
+// answer from GitHub, the button leads to the releases page.
+const releases = 'https://github.com/Caligone/openqiara/releases';
+const files = { macOS: 'OpenQiara-Installer-macOS.zip', Windows: 'OpenQiara-Installer-Windows.exe', Linux: 'OpenQiara-Installer-Linux.tar.gz' };
+// Phones get the generic button: the installer runs on a computer.
+const os = /Android|iPhone|iPad/.test(navigator.userAgent) ? '' : /Mac/.test(navigator.platform) ? 'macOS' : /Win/.test(navigator.platform) ? 'Windows' : /Linux/.test(navigator.platform) ? 'Linux' : '';
+if (os) {
+  const button = document.getElementById('download');
+  button.textContent = 'Télécharger pour ' + os;
+  document.getElementById('download-other').innerHTML = 'Aussi pour <a href="' + releases + '">les autres systèmes</a>. Gratuit et libre.';
+  fetch('https://api.github.com/repos/Caligone/openqiara/releases?per_page=30')
+    .then(r => r.json())
+    .then(list => {
+      const release = list.find(r => !r.draft && r.tag_name.startsWith('installer-v'));
+      const asset = release && release.assets.find(a => a.name === files[os]);
+      if (asset) button.href = asset.browser_download_url;
+      // Released, but not yet for this system.
+      else if (release) button.textContent = 'Bientôt disponible pour ' + os;
+    })
+    .catch(() => {});
+}
+</script>
+</body>
+</html>

@@ -276,9 +276,7 @@ Dans l'onglet **Configuration** :
 Si la caméra tournait déjà avec Qiara, tes capteurs sont sans doute déjà appairés : ils apparaissent dans l'onglet **Capteurs** dès leur premier message. Sinon :
 
 1. Onglet **Appairage**, choisis le type, puis **Démarrer l'appairage**
-2. Mets le capteur en mode appairage :
-   - porte (DWS), mouvement (PIR), sirène (SRN) : retire et remets la pile
-   - clavier (KPD) : appui long sur le bouton
+2. Appuie sur le bouton de reset du capteur, quel que soit son type (DWS, PIR, SRN, KPD)
 3. Attends jusqu'à 30 secondes : le capteur apparaît dans la liste
 
 <!-- À CONFIRMER : photos des boutons par capteur, dans sensors.md (#69) -->
