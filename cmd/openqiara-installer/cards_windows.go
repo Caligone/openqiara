@@ -12,10 +12,18 @@ import (
 	"strings"
 	"sync"
 	"syscall"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+// powershell runs a command and returns its output.
+func powershell(command string) (string, error) {
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", command)
+	// No console window flashing over the installer's.
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	out, err := cmd.Output()
+	return string(out), err
+}
 
 // The installer runs as administrator (its manifest asks for it): Windows
 // gives a disk's raw device to administrators only, and has no authopen.
@@ -26,12 +34,8 @@ var driveID = regexp.MustCompile(`^PhysicalDrive(\d+)$`)
 // readers among them. virtual has no meaning on Windows.
 func systemCards(bool) ([]card, error) {
 	// Get-Disk ships with Windows 8 and later.
-	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
-		`Get-Disk | Where-Object { $_.BusType -in 'SD','USB','MMC' -and -not $_.IsBoot -and -not $_.IsSystem } | `+
-			`Select-Object Number,FriendlyName,Size | ConvertTo-Json -Compress`)
-	// No console window flashing over the installer's.
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-	out, err := cmd.Output()
+	out, err := powershell(`Get-Disk | Where-Object { $_.BusType -in 'SD','USB','MMC' -and -not $_.IsBoot -and -not $_.IsSystem } | ` +
+		`Select-Object Number,FriendlyName,Size | ConvertTo-Json -Compress`)
 	if err != nil {
 		return nil, fmt.Errorf("liste des disques : %w", err)
 	}
@@ -40,7 +44,7 @@ func systemCards(bool) ([]card, error) {
 		FriendlyName string
 		Size         int64
 	}
-	text := strings.TrimSpace(string(out))
+	text := strings.TrimSpace(out)
 	if strings.HasPrefix(text, "{") { // a single disk is not a list
 		text = "[" + text + "]"
 	}
@@ -64,11 +68,9 @@ func systemCards(bool) ([]card, error) {
 // partitions included (it mounts them as RAW). Each volume of the card is
 // locked and dismounted, and stays so while the installer holds its handle.
 const (
-	fsctlLockVolume                 = 0x00090018
-	fsctlDismountVolume             = 0x00090020
-	ioctlVolumeGetVolumeDiskExtents = 0x00560000
-	ioctlStorageEjectMedia          = 0x002D4808
-	maxExtents                      = 8
+	fsctlLockVolume        = 0x00090018
+	fsctlDismountVolume    = 0x00090020
+	ioctlStorageEjectMedia = 0x002D4808
 )
 
 var (
@@ -78,74 +80,32 @@ var (
 
 // lockVolumes locks and dismounts the volumes on disk n. Every volume of the
 // card must lock: one left mounted makes Windows refuse the writes to its
-// sectors ("Access is denied").
+// sectors ("Access is denied"). Windows names them itself: a partition's
+// access paths. Matching every volume's disk extents missed one, a card's
+// rootfs shown as a volume of size 0.
 func lockVolumes(n uint32) ([]windows.Handle, error) {
-	name := make([]uint16, windows.MAX_PATH)
-	find, err := windows.FindFirstVolume(&name[0], uint32(len(name)))
+	out, err := powershell(fmt.Sprintf(`(Get-Partition -DiskNumber %d).AccessPaths`, n))
 	if err != nil {
-		return nil, fmt.Errorf("liste des volumes : %w", err)
+		return nil, fmt.Errorf("volumes de la carte : %w", err)
 	}
-	defer func() { _ = windows.FindVolumeClose(find) }()
 	var held []windows.Handle
-	for {
-		// \\?\Volume{…}\ opens the volume once its trailing \ is dropped.
-		path := strings.TrimSuffix(windows.UTF16ToString(name), `\`)
-		on, err := volumeOnDisk(path, n)
+	for _, line := range strings.Fields(out) {
+		if !strings.HasPrefix(line, `\\?\Volume{`) {
+			continue // F:\, the same volume by its letter
+		}
+		// The volume opens once its trailing \ is dropped.
+		path := strings.TrimSuffix(line, `\`)
+		h, err := lockVolume(path)
 		if err != nil {
-			log.Printf("volume %s: %v", path, err)
+			log.Printf("volume %s on disk %d: %v", path, n, err)
+			unlock(held)
+			return nil, errors.New("la carte est utilisée par une autre application : fermez les fenêtres qui l'affichent, puis réessayez")
 		}
-		if on {
-			h, err := lockVolume(path)
-			if err != nil {
-				log.Printf("volume %s on disk %d: %v", path, n, err)
-				unlock(held)
-				return nil, errors.New("la carte est utilisée par une autre application : fermez les fenêtres qui l'affichent, puis réessayez")
-			}
-			log.Printf("volume %s on disk %d: locked, dismounted", path, n)
-			held = append(held, h)
-		}
-		if err := windows.FindNextVolume(find, &name[0], uint32(len(name))); err != nil {
-			break // ERROR_NO_MORE_FILES
-		}
+		log.Printf("volume %s on disk %d: locked, dismounted", path, n)
+		held = append(held, h)
 	}
 	log.Printf("disk %d: %d volumes locked", n, len(held))
 	return held, nil
-}
-
-// volumeOnDisk tells whether the volume at path lies on disk n. It opens the
-// volume without access rights: enough to ask, and never refused.
-func volumeOnDisk(path string, n uint32) (bool, error) {
-	p, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return false, err
-	}
-	h, err := windows.CreateFile(p, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = windows.CloseHandle(h) }()
-	// VOLUME_DISK_EXTENTS: a count, then {disk number, offset, length}s.
-	type extent struct {
-		Disk          uint32
-		_             uint32
-		Start, Length int64
-	}
-	var buf struct {
-		Count   uint32
-		_       uint32
-		Extents [maxExtents]extent
-	}
-	var ret uint32
-	if err := windows.DeviceIoControl(h, ioctlVolumeGetVolumeDiskExtents, nil, 0,
-		(*byte)(unsafe.Pointer(&buf)), uint32(unsafe.Sizeof(buf)), &ret, nil); err != nil {
-		return false, nil // a CD drive, a volume without extents: not the card's
-	}
-	for i := range min(buf.Count, maxExtents) {
-		if buf.Extents[i].Disk == n {
-			return true, nil
-		}
-	}
-	return false, nil
 }
 
 // lockVolume opens the volume at path, locks and dismounts it. The lock
