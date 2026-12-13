@@ -118,6 +118,7 @@ func systemDisk() (uint32, bool) {
 // card readers among them. virtual has no meaning on Windows.
 func systemCards(bool) ([]card, error) {
 	sys, sysOK := systemDisk()
+	log.Printf("cards: system disk %d (%v)", sys, sysOK)
 	var cards []card
 	for n := range uint32(maxDisks) {
 		if sysOK && n == sys {
@@ -126,6 +127,9 @@ func systemCards(bool) ([]card, error) {
 		id := "PhysicalDrive" + strconv.Itoa(int(n))
 		h, err := openDevice(`\\.\`+id, windows.GENERIC_READ)
 		if err != nil {
+			if !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+				log.Printf("%s: %v", id, err)
+			}
 			continue // no such disk
 		}
 		c, ok := cardOf(h, id)
@@ -141,17 +145,24 @@ func cardOf(h windows.Handle, id string) (card, bool) {
 	// STORAGE_PROPERTY_QUERY: StorageDeviceProperty, PropertyStandardQuery.
 	desc := make([]byte, 1024)
 	if err := ioctl(h, ioctlStorageQueryProperty, make([]byte, 12), desc); err != nil {
+		log.Printf("%s: descriptor: %v", id, err)
 		return card{}, false
 	}
 	d, err := parseDescriptor(desc)
-	if err != nil || (d.bus != busSD && d.bus != busMMC && d.bus != busUSB) {
+	if err != nil {
+		log.Printf("%s: descriptor: %v", id, err)
 		return card{}, false
 	}
 	size := make([]byte, 8)
-	if err := ioctl(h, ioctlDiskGetLengthInfo, nil, size); err != nil {
+	lerr := ioctl(h, ioctlDiskGetLengthInfo, nil, size)
+	n := int64(binary.LittleEndian.Uint64(size))
+	log.Printf("%s: %q, bus %#x, size %d, %v", id, d.name, d.bus, n, lerr)
+	if d.bus != busSD && d.bus != busMMC && d.bus != busUSB {
+		return card{}, false
+	}
+	if lerr != nil {
 		return card{}, false // a reader without a card
 	}
-	n := int64(binary.LittleEndian.Uint64(size))
 	if n <= 0 {
 		return card{}, false
 	}
