@@ -23,6 +23,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -62,6 +63,10 @@ type status struct {
 	Total   int64  `json:"total"`
 	Running bool   `json:"running"`
 	Error   string `json:"error,omitempty"`
+	// Blocked: Windows refused the writes, its controlled folder access
+	// (ransomware protection) not knowing the installer. The page explains
+	// how to allow it.
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 type server struct {
@@ -271,6 +276,7 @@ func (s *server) start(w http.ResponseWriter, task string, run func() error) {
 		if err != nil {
 			log.Printf("%s: %v", task, err)
 			s.st.Error = err.Error()
+			s.st.Blocked = runtime.GOOS == "windows" && errors.Is(err, fs.ErrPermission)
 			return
 		}
 		log.Printf("%s: done", task)
