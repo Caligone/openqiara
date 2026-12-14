@@ -31,6 +31,30 @@ jobs:
           gh release create "$GITHUB_REF_NAME" OpenQiara-Installer-macOS.zip \
             --title "Installateur ${GITHUB_REF_NAME#installer-v}" \
             --latest=false \
-            --notes "Installateur d'OpenQiara pour macOS (Apple Silicon et Intel). Il télécharge lui-même la dernière version d'OpenQiara pour la caméra.
+            --notes "Installateur d'OpenQiara pour macOS (Apple Silicon et Intel) et Windows. Il télécharge lui-même la dernière version d'OpenQiara pour la caméra.
 
           Mode d'emploi : https://caligone.github.io/openqiara/guide.html"
+
+  windows:
+    needs: macos # the macOS job creates the release
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      # The runner's MinGW gcc builds the window (WebView2, cgo).
+      - name: Build the exe
+        run: scripts/build_installer_windows.sh "${GITHUB_REF_NAME#installer-v}"
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" OpenQiara-Installer-Windows.exe

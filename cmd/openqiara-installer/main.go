@@ -23,6 +23,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
@@ -62,6 +63,10 @@ type status struct {
 	Total   int64  `json:"total"`
 	Running bool   `json:"running"`
 	Error   string `json:"error,omitempty"`
+	// Blocked: Windows refused the writes, its controlled folder access
+	// (ransomware protection) not knowing the installer. The page explains
+	// how to allow it.
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 type server struct {
@@ -86,6 +91,9 @@ func main() {
 	start := flag.Int("screen", 0, "screen to open on, to try one (6: the end, finding the camera)")
 	virtual := flag.Bool("virtual", demoVirtual != "", "list disk images among the cards, to try on an attached image")
 	flag.Parse()
+	if !singleInstance() {
+		return
+	}
 
 	if *folder == "" {
 		*folder = demoFolder
@@ -98,6 +106,16 @@ func main() {
 		// Not ~/OpenQiara: a clone of the repo may already be there.
 		*folder = filepath.Join(home, "Copie carte Qiara")
 	}
+	// A log next to the copy: the window has no console, and a user can
+	// send it when an install fails.
+	if err := os.MkdirAll(*folder, 0o755); err == nil {
+		if f, err := os.OpenFile(filepath.Join(*folder, "installateur.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+			// The file first: under Windows the GUI app has no stderr, and
+			// MultiWriter stops at the first writer that fails.
+			log.SetOutput(io.MultiWriter(f, os.Stderr))
+		}
+	}
+	log.Printf("installer started on %s", runtime.GOOS)
 	s := &server{token: randomHex(16), folder: *folder, virtual: *virtual,
 		open: map[string]*os.File{}, backedUp: map[string]string{}}
 	if *image != "" {
@@ -166,6 +184,7 @@ func (s *server) handleState(w http.ResponseWriter, _ *http.Request) {
 	defer s.mu.Unlock()
 	writeJSON(w, map[string]any{
 		"folder":    folderLabel(s.folder),
+		"os":        runtime.GOOS,
 		"status":    s.st,
 		"backed_up": s.backedUp,
 		"key_path":  s.keyPath,
@@ -255,9 +274,12 @@ func (s *server) start(w http.ResponseWriter, task string, run func() error) {
 		defer s.mu.Unlock()
 		s.st.Running = false
 		if err != nil {
+			log.Printf("%s: %v", task, err)
 			s.st.Error = err.Error()
+			s.st.Blocked = runtime.GOOS == "windows" && errors.Is(err, fs.ErrPermission)
 			return
 		}
+		log.Printf("%s: done", task)
 		s.st.Step = "done"
 	}()
 	writeJSON(w, map[string]bool{"ok": true})

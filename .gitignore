@@ -25,3 +25,5 @@ Thumbs.db
 *.local.json
 .env
 .env.local
+cmd/openqiara-installer/rsrc_windows_*.syso
+OpenQiara-Installer-*

@@ -40,6 +40,7 @@ ul, ol { padding-left: 20px; }
 code { font-size: 13px; background: var(--bg); padding: 1px 4px; border-radius: 4px; word-break: break-all; }
 
 .note { border-left: 3px solid var(--warning); padding: 8px 12px; background: rgba(224,160,48,0.08); border-radius: 0 var(--radius) var(--radius) 0; font-size: 14px; margin-bottom: 12px; }
+a { color: var(--primary); }
 .note.error { border-color: var(--danger); background: rgba(224,80,80,0.08); }
 .note.ok { border-color: var(--success); background: rgba(76,175,128,0.08); }
 
@@ -194,6 +195,15 @@ button.link { border: none; color: var(--text-muted); text-decoration: underline
     <div class="bar busy" id="install-bar"><div></div></div>
     <p class="muted" id="install-hint">Ne retirez pas la carte pendant l'installation.</p>
     <p class="note error" id="install-err" hidden></p>
+    <div class="note" id="install-blocked" hidden>
+      <p><strong>Windows a bloqué l'écriture sur la carte.</strong> Sa protection contre les rançongiciels ne connaît pas encore l'installateur. Pour l'autoriser :</p>
+      <ol>
+        <li>Cliquez sur la notification Windows <em>Modifications non autorisées bloquées</em>. Elle est aussi dans le centre de notifications, en bas à droite de l'écran.</li>
+        <li>Dans <em>Actions</em>, choisissez <em>Autoriser sur l'appareil</em>, puis acceptez.</li>
+        <li>Revenez ici et cliquez sur <em>Réessayer</em>.</li>
+      </ol>
+      <p class="muted">Pas de notification ? <a href="https://calig.one/openqiara/guide.html#problemes" onclick="openURL(this.href); return false">Voir l'aide</a>.</p>
+    </div>
     <div class="actions" id="install-actions" hidden>
       <button onclick="go(4)">Retour</button>
       <button class="primary" onclick="install()">Réessayer</button>
@@ -262,6 +272,10 @@ async function loadCards() {
 async function chooseCard() {
   el('card-next').disabled = true;
   el('card-err').hidden = true;
+  // Only macOS asks for a password here; Windows asked at launch.
+  el('card-wait').textContent = state.os === 'darwin'
+    ? "L'ordinateur va demander son mot de passe pour ouvrir la carte. La fenêtre peut mettre jusqu'à 30 secondes à apparaître."
+    : 'Ouverture de la carte…';
   el('card-wait').hidden = false;
   try {
     await api('/api/access', { card: selected });
@@ -331,7 +345,8 @@ function render() {
       el('t-' + s).className = i < at ? 'ok' : i === at && st.running ? 'run' : '';
     });
     el('install-bar').hidden = !st.running;
-    el('install-err').hidden = !st.error;
+    el('install-err').hidden = !st.error || !!st.blocked;
+    el('install-blocked').hidden = !st.blocked;
     el('install-hint').hidden = !!st.error;
     el('install-err').textContent = st.error ? 'Installation impossible : ' + st.error : '';
     el('install-actions').hidden = st.running || !st.error;
