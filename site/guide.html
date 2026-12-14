@@ -57,7 +57,7 @@
         <li><strong>L'installation</strong> : elle prend quelques minutes. Ne retirez pas la carte avant la fin.</li>
       </ol>
       <div class="note">Sur Mac, le premier lancement est bloqué : l'installateur ne vient pas de l'App Store. Fermez le message, ouvrez <em>Réglages Système</em>, puis <em>Confidentialité et sécurité</em>, et cliquez sur <em>Ouvrir quand même</em> en bas de la page.</div>
-      <div class="note">Sur Windows, le premier lancement affiche « Windows a protégé votre ordinateur » : l'installateur n'est pas signé. Cliquez sur <em>Informations complémentaires</em>, puis <em>Exécuter quand même</em>. Windows demande ensuite l'autorisation d'apporter des modifications : l'installateur en a besoin pour écrire sur la carte.</div>
+      <div class="note">Sur Windows, l'installateur n'est pas signé : le navigateur, puis Windows, le signalent comme inconnu. Suivez <a href="#windows-securite">Windows bloque l'installateur</a> pour le lancer quand même. Windows demande ensuite l'autorisation d'apporter des modifications : l'installateur en a besoin pour écrire sur la carte.</div>
       <div class="photos screens">
         <figure><img src="images/installateur-2.jpg" alt="L'écran de choix de la carte"><figcaption>Choisir la carte.</figcaption></figure>
         <figure><img src="images/installateur-3.jpg" alt="L'écran de copie de la carte"><figcaption>Copier la carte.</figcaption></figure>
@@ -104,6 +104,16 @@
 
     <section id="problemes">
       <h2>Problèmes courants</h2>
+      <details id="windows-securite">
+        <summary>Windows bloque l'installateur</summary>
+        <p>L'installateur n'est pas signé : un certificat de signature coûte plusieurs centaines d'euros par an, et OpenQiara est gratuit. Windows Defender se méfie donc de lui tant qu'il est peu téléchargé. Son code est public sur <a href="https://github.com/Caligone/openqiara">GitHub</a>.</p>
+        <ul>
+          <li><strong>Le navigateur bloque le téléchargement</strong> (« n'est pas couramment téléchargé ») : dans la liste des téléchargements, ouvrez le menu <em>…</em> du fichier, puis <em>Conserver</em>. Si Edge insiste, cliquez sur <em>Afficher plus</em>, puis <em>Conserver quand même</em>.</li>
+          <li><strong>« Windows a protégé votre ordinateur »</strong> au lancement : cliquez sur <em>Informations complémentaires</em>, puis <em>Exécuter quand même</em>.</li>
+          <li><strong>L'installateur disparaît, ou Windows annonce une menace</strong> : Windows Defender l'a mis en quarantaine. Ouvrez <em>Sécurité Windows</em>, puis <em>Protection contre les virus et menaces</em>, <em>Historique de protection</em>. Choisissez l'élément <em>OpenQiara-Installer-Windows.exe</em>, puis dans <em>Actions</em> sur <em>Autoriser sur l'appareil</em>. Téléchargez-le à nouveau s'il a été supprimé.</li>
+        </ul>
+        <p>Ces autorisations ne valent que pour l'installateur : le reste de la protection de Windows reste actif.</p>
+      </details>
       <details>
         <summary>Windows bloque l'écriture sur la carte</summary>
         <p>Si l'installateur affiche « Windows a bloqué l'écriture sur la carte », c'est la protection de Windows contre les rançongiciels (« accès contrôlé aux dossiers ») : elle bloque les applications qu'elle ne connaît pas.</p>
@@ -148,5 +158,11 @@
     <p>OpenQiara est un projet libre et bénévole, sans lien avec Qiara ni Free. <a href="https://github.com/Caligone/openqiara">Documentation technique sur GitHub</a>.</p>
   </div>
 </footer>
+<script>
+// A link to a troubleshooting entry opens it.
+const openEntry = () => { const d = document.getElementById(location.hash.slice(1)); if (d && d.tagName === 'DETAILS') d.open = true; };
+openEntry();
+addEventListener('hashchange', openEntry);
+</script>
 </body>
 </html>
