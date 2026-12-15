@@ -261,3 +261,15 @@ func TestMigrateKPDCode(t *testing.T) {
 		t.Errorf("kpd_code still saved:\n%s", saved)
 	}
 }
+
+func TestValidCameraID(t *testing.T) {
+	for id, want := range map[string]bool{
+		"garage": true, "garage_2": true, "a": true, "": false, "Garage": false,
+		"gar age": false, "garage/1": false, "_x": false, "x_": false, "a__b": false,
+		"a+b": false, strings.Repeat("a", 33): false, strings.Repeat("a", 32): true,
+	} {
+		if got := ValidCameraID(id); got != want {
+			t.Errorf("ValidCameraID(%q) = %v, want %v", id, got, want)
+		}
+	}
+}

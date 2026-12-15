@@ -15,6 +15,37 @@
 
 Si `broker` est vide, MQTT est désactivé et openqiarad tourne sans.
 
+### Plusieurs caméras sur le même broker
+
+Chaque caméra a un `camera_id`, à la racine du fichier de config
+(`/data/openqiara.json`, pas d'API ni d'UI) : des mots en minuscules et
+chiffres, séparés par un seul `_`, 32 caractères au plus.
+
+```json
+{ "camera_id": "garage", "mqtt": { "broker": "tcp://192.168.1.42:1883" } }
+```
+
+Avec `camera_id` :
+- les identifiants Home Assistant deviennent `openqiara_garage_…` au lieu
+  de `openqiara_…` (entités, devices, topics de discovery), et les noms
+  affichés finissent par ` (garage)`
+- le client MQTT devient `openqiara_garage` : deux clients au même id se
+  font couper l'un l'autre par le broker
+- le `topic_prefix` par défaut devient `openqiara_garage`, sinon les
+  commandes (alarme, cache) partiraient aux deux caméras. Un préfixe
+  personnalisé est gardé tel quel : à toi qu'il soit différent par caméra
+
+Le `topic_prefix` affiché par l'API et l'UI reste celui du fichier : avec
+le préfixe par défaut, les topics réels sont sous `openqiara_<camera_id>/`.
+Ajouter un `camera_id` à une caméra existante laisse ses anciens messages
+retenus sous `openqiara/…` (dont `openqiara/status` à `online`) : à
+effacer sur le broker, par exemple `mosquitto_pub -r -n -t openqiara/status`.
+
+Sans `camera_id`, rien ne change pour une installation existante. Un
+`camera_id` invalide est ignoré avec une erreur dans le log. Le changer
+après coup crée de nouvelles entités : Alarmo et les automatisations sont
+à repointer, et les anciennes entités à supprimer dans Home Assistant.
+
 ### TLS / mTLS
 
 Pour chiffrer la connexion au broker, utiliser un schéma `ssl://` (ou `tls://`,
@@ -125,7 +156,7 @@ rapporté depuis le démarrage.
 ```
 Topic:     homeassistant/siren/openqiara_<ID>/config
 Command:   openqiara/siren/<ID>/set   (payload: "true"/"false" ou "ON"/"OFF")
-State:     openqiara/sensor/<ID>/state  {"active": false, "state": "armed", "battery": 81, "reachable": true}
+State:     openqiara/sensor/<ID>/state  {"active": false, "state": "armed", "battery": 81, "battery_low": false, "reachable": true}
 ```
 
 La sirène lit son état par `state_value_template` (l'entité MQTT `siren`
@@ -173,11 +204,31 @@ Quand `alarm.mode = "alarmo"` :
 (heartbeat toutes les ~12 h). Une porte dont la pile est morte est donc
 signalée au plus tard le lendemain.
 
+Toutes les entités d'un capteur (état, batterie, température) suivent
+`reachable` comme disponibilité : un capteur muet passe `unavailable`
+dans Home Assistant. Une sirène aux piles mortes ne sonnera pas (#90),
+une automatisation sur `unavailable` permet d'être prévenu. Elles ne
+suivent pas `openqiara/status` : une cam qui perd le broker ferait sinon
+passer tous les capteurs `unavailable` d'un coup.
+
+Alarmo ignore un capteur `unavailable`, sauf si l'option « Trigger when
+unavailable » du capteur est cochée (décochée par défaut) : armé, il
+déclenche alors l'alarme, et désarmé, il bloque l'armement.
+
 Pour chaque capteur, une entité batterie, et une entité température créée
 au premier relevé (un capteur qui n'en envoie jamais n'en a pas) :
 ```
 homeassistant/sensor/openqiara_<ID>_battery/config
 homeassistant/sensor/openqiara_<ID>_temperature/config
+```
+
+La sirène, seul capteur qui envoie un vrai niveau, a en plus une entité
+`Pile faible` (`binary_sensor`, `device_class: battery`) qui lit
+`battery_low` : seuil fixé par le serveur, 20 %. Pas de `battery_low` ni
+d'entité pour les autres capteurs, qui envoient toujours 255. Tant que la
+sirène n'a pas envoyé de niveau, l'entité reste inconnue :
+```
+homeassistant/binary_sensor/openqiara_<ID>_battery_low/config
 ```
 
 La batterie est en pourcentage, calculé comme fbxhome le faisait à partir

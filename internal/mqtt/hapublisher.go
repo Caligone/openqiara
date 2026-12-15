@@ -41,6 +41,19 @@ const (
 // statusTopic is where the camera says whether it is on the broker.
 func statusTopic(prefix string) string { return prefix + "/status" }
 
+// sensorAvailability makes a sensor's entities follow its radio link, read
+// from the state it already publishes: unavailable once the sensor has been
+// silent past its limit. Alarmo ignores an unavailable sensor unless told
+// to trigger on it ("Trigger when unavailable", off by default).
+func sensorAvailability(prefix string, sensorID int) []availabilityItem {
+	return []availabilityItem{{
+		Topic:               stateTopic(prefix, sensorID),
+		PayloadAvailable:    statusOnline,
+		PayloadNotAvailable: statusOffline,
+		ValueTemplate:       "{{ '" + statusOnline + "' if value_json.reachable else '" + statusOffline + "' }}",
+	}}
+}
+
 // cameraAvailability makes an entity follow the camera's status topic.
 func cameraAvailability(prefix string) []availabilityItem {
 	return []availabilityItem{{Topic: statusTopic(prefix), PayloadAvailable: statusOnline, PayloadNotAvailable: statusOffline}}
@@ -111,7 +124,7 @@ func (p *HAPublisher) Connect(ctx context.Context, cfg Config, sensors []camera.
 
 	opts := mqtt.NewClientOptions().
 		AddBroker(cfg.Broker).
-		SetClientID("openqiara").
+		SetClientID(clientID()).
 		SetWill(statusTopic(prefix), statusOffline, qos, retained).
 		SetCleanSession(false).
 		SetAutoReconnect(true).
@@ -294,12 +307,12 @@ func (p *HAPublisher) PublishIVDiscovery(ctx context.Context) error {
 
 // PublishIVDetection met à jour l'état d'un binary_sensor IV
 // (kind = "human" ou "pet"). detected = présence courante, confidence
-// 0..1, objectID = ID interne IV pour traçabilité.
-func (p *HAPublisher) PublishIVDetection(ctx context.Context, kind string, detected bool, confidence float64, objectID string) error {
+// 0..1, ivObjectID = ID interne IV pour traçabilité.
+func (p *HAPublisher) PublishIVDetection(ctx context.Context, kind string, detected bool, confidence float64, ivObjectID string) error {
 	payload, _ := json.Marshal(map[string]any{
 		"detected":   detected,
 		"confidence": confidence,
-		"object_id":  objectID,
+		"object_id":  ivObjectID,
 	})
 	return p.publish(ctx, p.prefix+"/iv/"+kind+"/state", payload, true)
 }
@@ -453,11 +466,12 @@ func (p *HAPublisher) RemoveDiscovery(ctx context.Context, sensorID int) error {
 
 	// Remove main entity + battery + temperature for all possible domains.
 	for _, meta := range sensorTypeMap {
-		topic := fmt.Sprintf("homeassistant/%s/openqiara_%d/config", meta.domain, sensorID)
+		topic := fmt.Sprintf("homeassistant/%s/%s/config", meta.domain, objectID("%d", sensorID))
 		_ = p.publish(ctx, topic, []byte{}, retained)
 	}
-	_ = p.publish(ctx, fmt.Sprintf("homeassistant/sensor/openqiara_%d_battery/config", sensorID), []byte{}, retained)
-	_ = p.publish(ctx, fmt.Sprintf("homeassistant/sensor/openqiara_%d_temperature/config", sensorID), []byte{}, retained)
+	_ = p.publish(ctx, batteryTopic(sensorID), []byte{}, retained)
+	_ = p.publish(ctx, temperatureTopic(sensorID), []byte{}, retained)
+	_ = p.publish(ctx, batteryLowTopic(sensorID), []byte{}, retained)
 	// Also clear the state topic
 	_ = p.publish(ctx, fmt.Sprintf("%s/sensor/%d/state", p.prefix, sensorID), []byte{}, retained)
 	return nil
@@ -557,7 +571,7 @@ func marshalState(s camera.Sensor) ([]byte, error) {
 	case "PIR":
 		v = pirState{Motion: s.Motion, Battery: s.Battery, Reachable: s.Reachable, Temperature: s.Temperature}
 	case "SRN":
-		v = srnState{Active: s.SirenState == "alert", State: s.SirenState, Battery: s.Battery, Reachable: s.Reachable, Temperature: s.Temperature}
+		v = srnState{Active: s.SirenState == "alert", State: s.SirenState, Battery: s.Battery, BatteryLow: s.BatteryLow, Reachable: s.Reachable, Temperature: s.Temperature}
 	case "KPD":
 		v = kpdState{Battery: s.Battery, Reachable: s.Reachable, Temperature: s.Temperature}
 	default:

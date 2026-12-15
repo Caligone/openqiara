@@ -21,8 +21,8 @@ POST http://<camera>/api/v1/sensors/pair
 Le premier capteur du type demandé qui passe en mode appairage est pris. Pas
 de QR code ni de fingerprint à saisir. Mettre le capteur en mode appairage :
 
-- DWS, PIR, SRN : retirer et remettre la pile
-- KPD : appui long sur le bouton
+appuyer sur le bouton de reset du capteur, pour tous les types (DWS, PIR,
+SRN, KPD).
 
 L'appairage utilise l'opcode 0x13 (mode local/interne) et **persiste dans la NVM du MCU**.
 

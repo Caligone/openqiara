@@ -2270,6 +2270,13 @@
               100
             ]
           },
+          "battery_low": {
+            "type": "boolean",
+            "description": "Sirène seulement, le seul capteur qui envoie un vrai niveau : pile faible (seuil fixé par le serveur, 20 %). Absent pour les autres types, et tant que la sirène n'a pas envoyé de niveau.",
+            "examples": [
+              false
+            ]
+          },
           "temperature": {
             "type": "integer",
             "description": "Température en °C, envoyée de temps en temps par le capteur. Absente tant qu'il n'en a envoyé aucune.",

@@ -2,6 +2,14 @@
   {
     "topic": "homeassistant/sensor/openqiara_14_battery/config",
     "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/14/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
       "device": {
         "identifiers": [
           "openqiara_14"
@@ -23,6 +31,14 @@
   {
     "topic": "homeassistant/sensor/openqiara_14_temperature/config",
     "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/14/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
       "device": {
         "identifiers": [
           "openqiara_14"

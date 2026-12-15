@@ -4,7 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>OpenQiara</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2313243a'/%3E%3Cpath d='M25 25h-9a9 9 0 1 1 9-9z' fill='none' stroke='%23b1d5ff' stroke-width='4'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23b1d5ff'/%3E%3C/svg%3E">
+<!-- Installable on a phone's home screen. use-credentials: with a
+     password set, the manifest sits behind the same basic auth as the page. -->
+<link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
+<meta name="theme-color" content="#0f1117">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="OpenQiara">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -15,7 +24,6 @@
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h12v11H4z M16 11l5-3v9l-5-3"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7h8m4 0h6M3 17h3m4 0h11 M15 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M10 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-door" viewBox="0 0 24 24"><path d="M4 21h16M6 20V4l11-1v17M13 12h1"/></symbol>
   <symbol id="i-motion" viewBox="0 0 24 24"><path d="M5 9a9 9 0 0 1 14 0M8 12a5 5 0 0 1 8 0M11 15a1.5 1.5 0 1 1 2 2l-1 4"/></symbol>
@@ -25,23 +33,23 @@
 </defs></svg>
 <header class="header">
   <div class="masthead">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>OpenQiara</div>
+    <div class="brand">OpenQiara</div>
     <nav class="tabs" aria-label="Navigation principale">
-      <button class="tab" data-tab="sensors" aria-current="page"><svg aria-hidden="true" class="icon "><use href="#i-home"/></svg>Accueil</button>
-      <button class="tab" data-tab="alarm"><svg aria-hidden="true" class="icon "><use href="#i-shield"/></svg>Alarme</button>
-      <button class="tab" data-tab="camera"><svg aria-hidden="true" class="icon "><use href="#i-camera"/></svg>Caméra</button>
-      <button class="tab" data-tab="config"><svg aria-hidden="true" class="icon "><use href="#i-settings"/></svg>Réglages</button>
+      <button class="tab" data-tab="sensors" aria-current="page"><svg aria-hidden="true" class="icon"><use href="#i-home"/></svg>Accueil</button>
+      <button class="tab" data-tab="alarm"><svg aria-hidden="true" class="icon"><use href="#i-shield"/></svg>Alarme</button>
+      <button class="tab" data-tab="camera"><svg aria-hidden="true" class="icon"><use href="#i-camera"/></svg>Caméra</button>
+      <button class="tab" data-tab="config"><svg aria-hidden="true" class="icon"><use href="#i-settings"/></svg>Réglages</button>
     </nav>
     <div class="mqtt"><span class="status-dot" id="mqtt-dot"></span>MQTT <span id="mqtt-status">—</span></div>
   </div>
 </header>
 
 <!-- Bannière update : affichée seulement si une nouvelle version est dispo -->
-<div id="update-banner" style="display:none;padding:10px 16px;background:#1f3a52;color:#cde;border-bottom:1px solid #2a4a66;font-size:13px">
+<div id="update-banner" hidden>
   <span>Nouvelle version <strong id="update-version">--</strong> disponible.</span>
-  <button onclick="installUpdate()" id="update-install-btn" style="margin-left:12px;padding:4px 10px;background:#2a6cb0;color:white;border:none;border-radius:4px;cursor:pointer;font-size:13px">Installer</button>
-  <span id="update-progress" style="margin-left:12px;color:#9ab"></span>
-  <a id="update-notes-link" href="#" target="_blank" style="margin-left:12px;color:#9cf;font-size:12px">notes →</a>
+  <button class="btn btn-primary" onclick="installUpdate()" id="update-install-btn">Installer</button>
+  <span id="update-progress"></span>
+  <a id="update-notes-link" href="#" target="_blank">notes →</a>
 </div>
 
 <main class="container">
@@ -64,11 +72,11 @@
   <div id="tab-sensors" class="tab-content">
     <aside id="sensor-alerts" aria-labelledby="alerts-heading" hidden>
       <h2 id="alerts-heading">À surveiller</h2>
-      <ul></ul>
+      <div role="status"><ul></ul></div>
     </aside>
     <div class="section-heading">
       <div class="section-title"><h2>Mes capteurs</h2><span id="sensor-count" class="count" aria-label="Nombre de capteurs">—</span></div>
-      <button class="btn pair-link" data-tab="pairing" aria-label="Ajouter un capteur"><svg aria-hidden="true" class="icon "><use href="#i-plus"/></svg> Ajouter</button>
+      <button class="btn pair-link" data-tab="pairing" aria-label="Ajouter un capteur"><svg aria-hidden="true" class="icon"><use href="#i-plus"/></svg> Ajouter</button>
     </div>
     <div id="sensors-list"><div class="empty">Chargement des capteurs…</div></div>
   </div>
@@ -138,7 +146,7 @@
         <button class="btn btn-primary" id="stream-open">Démarrer</button>
       </div>
       <div id="stream-info" style="display:none;margin-top:12px">
-        <video id="stream-video" controls autoplay muted playsinline style="width:100%;border-radius:var(--radius);background:#000;max-height:400px"></video>
+        <video id="stream-video" controls autoplay muted playsinline></video>
         <div style="margin-top:8px">
           <div class="form-group" style="margin-bottom:0">
             <label for="stream-url">URL HLS (VLC ou autre lecteur)</label>
@@ -307,7 +315,7 @@
       <details class="config-section"><summary>Système</summary>
       <p class="system-meta"><span>Version <strong id="version">—</strong></span><span>En service depuis <strong id="uptime">—</strong></span></p>
       <p style="color:var(--text-muted);font-size:13px;margin:0 0 8px">Redémarre la caméra. Le flux vidéo et l'appairage sont coupés ~1 à 2 min.</p>
-      <button class="btn" style="background:var(--danger);color:#fff" onclick="rebootCamera()" id="reboot-btn">Redémarrer la caméra</button>
+      <button class="btn btn-danger" onclick="rebootCamera()" id="reboot-btn">Redémarrer la caméra</button>
       </details>
     </div>
   </div>
@@ -395,13 +403,31 @@ function sensorStateLabel(sensor) {
   return sensor.reachable ? 'En ligne' : '';
 }
 
-// Le contrat API réserve 0 aux capteurs qui n’ont pas encore donné de niveau.
-const lowBatteryPercent = 20;
-function sensorWarnings(sensor) {
-  const warnings = [];
-  if (!sensor.reachable) warnings.push('Injoignable');
-  if (sensor.battery > 0 && sensor.battery <= lowBatteryPercent) warnings.push('Pile faible · ' + sensor.battery + ' %');
-  return warnings;
+// Conséquences d’une perte de liaison selon le type de capteur.
+const sensorConsequence = {
+  SRN: 'la sirène ne sonnera pas en cas d’intrusion',
+  KPD: 'le clavier ne peut plus armer ni désarmer l’alarme',
+};
+
+function renderSensorAlerts(sensors) {
+  const alerts = document.getElementById('sensor-alerts');
+  const rows = sensors.flatMap(sensor => {
+    const label = escapeHTML(sensor.label || sensor.type + ' #' + sensor.id);
+    const warnings = [];
+    if (!sensor.reachable) {
+      const consequence = sensorConsequence[sensor.type] || 'ses détections ne sont plus prises en compte';
+      warnings.push(`<li><strong class="sensor-alert-danger">${label} ne répond plus</strong> · ${consequence}.</li>`);
+    }
+    if (sensor.battery_low === true) {
+      warnings.push(`<li><strong class="sensor-alert-warning">${label} a des piles presque vides</strong> · remplacez-les.</li>`);
+    }
+    return warnings;
+  }).join('');
+  // Ne pas réannoncer les mêmes alertes à chaque mise à jour radio.
+  if (rows === renderSensorAlerts.last) return;
+  renderSensorAlerts.last = rows;
+  alerts.hidden = !rows;
+  alerts.querySelector('ul').innerHTML = rows;
 }
 
 async function fetchSensors() {
@@ -412,7 +438,7 @@ async function fetchSensors() {
   } catch (e) {
     const list = document.getElementById('sensors-list');
     if (list) list.innerHTML = '<div class="msg error">Erreur chargement capteurs</div>';
-    document.getElementById('sensor-alerts').hidden = true;
+    renderSensorAlerts([]);
   }
 }
 
@@ -475,7 +501,7 @@ document.getElementById('pair-start').addEventListener('click', async () => {
     const d = await r.json();
     if (d.error) throw new Error(d.error);
     pairingSession = d.session;
-    msg.textContent = 'Appairage en cours... Activez le capteur.';
+    msg.textContent = 'Appairage en cours... Appuyez sur le bouton de reset du capteur.';
     document.getElementById('pair-start').style.display = 'none';
     document.getElementById('pair-cancel').style.display = 'inline-block';
     pairingTimer = setInterval(pollPairing, 2000);
@@ -704,7 +730,7 @@ async function fetchCodes() {
       return;
     }
     list.innerHTML = kpdCodes.map((c, i) => `
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin-bottom:6px;background:var(--surface);border-radius:6px;border:1px solid var(--border)">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin-bottom:6px;background:var(--surface);border-radius:var(--radius);border:1px solid var(--border)">
         <div>
           <span style="font-weight:500">${escapeHTML(codeName(i))}</span>
           <span style="color:var(--text-muted);margin-left:8px;font-family:monospace">${escapeHTML(c.password)}</span>
@@ -1027,7 +1053,7 @@ async function checkForUpdate() {
     document.getElementById('update-version').textContent = d.latest.tag_name || '?';
     const link = document.getElementById('update-notes-link');
     if (d.latest.html_url) link.href = d.latest.html_url;
-    document.getElementById('update-banner').style.display = 'block';
+    document.getElementById('update-banner').hidden = false;
   } catch (e) {
     // Silencieux : pas de réseau, pas grave.
   }
@@ -1152,11 +1178,8 @@ function renderSensors(sensors) {
   const focusedId = active.closest('.sensor')?.dataset.id;
   const focusedAction = active.dataset.action;
   window.lastSensors = sensors || [];
-  const alerts = document.getElementById('sensor-alerts');
-  const alertRows = [];
+  renderSensorAlerts(window.lastSensors);
   if (!sensors?.length) {
-    alerts.hidden = true;
-    alerts.querySelector('ul').replaceChildren();
     list.innerHTML = '<div class="empty">Aucun capteur appairé</div>';
     return;
   }
@@ -1165,10 +1188,9 @@ function renderSensors(sensors) {
     const [glyph, kind] = sensorTypes[sensor.type] || ['sensor', 'Capteur'];
     const label = escapeHTML(sensor.label || sensor.type + ' #' + sensor.id);
     const state = sensorStateLabel(sensor);
-    const warnings = sensorWarnings(sensor);
-    if (warnings.length) alertRows.push(`<li><strong>${label}</strong> · ${warnings.join(' · ')}</li>`);
     const lastKnown = !sensor.reachable && state && state !== 'Inconnu';
     const active = sensor.reachable && (sensor.type === 'DWS' && sensor.open || sensor.type === 'PIR' && sensor.motion);
+    const lowBattery = sensor.battery_low === true;
     const battery = sensor.battery > 0 && sensor.battery <= 100 ? sensor.battery + ' %' : '';
     const meta = [];
     if (sensor.temperature != null) meta.push(escapeHTML(sensor.temperature) + ' °C');
@@ -1180,7 +1202,7 @@ function renderSensors(sensors) {
           <span class="sensor-readings">
             ${state ? `<span class="chip${active ? ' detection' : ''}">${lastKnown ? 'Dernier état · ' : ''}${state}</span>` : ''}
             ${!sensor.reachable ? '<span class="fault">Injoignable</span>' : ''}
-            ${battery ? `<span class="battery${sensor.battery <= lowBatteryPercent ? ' low' : ''}">${sensor.battery <= lowBatteryPercent ? 'Pile faible' : 'Pile'} · ${battery}</span>` : ''}
+            ${battery ? `<span class="battery${lowBattery ? ' low' : ''}">${lowBattery ? 'Pile faible' : 'Pile'} · ${battery}</span>` : ''}
           </span>
           <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
         </summary>
@@ -1197,8 +1219,6 @@ function renderSensors(sensors) {
         </div>
       </details>`;
   }).join('');
-  alerts.querySelector('ul').innerHTML = alertRows.join('');
-  alerts.hidden = !alertRows.length;
   if (focusedId && focusedAction) {
     const card = Array.from(list.children).find(item => item.dataset.id === focusedId);
     card?.querySelector('[data-action="' + focusedAction + '"]')?.focus({preventScroll:true});

@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -21,16 +20,6 @@ import (
 // .new + le .old de backup sans risquer un fichier tronqué qui remplit la SD
 // (cause racine des cartes SD pleines → boot cassé, cf. rapports terrain).
 const minStageFreeBytes = 30 * 1024 * 1024
-
-// freeBytes retourne l'espace disponible (à l'utilisateur non-root) sur le
-// système de fichiers contenant path.
-func freeBytes(path string) (uint64, error) {
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(path, &st); err != nil {
-		return 0, err
-	}
-	return uint64(st.Bavail) * uint64(st.Bsize), nil
-}
 
 // purgeStaleBinaries supprime les binaires OTA orphelins sur StageDir pour
 // éviter qu'ils s'accumulent (chaque install laisse potentiellement un .new,

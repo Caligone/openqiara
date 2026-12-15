@@ -3,6 +3,7 @@ package mqtt
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/caligone/openqiara/internal/camera"
@@ -239,9 +240,10 @@ func TestHAPublisher_ImplementsPublisher(t *testing.T) {
 	var _ Publisher = (*HAPublisher)(nil)
 }
 
-// The camera's own entities follow <prefix>/status; the alarm's sensors never
-// do (Alarmo would see them unavailable when the broker coughs).
-func TestAvailability_CameraEntitiesOnly(t *testing.T) {
+// The camera's own entities follow <prefix>/status. A sensor's entities
+// follow its own radio link, never the camera's status: Alarmo would see
+// every sensor unavailable when the broker coughs (#90).
+func TestAvailability(t *testing.T) {
 	_, shutter := ShutterDiscoveryPayload("openqiara")
 	_, iv := IVDetectionDiscoveryPayload("openqiara", "human")
 	for name, raw := range map[string][]byte{"shutter": shutter, "iv": iv} {
@@ -257,15 +259,18 @@ func TestAvailability_CameraEntitiesOnly(t *testing.T) {
 		}
 	}
 
-	for _, typ := range []string{"DWS", "PIR", "SRN"} {
-		s := camera.Sensor{ID: 1, Type: typ}
-		p, _ := buildDiscoveryPayload("openqiara", s)
-		if p.Availability != nil {
-			t.Errorf("%s: alarm sensor must have no availability", typ)
+	for _, typ := range []string{"DWS", "PIR", "SRN", "KPD"} {
+		s := camera.Sensor{ID: 1, Type: typ, Temperature: new(20)}
+		var all []discoveryPayload
+		if p, ok := buildDiscoveryPayload("openqiara", s); ok {
+			all = append(all, p)
 		}
 		for _, e := range buildExtraDiscoveryTopics("openqiara", s) {
-			if e.Payload.Availability != nil {
-				t.Errorf("%s: extra %s must have no availability", typ, e.Topic)
+			all = append(all, e.Payload)
+		}
+		for _, p := range all {
+			if len(p.Availability) != 1 || p.Availability[0].Topic != "openqiara/sensor/1/state" {
+				t.Errorf("%s %s: availability = %+v, want the sensor's state topic only", typ, p.UniqueID, p.Availability)
 			}
 		}
 	}
@@ -283,14 +288,16 @@ func TestDiscoveryMetadata(t *testing.T) {
 
 	// The sensors hang off the camera, whose device carries the version.
 	dws, _ := buildDiscoveryPayload("openqiara", camera.Sensor{ID: 2, Type: "DWS"})
-	if dws.Device.ViaDevice != cameraDeviceID || cameraDevice().SWVersion != "1.2.3" {
+	if dws.Device.ViaDevice != cameraDeviceID() || cameraDevice().SWVersion != "1.2.3" {
 		t.Errorf("via_device=%q sw_version=%q", dws.Device.ViaDevice, cameraDevice().SWVersion)
 	}
 
 	// Entities are named by what they are: HA prepends the device name.
-	for _, e := range buildExtraDiscoveryTopics("openqiara", camera.Sensor{ID: 2, Type: "DWS", Label: "Porte"}) {
-		if n := e.Payload.Name; n != "Batterie" && n != "Température" {
-			t.Errorf("extra %s named %q", e.Topic, n)
+	for _, s := range []camera.Sensor{{ID: 2, Type: "DWS", Label: "Porte"}, {ID: 29, Type: "SRN", Label: "Sirène"}} {
+		for _, e := range buildExtraDiscoveryTopics("openqiara", s) {
+			if n := e.Payload.Name; n != "Batterie" && n != "Température" && n != "Pile faible" {
+				t.Errorf("extra %s named %q", e.Topic, n)
+			}
 		}
 	}
 }
@@ -329,5 +336,137 @@ func TestTemperatureEntityCreatedAtFirstReading(t *testing.T) {
 	p.republishDiscovery(context.Background())
 	if !has(tempTopic) {
 		t.Error("temperature entity not rediscovered on reconnect")
+	}
+}
+
+// battery_low is published for a siren that reported a level, never for the
+// other sensors, nor for a siren not heard yet (#99).
+func TestMarshalState_BatteryLow(t *testing.T) {
+	low := true
+	for _, tc := range []struct {
+		name string
+		s    camera.Sensor
+		want any // nil: absent
+	}{
+		{"siren low", camera.Sensor{Type: "SRN", Battery: 13, BatteryLow: &low}, true},
+		{"siren unknown", camera.Sensor{Type: "SRN"}, nil},
+		{"door", camera.Sensor{Type: "DWS", Battery: 100}, nil},
+		{"keypad", camera.Sensor{Type: "KPD", Battery: 100}, nil},
+	} {
+		data, err := marshalState(tc.s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatal(err)
+		}
+		if v, ok := got["battery_low"]; (tc.want == nil && ok) || (tc.want != nil && v != tc.want) {
+			t.Errorf("%s: payload %s, want battery_low %v", tc.name, data, tc.want)
+		}
+	}
+}
+
+// A removed sensor takes its low battery entity along.
+func TestRemoveDiscoveryClearsBatteryLow(t *testing.T) {
+	p, c := newRecordingPublisher()
+	p.prefix = "openqiara"
+	if err := p.RemoveDiscovery(context.Background(), 29); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range c.published {
+		if m.topic == "homeassistant/binary_sensor/openqiara_29_battery_low/config" {
+			return
+		}
+	}
+	t.Errorf("low battery entity not cleared: %+v", c.published)
+}
+
+// With a camera id, every id of ours in Home Assistant carries it, so that
+// two cameras on one broker do not collide; without, they are unchanged
+// (#94).
+func TestCameraIDNamespacesIDs(t *testing.T) {
+	SetCameraID("garage")
+	t.Cleanup(func() { SetCameraID("") })
+
+	srn := camera.Sensor{ID: 29, Type: "SRN", Temperature: new(20)}
+	topic, _ := buildDiscoveryTopic(srn)
+	p, _ := buildDiscoveryPayload("openqiara_garage", srn)
+	extras := buildExtraDiscoveryTopics("openqiara_garage", srn)
+	shutterTopic, shutterRaw := ShutterDiscoveryPayload("openqiara_garage")
+	ivTopic, ivRaw := IVDetectionDiscoveryPayload("openqiara_garage", "human")
+	var shutter, iv discoveryPayload
+	if err := json.Unmarshal(shutterRaw, &shutter); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(ivRaw, &iv); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct{ name, got, want string }{
+		{"siren topic", topic, "homeassistant/siren/openqiara_garage_29/config"},
+		{"siren unique_id", p.UniqueID, "openqiara_garage_srn_29"},
+		{"siren device", p.Device.Identifiers[0], "openqiara_garage_29"},
+		{"siren via", p.Device.ViaDevice, "openqiara_garage_camera"},
+		{"siren name", p.Device.Name, "OpenQiara SRN 29 (garage)"},
+		{"battery topic", extras[0].Topic, "homeassistant/sensor/openqiara_garage_29_battery/config"},
+		{"battery unique_id", extras[0].Payload.UniqueID, "openqiara_garage_srn_29_battery"},
+		{"low battery topic", extras[1].Topic, "homeassistant/binary_sensor/openqiara_garage_29_battery_low/config"},
+		{"low battery unique_id", extras[1].Payload.UniqueID, "openqiara_garage_srn_29_battery_low"},
+		{"temperature topic", extras[2].Topic, "homeassistant/sensor/openqiara_garage_29_temperature/config"},
+		{"temperature unique_id", extras[2].Payload.UniqueID, "openqiara_garage_srn_29_temperature"},
+		{"shutter topic", shutterTopic, "homeassistant/switch/openqiara_garage_shutter/config"},
+		{"shutter unique_id", shutter.UniqueID, "openqiara_garage_shutter"},
+		{"shutter name", shutter.Name, "OpenQiara Shutter (garage)"},
+		{"camera device", shutter.Device.Identifiers[0], "openqiara_garage_camera"},
+		{"camera name", shutter.Device.Name, "OpenQiara Caméra (garage)"},
+		{"iv topic", ivTopic, "homeassistant/binary_sensor/openqiara_garage_iv_human/config"},
+		{"iv unique_id", iv.UniqueID, "openqiara_garage_iv_human"},
+		{"alarm topic", alarmTopic(14), "homeassistant/alarm_control_panel/openqiara_garage_14/config"},
+		{"mqtt client", clientID(), "openqiara_garage"},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s = %q, want %q", tc.name, tc.got, tc.want)
+		}
+	}
+
+	// Removing a sensor or the alarm clears the camera's own entities.
+	pub, c := newRecordingPublisher()
+	pub.prefix = "openqiara_garage"
+	_ = pub.RemoveDiscovery(context.Background(), 29)
+	_ = pub.RemoveAlarmDiscovery(context.Background(), 14)
+	for _, m := range c.published {
+		if strings.HasPrefix(m.topic, "homeassistant/") && !strings.Contains(m.topic, "/openqiara_garage_") {
+			t.Errorf("removal cleared %s, not this camera's", m.topic)
+		}
+	}
+
+	pub, c = newRecordingPublisher()
+	_ = pub.PublishAlarmDiscovery(context.Background(), camera.Sensor{ID: 14, Type: "KPD"})
+	var alarm alarmDiscoveryPayload
+	if err := json.Unmarshal([]byte(c.published[0].payload), &alarm); err != nil {
+		t.Fatal(err)
+	}
+	if alarm.UniqueID != "openqiara_garage_alarm" || alarm.Device.Identifiers[0] != "openqiara_garage_alarm" || alarm.Name != "OpenQiara Alarm (garage)" {
+		t.Errorf("alarm: %q, %q, %q, want the camera's", alarm.UniqueID, alarm.Device.Identifiers[0], alarm.Name)
+	}
+
+	SetCameraID("")
+	if p, _ := buildDiscoveryPayload("openqiara", srn); p.UniqueID != "openqiara_srn_29" || p.Device.ViaDevice != "openqiara_camera" || p.Device.Name != "OpenQiara SRN 29" || clientID() != "openqiara" {
+		t.Errorf("without camera id: %q, %q, %q, client %q, want the single camera's", p.UniqueID, p.Device.ViaDevice, p.Device.Name, clientID())
+	}
+}
+
+func TestTopicPrefix(t *testing.T) {
+	for _, tc := range []struct{ prefix, id, want string }{
+		{"", "", "openqiara"},
+		{"openqiara", "", "openqiara"},
+		{"", "garage", "openqiara_garage"},
+		{"openqiara", "garage", "openqiara_garage"},
+		{"maison", "garage", "maison"},
+	} {
+		if got := TopicPrefix(tc.prefix, tc.id); got != tc.want {
+			t.Errorf("TopicPrefix(%q, %q) = %q, want %q", tc.prefix, tc.id, got, tc.want)
+		}
 	}
 }

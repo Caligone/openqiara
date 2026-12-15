@@ -8,6 +8,14 @@
   "payload_off": "false",
   "json_attributes_topic": "openqiara/sensor/20/state",
   "json_attributes_template": "{\"battery\": {{ value_json.battery }}, \"reachable\": {{ value_json.reachable | lower }}}",
+  "availability": [
+    {
+      "topic": "openqiara/sensor/20/state",
+      "payload_available": "online",
+      "payload_not_available": "offline",
+      "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+    }
+  ],
   "device": {
     "identifiers": [
       "openqiara_20"
