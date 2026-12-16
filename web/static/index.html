@@ -142,15 +142,6 @@
     </div>
 
     <div class="card">
-      <div class="card-title" style="margin-bottom:8px">Image</div>
-      <label style="display:inline-flex;align-items:center;gap:8px;min-height:44px">
-        <input type="checkbox" id="upside-down">
-        <span>Caméra montée à l'envers<small class="sensor-kind">Retourne l'image, en direct et dans les enregistrements à venir</small></span>
-      </label>
-      <div id="upside-down-msg"></div>
-    </div>
-
-    <div class="card">
       <div class="card-header">
         <span class="card-title">Flux vidéo</span>
         <button class="btn btn-primary" id="stream-open">Démarrer</button>
@@ -304,6 +295,15 @@
       <!-- Un seul bouton Enregistrer -->
       <button class="btn btn-primary" id="cfg-save-all">Enregistrer</button>
       <div id="cfg-msg"></div>
+
+      <!-- Image : appliquée dès qu'on coche, sans « Enregistrer » -->
+      <details class="config-section"><summary>Image</summary>
+      <label style="display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-bottom:12px">
+        <input type="checkbox" id="upside-down">
+        <span>Caméra montée à l'envers<small class="sensor-kind">Retourne l'image tout de suite, en direct et dans les enregistrements à venir</small></span>
+      </label>
+      <div id="upside-down-msg"></div>
+      </details>
 
       <!-- Sécurité : action à part, jamais envoyée par « Enregistrer » (#45) -->
       <details class="config-section"><summary>Sécurité <span id="cfg-admin-status" style="color:var(--text-muted);font-size:12px;font-weight:normal"></span></summary>
@@ -605,7 +605,7 @@ async function fetchUpsideDown() {
 }
 
 // Relu à chaque ouverture de l'onglet : il peut avoir changé ailleurs.
-document.querySelector('.tab[data-tab="camera"]').addEventListener('click', fetchUpsideDown);
+document.querySelector('.tab[data-tab="config"]').addEventListener('click', fetchUpsideDown);
 
 upsideDown.addEventListener('change', async () => {
   const msg = document.getElementById('upside-down-msg');
