@@ -598,10 +598,14 @@ async function fetchUpsideDown() {
     const d = await (await fetch(V1 + '/config/camera')).json();
     if (d.error) throw new Error(d.error);
     upsideDown.checked = d.upside_down;
+    upsideDown.disabled = false;
   } catch (e) {
     upsideDown.disabled = true; // réglage inconnu : ne pas afficher « décoché »
   }
 }
+
+// Relu à chaque ouverture de l'onglet : il peut avoir changé ailleurs.
+document.querySelector('.tab[data-tab="camera"]').addEventListener('click', fetchUpsideDown);
 
 upsideDown.addEventListener('change', async () => {
   const msg = document.getElementById('upside-down-msg');
@@ -1000,7 +1004,6 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
 fetchStatus();
 fetchAlarm();
 fetchCodes();
-fetchUpsideDown();
 loadConfig().then(fetchSensors);
 
 // --- Server-Sent Events ---
