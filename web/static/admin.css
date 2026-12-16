@@ -64,7 +64,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .sensor[open] .chevron { transform: rotate(180deg); }
 .sensor-options { margin: 0 16px; padding: 10px 0; border-top: 1px solid var(--border); }
 .sensor-options label, .option-action { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; }
-.sensor-options label { margin-right: 12px; font-size: 14px; }
+.sensor-options label { margin: 4px 12px 4px 0; font-size: 14px; }
 .option-action, .btn-icon { border: 1px solid var(--border); background: var(--surface); color: var(--primary); padding: 8px 12px; margin: 3px 4px 3px 0; font-size: 14px; }
 .option-action.danger { color: var(--danger-text); }
 .form-group { margin-bottom: 15px; }
@@ -126,6 +126,7 @@ main:is([data-alarm="pending"],[data-alarm="triggered"]) #alarm-state-label { co
 .sensor-alert-danger { color: var(--danger-text); }
 .sensor-alert-warning { color: var(--warning); }
 #sensor-alerts h2 { font-size: 15px; }
+#alerts-hint[hidden] { display: none; }
 #sensor-alerts ul { margin: 3px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
 .sensor-readings { display: grid; justify-items: end; gap: 2px; min-width: 0; text-align: right; }
 .sensor-readings .chip { display: inline-block; line-height: 1.25; }
