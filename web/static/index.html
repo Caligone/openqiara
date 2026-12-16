@@ -142,6 +142,15 @@
     </div>
 
     <div class="card">
+      <div class="card-title" style="margin-bottom:8px">Image</div>
+      <label style="display:inline-flex;align-items:center;gap:8px;min-height:44px">
+        <input type="checkbox" id="upside-down">
+        <span>Caméra montée à l'envers<small class="sensor-kind">Retourne l'image, en direct et dans les enregistrements à venir</small></span>
+      </label>
+      <div id="upside-down-msg"></div>
+    </div>
+
+    <div class="card">
       <div class="card-header">
         <span class="card-title">Flux vidéo</span>
         <button class="btn btn-primary" id="stream-open">Démarrer</button>
@@ -581,6 +590,40 @@ async function setShutter(open) {
   }
 }
 
+// --- Image ---
+const upsideDown = document.getElementById('upside-down');
+
+async function fetchUpsideDown() {
+  try {
+    const d = await (await fetch(V1 + '/config/camera')).json();
+    if (d.error) throw new Error(d.error);
+    upsideDown.checked = d.upside_down;
+  } catch (e) {
+    upsideDown.disabled = true; // réglage inconnu : ne pas afficher « décoché »
+  }
+}
+
+upsideDown.addEventListener('change', async () => {
+  const msg = document.getElementById('upside-down-msg');
+  msg.className = ''; msg.textContent = '';
+  const wanted = upsideDown.checked;
+  upsideDown.disabled = true;
+  try {
+    const r = await fetch(V1 + '/config/camera', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({upside_down: wanted})
+    });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+  } catch (e) {
+    upsideDown.checked = !wanted;
+    msg.className = 'msg error';
+    msg.textContent = e.message;
+  }
+  upsideDown.disabled = false;
+});
+
 // --- Video ---
 document.getElementById('stream-open').addEventListener('click', async () => {
   const msg = document.getElementById('stream-msg');
@@ -957,6 +1000,7 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
 fetchStatus();
 fetchAlarm();
 fetchCodes();
+fetchUpsideDown();
 loadConfig().then(fetchSensors);
 
 // --- Server-Sent Events ---

@@ -61,6 +61,10 @@ type Client interface {
 	// SetShutter opens or closes the camera shutter.
 	SetShutter(ctx context.Context, open bool) error
 
+	// SetUpsideDown turns the picture by 180°, UpsideDown reads it back.
+	SetUpsideDown(ctx context.Context, on bool) error
+	UpsideDown() (bool, error)
+
 	// Events returns a channel of sensor state changes.
 	// The channel is closed when Close is called.
 	Events() <-chan SensorEvent

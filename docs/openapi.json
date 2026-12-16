@@ -1178,6 +1178,99 @@
         }
       }
     },
+    "/api/v1/config/camera": {
+      "get": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Lire les réglages de l'image",
+        "operationId": "getCameraConfig",
+        "responses": {
+          "200": {
+            "description": "Réglages courants.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraConfig"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "description": "Réglages vidéo illisibles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Retourner l'image",
+        "operationId": "updateCameraConfig",
+        "description": "Pour une caméra montée à l'envers. Appliqué tout de suite, sur tous les flux.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CameraConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Appliqué.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON malformé ou `upside_down` absent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "description": "La vidéo n'a pas pris le réglage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config/admin": {
       "get": {
         "tags": [
@@ -2613,6 +2706,19 @@
         ],
         "properties": {
           "auto": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "CameraConfig": {
+        "type": "object",
+        "description": "Image de la caméra. `upside_down` la tourne de 180°. Le réglage est gardé par le service vidéo, il n'apparaît pas dans `/api/v1/config`.",
+        "required": [
+          "upside_down"
+        ],
+        "properties": {
+          "upside_down": {
             "type": "boolean",
             "default": false
           }

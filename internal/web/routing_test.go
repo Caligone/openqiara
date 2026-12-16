@@ -22,7 +22,8 @@ import (
 // bon handler, pas ce que le handler fait du MCU. Conformément à la
 // convention du projet, rien ici ne simule le comportement radio.
 type stubCamera struct {
-	sensors []camera.Sensor
+	sensors    []camera.Sensor
+	upsideDown bool
 }
 
 func (c *stubCamera) Connect(context.Context) error  { return nil }
@@ -47,6 +48,8 @@ func (c *stubCamera) SirenEntryDelay(context.Context, int) error              { 
 func (c *stubCamera) SirenAlert(context.Context, int) error                   { return nil }
 func (c *stubCamera) RequestSirenState(context.Context, int) error            { return nil }
 func (c *stubCamera) SetShutter(context.Context, bool) error                  { return nil }
+func (c *stubCamera) SetUpsideDown(_ context.Context, on bool) error          { c.upsideDown = on; return nil }
+func (c *stubCamera) UpsideDown() (bool, error)                               { return c.upsideDown, nil }
 func (c *stubCamera) Events() <-chan camera.SensorEvent                       { return nil }
 func (c *stubCamera) Close() error                                            { return nil }
 
