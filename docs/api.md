@@ -176,6 +176,7 @@ Le modèle assume **un seul clavier** :
 | `/api/v1/config/alarm` | idem | `{mode?, alarmo_command_topic?, alarmo_state_topic?, siren_sounds?, arming_delay_seconds?, pending_delay_seconds?, wail_duration_seconds?, shutter_follows?}` — `shutter_follows` : `none`, `away` ou `all` |
 | `/api/v1/config/web` | `{enabled}` | `{enabled}` |
 | `/api/v1/config/update` | `{auto}` | `{auto}` |
+| `/api/v1/config/camera` | `{upside_down}` | `{upside_down}` — tourne l'image de 180°, tout de suite, sur tous les flux. Gardé par `hlcamd`, donc absent de l'agrégat `/api/v1/config` |
 
 Contraintes validées côté serveur (`400` sinon) :
 

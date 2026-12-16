@@ -266,8 +266,17 @@
           ⚠️ Un redémarrage d'openqiarad est nécessaire pour appliquer les changements HomeKit (activation, PIN, nom, caméra).
         </div>
 
-        <!-- Interface web -->
         </details>
+
+        <!-- Image -->
+        <details class="config-section"><summary>Image</summary>
+        <label style="display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-bottom:12px">
+          <input type="checkbox" id="upside-down">
+          <span>Caméra montée à l'envers<small class="sensor-kind">Retourne l'image, en direct et dans les enregistrements à venir</small></span>
+        </label>
+        </details>
+
+        <!-- Interface web -->
         <details class="config-section"><summary>Interface web</summary>
         <div class="form-group">
           <label for="cfg-web-enabled">État</label>
@@ -295,7 +304,10 @@
       <!-- Un seul bouton Enregistrer -->
       <button class="btn btn-primary" id="cfg-save-all">Enregistrer</button>
       <div id="cfg-msg"></div>
+    </div>
 
+    <!-- À part : ce que « Enregistrer » n'envoie pas -->
+    <div class="card">
       <!-- Sécurité : action à part, jamais envoyée par « Enregistrer » (#45) -->
       <details class="config-section"><summary>Sécurité <span id="cfg-admin-status" style="color:var(--text-muted);font-size:12px;font-weight:normal"></span></summary>
       <div class="form-group">
@@ -580,6 +592,24 @@ async function setShutter(open) {
     msg.textContent = e.message;
   }
 }
+
+// --- Image ---
+const upsideDown = document.getElementById('upside-down');
+let upsideDownSaved = false;
+
+async function fetchUpsideDown() {
+  try {
+    const d = await (await fetch(V1 + '/config/camera')).json();
+    if (d.error) throw new Error(d.error);
+    upsideDown.checked = upsideDownSaved = d.upside_down;
+    upsideDown.disabled = false;
+  } catch (e) {
+    upsideDown.disabled = true; // réglage inconnu : ne pas afficher « décoché »
+  }
+}
+
+// Relu à chaque ouverture de l'onglet : il peut avoir changé ailleurs.
+document.querySelector('.tab[data-tab="config"]').addEventListener('click', fetchUpsideDown);
 
 // --- Video ---
 document.getElementById('stream-open').addEventListener('click', async () => {
@@ -928,6 +958,14 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
     body: JSON.stringify({auto: document.getElementById('cfg-update-auto').value === 'true'})
   }));
 
+  // Image : seulement si elle change, la vidéo n'est pas toujours joignable
+  if (!upsideDown.disabled && upsideDown.checked !== upsideDownSaved) {
+    calls.push(fetch(V1 + '/config/camera', {
+      method: 'PUT', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({upside_down: upsideDown.checked})
+    }));
+  }
+
   try {
     const results = await Promise.all(calls);
     let rebootRequired = false;
@@ -941,6 +979,7 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
       ? 'Configuration sauvegardée. Redémarrez pour appliquer le broker MQTT.'
       : 'Configuration sauvegardée.';
     window.currentAlarmMode = document.getElementById('cfg-alarm-mode').value;
+    upsideDownSaved = upsideDown.checked;
     fetchSensors();
   } catch (e) {
     msg.className = 'msg error';
