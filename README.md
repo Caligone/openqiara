@@ -309,7 +309,7 @@ Rien ne s'affiche ? Vérifie que Home Assistant et OpenQiara parlent au même br
 
 **Batterie à 0**
 
-Elle arrive avec le heartbeat du capteur, toutes les ~6 h. Seule la sirène donne un vrai niveau, les autres capteurs envoient toujours 255.
+Elle arrive avec le heartbeat du capteur, toutes les ~6 h. Un capteur peut rester à 100 % pendant des mois avant de baisser.
 
 ## Compilation
 

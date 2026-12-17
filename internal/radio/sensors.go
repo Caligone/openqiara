@@ -39,7 +39,7 @@ const (
 	Emergency  // keypad panic
 	Tamper
 	SirenState  // 0 off, 2 arming delay, 3 armed, 4 entry delay, 5 alert
-	Battery     // raw level: 255 on every PIR, DWS and keypad seen, 73 on a siren
+	Battery     // raw level, 255 at most: a PIR stayed there for weeks before it went down
 	Temperature // °C, signed: 55 0a <t>, sent by the sensor now and then
 	Rebooted    // the sensor lost its bytecode and asked for it
 	NoBytecode  // no bytecode for the firmware of a sensor that needs one

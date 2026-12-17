@@ -7,8 +7,8 @@ type Sensor struct {
 	TypeName string `json:"type_name"` // e.g. "Node.DomusNode.HlDws"
 	ItemID   string `json:"item_id"`   // hardware identifier
 	Battery  int    `json:"battery"`   // percent, as fbxhome showed it
-	// BatteryLow: siren only, the one sensor that reports a real level (the
-	// others always send 255). Absent while unknown. Set by setBattery.
+	// BatteryLow: siren only, the threshold is not known to suit the others.
+	// Absent while unknown. Set by setBattery.
 	BatteryLow *bool `json:"battery_low,omitempty"`
 	Reachable  bool  `json:"reachable"`
 	// Temperature in °C, nil until the sensor sent one.

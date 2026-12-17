@@ -221,7 +221,7 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 		},
 	})
 
-	// Low battery: the siren only, the one sensor that reports a real level.
+	// Low battery: the siren only, see camera.Sensor.BatteryLow.
 	// The form Home Assistant expects for an alert (badges, battery
 	// dashboards), the threshold being the server's (#99).
 	if sensor.Type == "SRN" {
