@@ -66,7 +66,7 @@ Voici les rugosités identifiées. Elles sont pour la plupart inhérentes au fai
 
 - **Sirène après remise sous tension physique.** Débrancher puis rebrancher le SRN peut le laisser `reachable=1` mais muet, ou complètement injoignable. Récupération : remise sous tension physique complète. Voir [`docs/sensors.md`](docs/sensors.md).
 
-- **Sécurité — état alpha.** Le mot de passe admin du Web UI est stocké en clair dans `/data/openqiara.json` et la comparaison HTTP Basic Auth n'est pas constant-time. CORS est ouvert (`*`) et il n'y a pas de protection CSRF ni de rate limiting. À considérer comme un LAN de confiance uniquement ; ne pas exposer la caméra sur Internet. Voir [`SECURITY.md`](SECURITY.md).
+- **Sécurité — état alpha.** Sans mot de passe (Réglages > Sécurité), tout appareil de ton réseau peut piloter l'alarme. Même avec, la page est en HTTP et rien ne limite les essais de mot de passe. À considérer comme un LAN de confiance uniquement ; ne pas exposer la caméra sur Internet. Voir [`SECURITY.md`](SECURITY.md).
 
 ## Installation
 

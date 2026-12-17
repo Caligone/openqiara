@@ -59,6 +59,18 @@ $ curl -u admin:motdepasse http://camera/api/v1/status
 
 L'auth couvre tout le serveur, catch-all `410` compris.
 
+## Appels depuis un navigateur
+
+Seule la page de la caméra peut piloter l'API depuis un navigateur : un ordre
+(`POST`, `PUT`, `DELETE`) venant d'un autre site répond `403`, et aucun
+en-tête CORS ne laisse un autre site lire les réponses. Les scripts et les
+applications n'envoient pas d'en-tête `Origin` : rien ne change pour eux.
+
+Sans mot de passe, la caméra ne répond en outre qu'à son adresse IP, à un nom
+sans point ou à un nom de réseau domestique (`.local`, `.lan`, `.home`,
+`.internal`, `.localdomain`, `.home.arpa`). Derrière un reverse proxy avec
+votre propre domaine, configurez un mot de passe.
+
 ## Ressources et commandes
 
 L'API distingue deux familles, et la distinction n'est pas cosmétique.

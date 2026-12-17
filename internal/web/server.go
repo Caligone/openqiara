@@ -189,7 +189,7 @@ func (s *Server) Start(addr string) error {
 
 	s.srv = &http.Server{
 		Addr:        addr,
-		Handler:     s.basicAuth(mux),
+		Handler:     s.handler(mux),
 		ReadTimeout: 10 * time.Second,
 		// No WriteTimeout: SSE connections stay open indefinitely.
 		// Regular handlers have their own deadlines via context if needed.
@@ -233,62 +233,59 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	// modélisent pas un état, elles déclenchent un effet.
 
 	// Ressources — capteurs
-	mux.HandleFunc("GET /api/v1/sensors", s.cors(s.handleSensors))
-	mux.HandleFunc("POST /api/v1/sensors/pair", s.cors(s.handleStartPairing))
-	mux.HandleFunc("GET /api/v1/sensors/pair/{session}", s.cors(s.handlePollPairing))
-	mux.HandleFunc("DELETE /api/v1/sensors/pair/{session}", s.cors(s.handleStopPairing))
-	mux.HandleFunc("DELETE /api/v1/sensors/{id}", s.cors(s.handleDeleteSensor))
-	mux.HandleFunc("PUT /api/v1/sensors/{id}", s.cors(s.handleUpdateSensor))
+	mux.HandleFunc("GET /api/v1/sensors", s.limitBody(s.handleSensors))
+	mux.HandleFunc("POST /api/v1/sensors/pair", s.limitBody(s.handleStartPairing))
+	mux.HandleFunc("GET /api/v1/sensors/pair/{session}", s.limitBody(s.handlePollPairing))
+	mux.HandleFunc("DELETE /api/v1/sensors/pair/{session}", s.limitBody(s.handleStopPairing))
+	mux.HandleFunc("DELETE /api/v1/sensors/{id}", s.limitBody(s.handleDeleteSensor))
+	mux.HandleFunc("PUT /api/v1/sensors/{id}", s.limitBody(s.handleUpdateSensor))
 
 	// Ressources — codes d'un clavier, désigné par ?sensor_id= ; sans lui,
 	// le seul clavier appairé, 409 s'il y en a plusieurs (cf. resolveKPD).
-	mux.HandleFunc("GET /api/v1/kpd/codes", s.cors(s.handleGetKPDCodes))
-	mux.HandleFunc("PUT /api/v1/kpd/codes", s.cors(s.handlePutKPDCodes))
+	mux.HandleFunc("GET /api/v1/kpd/codes", s.limitBody(s.handleGetKPDCodes))
+	mux.HandleFunc("PUT /api/v1/kpd/codes", s.limitBody(s.handlePutKPDCodes))
 
 	// Ressources — configuration. Chaque sous-ressource a son GET
 	// symétrique ; /api/v1/config reste l'agrégat de lecture.
-	mux.HandleFunc("GET /api/v1/config", s.cors(s.handleGetConfig))
-	mux.HandleFunc("GET /api/v1/config/mqtt", s.cors(s.handleGetMQTT))
-	mux.HandleFunc("PUT /api/v1/config/mqtt", s.cors(s.handleUpdateMQTT))
-	mux.HandleFunc("GET /api/v1/config/homekit", s.cors(s.handleGetHomeKit))
-	mux.HandleFunc("PUT /api/v1/config/homekit", s.cors(s.handleUpdateHomeKit))
-	mux.HandleFunc("GET /api/v1/config/admin", s.cors(s.handleGetAdmin))
-	mux.HandleFunc("PUT /api/v1/config/admin", s.cors(s.handleUpdateAdmin))
-	mux.HandleFunc("DELETE /api/v1/config/admin", s.cors(s.handleDeleteAdmin))
-	mux.HandleFunc("GET /api/v1/config/alarm", s.cors(s.handleGetAlarmConfig))
-	mux.HandleFunc("PUT /api/v1/config/alarm", s.cors(s.handleUpdateAlarm))
-	mux.HandleFunc("GET /api/v1/config/web", s.cors(s.handleGetWeb))
-	mux.HandleFunc("PUT /api/v1/config/web", s.cors(s.handleUpdateWeb))
-	mux.HandleFunc("GET /api/v1/config/camera", s.cors(s.handleGetCameraConfig))
-	mux.HandleFunc("PUT /api/v1/config/camera", s.cors(s.handleUpdateCameraConfig))
-	mux.HandleFunc("GET /api/v1/config/update", s.cors(s.handleGetUpdateConfig))
-	mux.HandleFunc("PUT /api/v1/config/update", s.cors(s.handlePutUpdateConfig))
+	mux.HandleFunc("GET /api/v1/config", s.limitBody(s.handleGetConfig))
+	mux.HandleFunc("GET /api/v1/config/mqtt", s.limitBody(s.handleGetMQTT))
+	mux.HandleFunc("PUT /api/v1/config/mqtt", s.limitBody(s.handleUpdateMQTT))
+	mux.HandleFunc("GET /api/v1/config/homekit", s.limitBody(s.handleGetHomeKit))
+	mux.HandleFunc("PUT /api/v1/config/homekit", s.limitBody(s.handleUpdateHomeKit))
+	mux.HandleFunc("GET /api/v1/config/admin", s.limitBody(s.handleGetAdmin))
+	mux.HandleFunc("PUT /api/v1/config/admin", s.limitBody(s.handleUpdateAdmin))
+	mux.HandleFunc("DELETE /api/v1/config/admin", s.limitBody(s.handleDeleteAdmin))
+	mux.HandleFunc("GET /api/v1/config/alarm", s.limitBody(s.handleGetAlarmConfig))
+	mux.HandleFunc("PUT /api/v1/config/alarm", s.limitBody(s.handleUpdateAlarm))
+	mux.HandleFunc("GET /api/v1/config/web", s.limitBody(s.handleGetWeb))
+	mux.HandleFunc("PUT /api/v1/config/web", s.limitBody(s.handleUpdateWeb))
+	mux.HandleFunc("GET /api/v1/config/camera", s.limitBody(s.handleGetCameraConfig))
+	mux.HandleFunc("PUT /api/v1/config/camera", s.limitBody(s.handleUpdateCameraConfig))
+	mux.HandleFunc("GET /api/v1/config/update", s.limitBody(s.handleGetUpdateConfig))
+	mux.HandleFunc("PUT /api/v1/config/update", s.limitBody(s.handlePutUpdateConfig))
 
 	// Ressources — état courant (lecture seule)
-	mux.HandleFunc("GET /api/v1/status", s.cors(s.handleStatus))
-	mux.HandleFunc("GET /api/v1/alarm", s.cors(s.handleGetAlarm))
-	mux.HandleFunc("GET /api/v1/update", s.cors(s.handleUpdateCheck))
-	mux.HandleFunc("GET /api/v1/update/status", s.cors(s.handleUpdateStatus))
+	mux.HandleFunc("GET /api/v1/status", s.limitBody(s.handleStatus))
+	mux.HandleFunc("GET /api/v1/alarm", s.limitBody(s.handleGetAlarm))
+	mux.HandleFunc("GET /api/v1/update", s.limitBody(s.handleUpdateCheck))
+	mux.HandleFunc("GET /api/v1/update/status", s.limitBody(s.handleUpdateStatus))
 
 	// Commandes — 200 = accepté, pas effectué.
-	mux.HandleFunc("POST /api/v1/commands/alarm", s.cors(s.handleSetAlarm))
-	mux.HandleFunc("POST /api/v1/commands/reboot", s.cors(s.handleReboot))
-	mux.HandleFunc("POST /api/v1/commands/shutter", s.cors(s.handleShutter))
-	mux.HandleFunc("POST /api/v1/commands/siren/test", s.cors(s.handleSirenTest))
-	mux.HandleFunc("POST /api/v1/commands/siren/alarm_test", s.cors(s.handleSirenAlarmTest))
-	mux.HandleFunc("POST /api/v1/commands/stream/start", s.cors(s.handleStartStream))
-	mux.HandleFunc("POST /api/v1/commands/update/install", s.cors(s.handleUpdateInstall))
+	mux.HandleFunc("POST /api/v1/commands/alarm", s.limitBody(s.handleSetAlarm))
+	mux.HandleFunc("POST /api/v1/commands/reboot", s.limitBody(s.handleReboot))
+	mux.HandleFunc("POST /api/v1/commands/shutter", s.limitBody(s.handleShutter))
+	mux.HandleFunc("POST /api/v1/commands/siren/test", s.limitBody(s.handleSirenTest))
+	mux.HandleFunc("POST /api/v1/commands/siren/alarm_test", s.limitBody(s.handleSirenAlarmTest))
+	mux.HandleFunc("POST /api/v1/commands/stream/start", s.limitBody(s.handleStartStream))
+	mux.HandleFunc("POST /api/v1/commands/update/install", s.limitBody(s.handleUpdateInstall))
 	if s.debugEnabled {
-		mux.HandleFunc("POST /api/v1/commands/debug/pkt", s.cors(s.handleDebugPKT))
-		mux.HandleFunc("POST /api/v1/commands/debug/siren/sequence", s.cors(s.handleDebugSirenSeq))
+		mux.HandleFunc("POST /api/v1/commands/debug/pkt", s.limitBody(s.handleDebugPKT))
+		mux.HandleFunc("POST /api/v1/commands/debug/siren/sequence", s.limitBody(s.handleDebugSirenSeq))
 	}
 
 	// Flux d'événements (SSE) et segments HLS.
-	mux.HandleFunc("GET /api/v1/events", s.cors(s.handleEvents))
-	mux.HandleFunc("GET /stream/", s.cors(s.handleHLSStream))
-
-	// CORS preflight
-	mux.HandleFunc("OPTIONS /api/", s.handleOptions)
+	mux.HandleFunc("GET /api/v1/events", s.limitBody(s.handleEvents))
+	mux.HandleFunc("GET /stream/", s.limitBody(s.handleHLSStream))
 
 	// Deux filets distincts, à ne pas confondre :
 	//
@@ -314,8 +311,8 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	// chaque `GET /api/v1/…`. Un HEAD est donc servi par le `GET /api/…`
 	// correspondant, sans corps de réponse : sans conséquence.
 	for _, m := range []string{"GET", "POST", "PUT", "DELETE", "PATCH"} {
-		mux.HandleFunc(m+" /api/v1/", s.cors(s.handleNotFoundV1))
-		mux.HandleFunc(m+" /api/", s.cors(s.handleGoneUnversioned))
+		mux.HandleFunc(m+" /api/v1/", s.limitBody(s.handleNotFoundV1))
+		mux.HandleFunc(m+" /api/", s.limitBody(s.handleGoneUnversioned))
 	}
 
 	// Static files (SPA)
@@ -403,20 +400,22 @@ func (s *Server) Shutdown(ctx context.Context) error {
 
 // --- Middleware ---
 
+// handler is the chain every request goes through before the routes.
+func (s *Server) handler(mux http.Handler) http.Handler {
+	return s.blockOtherSites(s.basicAuth(mux))
+}
+
 // maxBodyBytes bounds a request body: the largest legitimate one (a
 // configuration) is a few kilobytes, and the camera has 128 MB of RAM with
 // no swap. Past the limit the JSON decoder fails and the handler answers
 // 400. No route receives an upload: the OTA binary is fetched by the daemon.
 const maxBodyBytes = 64 << 10
 
-func (s *Server) cors(next http.HandlerFunc) http.HandlerFunc {
+func (s *Server) limitBody(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 		}
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		next(w, r)
 	}
 }
@@ -434,12 +433,6 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		// Allow CORS preflight without auth (browsers don't send credentials on OPTIONS).
-		if r.Method == http.MethodOptions {
-			next.ServeHTTP(w, r)
-			return
-		}
-
 		user, pass, ok := r.BasicAuth()
 		if !ok || user != "admin" || !cfg.Admin.CheckPassword(pass) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="OpenQiara"`)
@@ -448,13 +441,6 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-func (s *Server) handleOptions(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // --- Handlers ---

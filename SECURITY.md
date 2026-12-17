@@ -36,13 +36,12 @@ Ce qui est considéré _dans périmètre_ :
 Toutes documentées dans [`README.md`](README.md) § "Limitations connues",
 listées ici pour référence :
 
-- Mot de passe admin stocké en clair dans `/data/openqiara.json`
-- HTTP Basic Auth sans comparaison constant-time → timing leak théorique
-- CORS `Access-Control-Allow-Origin: *` global, y compris sur les routes
-  mutantes (`POST/PUT/DELETE`)
-- Pas de protection CSRF, pas de rate limiting sur l'auth
+- Pas de mot de passe par défaut : sans lui, tout appareil du réseau local
+  pilote l'alarme. Les ordres venant d'un autre site web sont refusés, avec ou
+  sans mot de passe (`internal/web/cross_site.go`)
+- HTTP Basic Auth sans HTTPS : le mot de passe circule en clair sur le réseau
+- Pas de rate limiting sur l'auth
 - Web UI : certains points d'injection HTML non échappés systématiquement
-- `/events` (push hl_event_collectd → openqiarad) accessible sans auth
 - Endpoints `/api/v1/commands/debug/pkt` et `/api/v1/commands/debug/siren/sequence` activables
   via `-debug` — peuvent brick le MCU (opcodes `0x03`, `0x08`)
 - Le boot script ouvre tous les ports en INPUT (politique ACCEPT all). Restreignable
