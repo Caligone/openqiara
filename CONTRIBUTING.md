@@ -81,7 +81,6 @@ Restent hors spec, volontairement :
 
 - `POST /events` et `POST /notifications` — webhooks du daemon constructeur,
   sans contrat ;
-- `OPTIONS /api/` — préflight CORS ;
 - les filets `404` (route `/api/v1/` inconnue) et `410` (route non
   versionnée) — leur comportement est décrit dans `info.description` de la
   spec, pas comme des opérations ;

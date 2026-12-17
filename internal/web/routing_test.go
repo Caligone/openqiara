@@ -57,6 +57,13 @@ func (c *stubCamera) Close() error                                            { 
 // router de vraies requêtes. Le store pointe vers un fichier temporaire.
 func newTestServer(t *testing.T, sensors []camera.Sensor) http.Handler {
 	t.Helper()
+	s, mux := newTestServerAndMux(t, sensors)
+	// basicAuth est inclus : sans mot de passe configuré c'est un no-op.
+	return s.basicAuth(mux)
+}
+
+func newTestServerAndMux(t *testing.T, sensors []camera.Sensor) (*Server, http.Handler) {
+	t.Helper()
 	store := config.NewStore(filepath.Join(t.TempDir(), "config.json"))
 	if err := store.Update(func(c *config.Config) {
 		for _, s := range sensors {
@@ -77,9 +84,7 @@ func newTestServer(t *testing.T, sensors []camera.Sensor) http.Handler {
 	if err != nil {
 		t.Fatalf("routes: %v", err)
 	}
-	// basicAuth est inclus : sans mot de passe configuré c'est un no-op,
-	// mais on route à travers la même chaîne qu'en production.
-	return s.basicAuth(mux)
+	return s, mux
 }
 
 // do exécute une requête contre le handler et renvoie code + body décodé.
