@@ -687,8 +687,8 @@ func TestRadioHealthMuteSiren(t *testing.T) {
 }
 
 // TestRadioBatteryLow: a siren under 20 % is low, from its saved level at
-// start as from a heartbeat. The other sensors, which always send 255, and
-// a siren that never reported, have no verdict (#99).
+// start as from a heartbeat. The other sensors, and a siren that never
+// reported, have no verdict (#99).
 func TestRadioBatteryLow(t *testing.T) {
 	siren := srn
 	siren.Battery = 76 // 31 %

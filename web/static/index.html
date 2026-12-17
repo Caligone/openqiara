@@ -1232,8 +1232,7 @@ function renderSensors(sensors) {
     const lastKnown = !sensor.reachable && state && state !== 'Inconnu';
     const active = sensor.reachable && (sensor.type === 'DWS' && sensor.open || sensor.type === 'PIR' && sensor.motion);
     const lowBattery = sensor.battery_low === true;
-    // Seule la sirène mesure sa pile, les autres envoient toujours 100 %.
-    const battery = sensor.type === 'SRN' && sensor.battery > 0 && sensor.battery <= 100 ? sensor.battery + ' %' : '';
+    const battery = sensor.battery > 0 && sensor.battery <= 100 ? sensor.battery + ' %' : '';
     const meta = [];
     if (sensor.temperature != null) meta.push(escapeHTML(sensor.temperature) + ' °C');
     return `

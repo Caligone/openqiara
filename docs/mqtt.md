@@ -222,11 +222,11 @@ homeassistant/sensor/openqiara_<ID>_battery/config
 homeassistant/sensor/openqiara_<ID>_temperature/config
 ```
 
-La sirène, seul capteur qui envoie un vrai niveau, a en plus une entité
+La sirène a en plus une entité
 `Pile faible` (`binary_sensor`, `device_class: battery`) qui lit
 `battery_low` : seuil fixé par le serveur, 20 %. Pas de `battery_low` ni
-d'entité pour les autres capteurs, qui envoient toujours 255. Tant que la
-sirène n'a pas envoyé de niveau, l'entité reste inconnue :
+d'entité pour les autres capteurs : ils envoient leur niveau, mais on ne sait
+pas si ce seuil leur convient. Tant que la sirène n'a pas envoyé de niveau, l'entité reste inconnue :
 ```
 homeassistant/binary_sensor/openqiara_<ID>_battery_low/config
 ```
