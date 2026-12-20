@@ -102,6 +102,12 @@ type AlarmConfig struct {
 	// pause with it. Only those changes move it, a shutter moved by hand
 	// stays so until the next one. "none" (default) leaves it alone.
 	ShutterFollows string `json:"shutter_follows,omitempty"`
+
+	// CameraTriggers has the camera's person detection set the standalone
+	// alarm off, as a motion sensor with the entry delay: "away" armed
+	// away only, "all" armed away or for the night. "none" (default)
+	// leaves it out of the alarm. Alarmo uses the detection's own entity.
+	CameraTriggers string `json:"camera_triggers,omitempty"`
 }
 
 // Defaults for alarm timings, exposed so other packages don't redeclare them.
@@ -168,6 +174,17 @@ func (c Config) ShutterFollowsMode() string {
 	switch c.Alarm.ShutterFollows {
 	case "away", "all":
 		return c.Alarm.ShutterFollows
+	default:
+		return "none"
+	}
+}
+
+// CameraTriggersMode returns alarm.camera_triggers with its default: "none"
+// for an empty or unknown value.
+func (c Config) CameraTriggersMode() string {
+	switch c.Alarm.CameraTriggers {
+	case "away", "all":
+		return c.Alarm.CameraTriggers
 	default:
 		return "none"
 	}

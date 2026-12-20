@@ -79,6 +79,10 @@ type SensorConfig struct {
 	Instant bool
 }
 
+// CameraSensorID is the sensor the camera's person detection sets the
+// alarm off as (HandleCameraMotion): radio sensors' IDs start at 1.
+const CameraSensorID = -1
+
 // ConfigProvider returns per-sensor configuration at runtime.
 type ConfigProvider func(sensorID int) SensorConfig
 
@@ -125,7 +129,8 @@ type Engine struct {
 	// lastAlarm is whether each opening is open, so that a door still open
 	// when the exit delay ends sets it off. Motion is not kept: a PIR reports
 	// an event, and its motion end only closes a firmware window (~20 s),
-	// which the person leaving always opens during the exit delay.
+	// which the person leaving always opens during the exit delay. The
+	// camera's person detection is such a motion too.
 	lastAlarm map[int]bool
 
 	siren     Siren
@@ -323,7 +328,23 @@ func (e *Engine) HandleSensorEvent(sensorID int, sensorType string, inAlarm bool
 	if sensorType != "PIR" {
 		e.lastAlarm[sensorID] = inAlarm
 	}
-	if !inAlarm || !e.watchedLocked(sensorID) {
+	if inAlarm {
+		e.motionLocked(sensorID)
+	}
+}
+
+// HandleCameraMotion processes a person coming into the camera's sight: a
+// motion from CameraSensorID, as a PIR's, in the modes configFor gives it.
+func (e *Engine) HandleCameraMotion() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.motionLocked(CameraSensorID)
+}
+
+// motionLocked moves the alarm on for a sensor that went in alarm, if it is
+// watched in the mode and the alarm is armed or under way.
+func (e *Engine) motionLocked(sensorID int) {
+	if !e.watchedLocked(sensorID) {
 		return
 	}
 	switch e.state {

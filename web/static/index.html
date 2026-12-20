@@ -205,6 +205,17 @@
         </select>
         <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Ouvert quand l'alarme est armée, fermé quand elle est désarmée. « En mode absence » : ouvert seulement en absence (et vacances d'Alarmo), fermé en nuit et home. Dans les deux cas, il s'ouvre si l'alarme se déclenche. Cache fermé, la caméra se met en pause : plus d'image ni de détection de personnes. Un cache ouvert ou fermé à la main reste ainsi jusqu'au prochain changement.</small>
       </div>
+      <!-- Mode autonome seulement : en mode Alarmo, ajouter l'entité
+           « Humain détecté » aux capteurs d'Alarmo. -->
+      <div class="form-group" id="cfg-camera-triggers-group">
+        <label for="cfg-camera-triggers">Détection de personne par la caméra</label>
+        <select id="cfg-camera-triggers">
+          <option value="none">Ne déclenche pas l'alarme</option>
+          <option value="away">Déclenche l'alarme en mode absence</option>
+          <option value="all">Déclenche l'alarme en absence et en nuit</option>
+        </select>
+        <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Une personne (pas un animal) qui entre dans le champ compte comme un détecteur de mouvement : délai d'entrée, puis alarme. Ignorée pendant le délai de sortie. La caméra ne voit rien cache fermé : avec le cache qui suit l'alarme en mode absence seulement, elle ne détecte personne en nuit.</small>
+      </div>
       </details>
 
         <!-- MQTT -->
@@ -857,6 +868,8 @@ async function loadConfig() {
       document.getElementById('cfg-pending-delay').value = d.alarm.pending_delay_seconds ?? 60;
       document.getElementById('cfg-wail-duration').value = d.alarm.wail_duration_seconds ?? 300;
       document.getElementById('cfg-shutter-follows').value = d.alarm.shutter_follows || 'none';
+      document.getElementById('cfg-camera-triggers').value = d.alarm.camera_triggers || 'none';
+      document.getElementById('cfg-camera-triggers-group').style.display = mode === 'standalone' ? '' : 'none';
       window.currentAlarmMode = mode;
     }
     const alarmMode = (d.alarm && d.alarm.mode) || 'standalone';
@@ -880,6 +893,7 @@ document.addEventListener('DOMContentLoaded', () => {
     modeSel.addEventListener('change', () => {
       const m = modeSel.value;
       document.getElementById('cfg-alarmo-topics').style.display = m === 'alarmo' ? '' : 'none';
+      document.getElementById('cfg-camera-triggers-group').style.display = m === 'standalone' ? '' : 'none';
       window.currentAlarmMode = m;
       const showLocal = m === 'standalone';
       const cTim = document.getElementById('cfg-charmux-timings');
@@ -944,6 +958,7 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
       pending_delay_seconds: parseInt(document.getElementById('cfg-pending-delay').value, 10),
       wail_duration_seconds: parseInt(document.getElementById('cfg-wail-duration').value, 10),
       shutter_follows: document.getElementById('cfg-shutter-follows').value,
+      camera_triggers: document.getElementById('cfg-camera-triggers').value,
     })
   }));
 
@@ -1059,7 +1074,8 @@ function applyAlarmSnapshot(d) {
     }
   }
   if (d.triggered_by && (d.state === 'pending' || d.state === 'triggered')) {
-    details += (details ? ' · ' : '') + `Déclenché par capteur #${d.triggered_by}`;
+    // -1 : la détection de personne de la caméra (alarm.CameraSensorID).
+    details += (details ? ' · ' : '') + (d.triggered_by === -1 ? 'Déclenché par la caméra' : `Déclenché par capteur #${d.triggered_by}`);
   }
   if (detail) detail.textContent = details;
 }

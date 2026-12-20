@@ -119,6 +119,31 @@ Alarme désarmée, plus d'image ni de détection de personnes : les capteurs
 de détection (HA, HomeKit) et l'enregistrement HomeKit Secure Video ne
 voient plus rien.
 
+### Détection de personne qui déclenche l'alarme
+
+En mode autonome, l'option `alarm.camera_triggers` (onglet Config,
+« Détection de personne par la caméra ») fait de la détection de personne
+un capteur de l'alarme (#120).
+
+| Option | Interface | Déclenche l'alarme |
+|---|---|---|
+| `none` (défaut) | Ne déclenche pas l'alarme | jamais |
+| `away` | Déclenche l'alarme en mode absence | armée en absence |
+| `all` | Déclenche l'alarme en absence et en nuit | armée en absence ou en nuit |
+
+- Comme un détecteur de mouvement sans `instant` : délai d'entrée, puis
+  alarme. Ignorée pendant le délai de sortie et alarme désarmée.
+- Une personne compte une fois, jusqu'à ce qu'elle sorte du champ ; les
+  animaux ne comptent pas.
+- La web UI affiche « Déclenché par la caméra » (`triggered_by` à `-1`).
+- Cache fermé, la caméra ne détecte rien : avec `shutter_follows: away`,
+  elle ne voit personne en nuit. Prendre `all`, ou laisser le cache
+  ouvert.
+- Appliqué sans redémarrage. Caméra en panne, la sirène armée ne compte
+  que les capteurs radio.
+- En mode Alarmo, sans effet : ajouter l'entité « Humain détecté » aux
+  capteurs d'Alarmo, dans les modes voulus.
+
 ## Limitations
 
 - **Latence HLS ~3-4 s** : inhérente au protocole ; RTSP et HomeKit sont bien plus réactifs

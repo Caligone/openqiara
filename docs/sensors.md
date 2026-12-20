@@ -111,6 +111,10 @@ Par capteur, `night_allowed` le retire de la surveillance la nuit et
 délais sont limités à 255 s, l'alarme à 510 s. `siren_sounds: none`
 laisse la sirène hors de l'alarme.
 
+La détection de personne de la caméra peut aussi déclencher l'alarme
+autonome (`alarm.camera_triggers`, voir [`video.md`](video.md)) : elle
+compte comme un détecteur de mouvement, que la sirène ne connaît pas.
+
 ### SRN — Recovery après débranchement physique
 
 Si tu débranches puis rebranches physiquement la SRN et qu'elle reste muette
