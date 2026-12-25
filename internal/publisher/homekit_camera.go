@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/brutella/hap/accessory"
@@ -87,13 +88,38 @@ type cameraSession struct {
 	videoPT uint8
 	audioPT uint8
 
-	// Streaming pipeline (filled when SelectedRTP Start fires).
-	cancel      context.CancelFunc // cancels the streaming goroutines
+	// Our ports, given to iOS in SetupEndpoints, kept until the session
+	// closes. iOS sends its RTCP reports there.
+	video, audio *rtpEndpoint
+	lastPacket   atomic.Int64  // last packet from iOS, unix ns; 0: none yet
+	done         chan struct{} // closed with the session: stops watchIdle
+
+	// Guarded by HomeKitCamera.mu.
+	run         *streamRun // nil when not streaming
+	closed      bool
+	lastCommand time.Time // last command from iOS (setup, start, resume...)
+}
+
+// streamRun is one streaming pipeline of a session: Start or Resume
+// opens one, End, Suspend or Reconfigure stops it.
+type streamRun struct {
+	cancel      context.CancelFunc
+	wg          sync.WaitGroup
 	sender      *srtpVideoSender
 	audioSender *srtpAudioSender
-	wg          sync.WaitGroup
-	streaming   bool
 }
+
+func (r *streamRun) stop() {
+	r.cancel()
+	r.wg.Wait()
+	_ = r.sender.Close()
+	_ = r.audioSender.Close()
+}
+
+// sessionIdle: a session iOS has shown no sign of for this long is gone
+// (iPhone asleep, out of Wi-Fi, app killed): closed, rather than streamed
+// to forever. iOS sends RTCP every 0.5 s on video, 5 s on audio.
+const sessionIdle = 15 * time.Second
 
 // NewHomeKitCamera builds the HomeKit camera accessory and wires its
 // SetupEndpoints / SelectedRTPStreamConfiguration handlers. The returned
@@ -246,9 +272,10 @@ func (c *HomeKitCamera) onSetupEndpoints(buf []byte) {
 	ssrcVideo := randomInt32()
 	ssrcAudio := randomInt32()
 
+	controllerIP := net.ParseIP(req.ControllerAddr.IPAddr)
 	sess := &cameraSession{
 		id:             req.SessionId,
-		controllerIP:   net.ParseIP(req.ControllerAddr.IPAddr),
+		controllerIP:   controllerIP,
 		videoRtpPort:   req.ControllerAddr.VideoRtpPort,
 		audioRtpPort:   req.ControllerAddr.AudioRtpPort,
 		controllerSRTP: req.Video,
@@ -258,7 +285,21 @@ func (c *HomeKitCamera) onSetupEndpoints(buf []byte) {
 		audioCryptoOut: accAudio,
 		ssrcVideo:      ssrcVideo,
 		ssrcAudio:      ssrcAudio,
+		done:           make(chan struct{}),
+		lastCommand:    time.Now(),
 	}
+	if sess.video, err = listenRTP(accIP, &net.UDPAddr{IP: controllerIP, Port: int(sess.videoRtpPort)}, &sess.lastPacket); err != nil {
+		c.log.Error("camera: open video port", "error", err)
+		return
+	}
+	if sess.audio, err = listenRTP(accIP, &net.UDPAddr{IP: controllerIP, Port: int(sess.audioRtpPort)}, &sess.lastPacket); err != nil {
+		sess.video.close()
+		c.log.Error("camera: open audio port", "error", err)
+		return
+	}
+	go sess.video.watch()
+	go sess.audio.watch()
+	go c.watchIdle(sess)
 
 	c.mu.Lock()
 	c.sessions[string(req.SessionId)] = sess
@@ -270,8 +311,8 @@ func (c *HomeKitCamera) onSetupEndpoints(buf []byte) {
 		AccessoryAddr: rtp.Addr{
 			IPVersion:    req.ControllerAddr.IPVersion,
 			IPAddr:       accIP.String(),
-			VideoRtpPort: req.ControllerAddr.VideoRtpPort, // we send back same port
-			AudioRtpPort: req.ControllerAddr.AudioRtpPort,
+			VideoRtpPort: sess.video.port(),
+			AudioRtpPort: sess.audio.port(),
 		},
 		Video:     accVideo,
 		Audio:     accAudio,
@@ -307,6 +348,9 @@ func (c *HomeKitCamera) onSelectedRTPStreamConfiguration(buf []byte) {
 
 	c.mu.Lock()
 	sess, ok := c.sessions[sessionKey]
+	if ok {
+		sess.lastCommand = time.Now()
+	}
 	c.mu.Unlock()
 
 	if !ok {
@@ -336,10 +380,7 @@ func (c *HomeKitCamera) onSelectedRTPStreamConfiguration(buf []byte) {
 
 	case rtp.SessionControlCommandTypeEnd:
 		c.log.Info("camera: stream END", "session", base64.StdEncoding.EncodeToString(sess.id))
-		c.stopStreaming(sess)
-		c.mu.Lock()
-		delete(c.sessions, sessionKey)
-		c.mu.Unlock()
+		c.closeSession(sess)
 
 	case rtp.SessionControlCommandTypeSuspend:
 		c.log.Info("camera: stream SUSPEND", "session", base64.StdEncoding.EncodeToString(sess.id))
@@ -373,10 +414,6 @@ func (c *HomeKitCamera) onSelectedRTPStreamConfiguration(buf []byte) {
 // decoding. In that case we fall back to the cached PT from the
 // original Start.
 func (c *HomeKitCamera) startStreaming(sess *cameraSession, videoPT, audioPT uint8) error {
-	if sess.streaming {
-		c.log.Warn("camera: session already streaming, ignoring start")
-		return nil
-	}
 	if c.hub == nil {
 		return fmt.Errorf("camera: no media hub")
 	}
@@ -406,8 +443,7 @@ func (c *HomeKitCamera) startStreaming(sess *cameraSession, videoPT, audioPT uin
 	// Build SRTP video sender. localKey/salt = ours (we encrypt outgoing),
 	// remoteKey/salt = iOS's (pion needs them even though we don't read).
 	sender, err := newSRTPVideoSender(
-		sess.controllerIP,
-		sess.videoRtpPort,
+		sess.video.sendConn(),
 		sess.accessorySRTP.MasterKey,
 		sess.accessorySRTP.MasterSalt,
 		sess.controllerSRTP.MasterKey,
@@ -419,15 +455,13 @@ func (c *HomeKitCamera) startStreaming(sess *cameraSession, videoPT, audioPT uin
 	if err != nil {
 		return fmt.Errorf("srtp sender: %w", err)
 	}
-	sess.sender = sender
 
 	// Build SRTP audio sender — sends Opus silence frames at 50 fps to
 	// the iOS audio port. iOS rejects HomeKit camera sessions that
 	// don't deliver an audio stream alongside the video, even when
 	// the actual content is silence.
 	audioSender, err := newSRTPAudioSender(
-		sess.controllerIP,
-		sess.audioRtpPort,
+		sess.audio.sendConn(),
 		sess.audioCryptoOut.MasterKey,
 		sess.audioCryptoOut.MasterSalt,
 		sess.audioCryptoIn.MasterKey,
@@ -440,25 +474,23 @@ func (c *HomeKitCamera) startStreaming(sess *cameraSession, videoPT, audioPT uin
 		_ = sender.Close()
 		return fmt.Errorf("srtp audio sender: %w", err)
 	}
-	sess.audioSender = audioSender
 
 	ctx, cancel := context.WithCancel(context.Background())
-	sess.cancel = cancel
-	sess.streaming = true
+	run := &streamRun{cancel: cancel, sender: sender, audioSender: audioSender}
 
 	// Audio silence pump — iOS rejects camera sessions without an
 	// audio stream: silence fills in while no PCM comes.
-	sess.wg.Add(1)
+	run.wg.Add(1)
 	go func() {
-		defer sess.wg.Done()
+		defer run.wg.Done()
 		audioSender.RunSilence(ctx)
 	}()
 
 	sub := c.hub.Subscribe()
 	sampleCh := sub.Samples()
-	sess.wg.Add(1)
+	run.wg.Add(1)
 	go func() {
-		defer sess.wg.Done()
+		defer run.wg.Done()
 		<-ctx.Done()
 		sub.Close()
 	}()
@@ -470,9 +502,9 @@ func (c *HomeKitCamera) startStreaming(sess *cameraSession, videoPT, audioPT uin
 	// when the next sample's PTS differs from the current one's, the
 	// current sample carries the marker bit (RFC 6184 §5.1: marker = 1
 	// on the very last RTP packet of an access unit).
-	sess.wg.Add(1)
+	run.wg.Add(1)
 	go func() {
-		defer sess.wg.Done()
+		defer run.wg.Done()
 
 		var pending camera.Sample
 		havePending := false
@@ -512,32 +544,88 @@ func (c *HomeKitCamera) startStreaming(sess *cameraSession, videoPT, audioPT uin
 		}
 	}()
 
+	// Attach the run, unless one is already there or the session closed
+	// meanwhile (watchIdle).
+	c.mu.Lock()
+	attached := !sess.closed && sess.run == nil
+	if attached {
+		sess.run = run
+	}
+	c.mu.Unlock()
+	if !attached {
+		run.stop()
+		c.log.Warn("camera: session already streaming or closed, ignoring start")
+		return nil
+	}
 	c.log.Info("camera: streaming pipeline started",
 		"session", base64.StdEncoding.EncodeToString(sess.id))
 	return nil
 }
 
-// stopStreaming cancels the pipeline goroutines for the given session
-// and closes the SRTP senders. Idempotent.
+// stopStreaming stops the session's pipeline, if one runs. Safe from any
+// goroutine but the pipeline's own, and twice: the first caller takes the
+// run, the second finds none.
 func (c *HomeKitCamera) stopStreaming(sess *cameraSession) {
-	if !sess.streaming {
+	c.mu.Lock()
+	run := sess.run
+	sess.run = nil
+	c.mu.Unlock()
+	if run == nil {
 		return
 	}
-	if sess.cancel != nil {
-		sess.cancel()
-	}
-	sess.wg.Wait()
-	if sess.sender != nil {
-		_ = sess.sender.Close()
-		sess.sender = nil
-	}
-	if sess.audioSender != nil {
-		_ = sess.audioSender.Close()
-		sess.audioSender = nil
-	}
-	sess.streaming = false
+	run.stop()
 	c.log.Info("camera: streaming pipeline stopped",
 		"session", base64.StdEncoding.EncodeToString(sess.id))
+}
+
+// closeSession ends a session for good: iOS sent End, or watchIdle found
+// it gone. Safe twice, as stopStreaming.
+func (c *HomeKitCamera) closeSession(sess *cameraSession) {
+	c.mu.Lock()
+	if c.sessions[string(sess.id)] == sess {
+		delete(c.sessions, string(sess.id))
+	}
+	already := sess.closed
+	sess.closed = true
+	c.mu.Unlock()
+	if already {
+		return
+	}
+	close(sess.done)
+	c.stopStreaming(sess)
+	sess.video.close()
+	sess.audio.close()
+}
+
+// watchIdle closes the session once iOS has shown no sign for
+// sessionIdle: neither a packet nor a command. While streaming, it waits
+// for a first packet: an iOS that sent none at all could not be told
+// from a gone one, and its stream is not cut.
+func (c *HomeKitCamera) watchIdle(sess *cameraSession) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-sess.done:
+			return
+		case now := <-t.C:
+			c.mu.Lock()
+			last, streaming := sess.lastCommand, sess.run != nil
+			c.mu.Unlock()
+			packet := sess.lastPacket.Load()
+			if packet != 0 && time.Unix(0, packet).After(last) {
+				last = time.Unix(0, packet)
+			}
+			if now.Sub(last) < sessionIdle || (streaming && packet == 0) {
+				continue
+			}
+			c.log.Info("camera: session gone silent, closed",
+				"session", base64.StdEncoding.EncodeToString(sess.id),
+				"silent", now.Sub(last).Round(time.Second), "streaming", streaming)
+			c.closeSession(sess)
+			return
+		}
+	}
 }
 
 // newCryptoSuite generates a fresh SRTP master key and salt for the given

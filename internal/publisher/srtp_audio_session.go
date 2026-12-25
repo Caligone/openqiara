@@ -66,7 +66,7 @@ var opusSilencePacket = []byte{0xF8}
 type srtpAudioSender struct {
 	logger *slog.Logger
 
-	conn    net.Conn // UDP socket connected to iOS:audioRtpPort
+	conn    net.Conn // to iOS's audio RTP port (rtpEndpoint.sendConn)
 	session *srtp.SessionSRTP
 	writer  *srtp.WriteStreamSRTP
 
@@ -83,13 +83,11 @@ type srtpAudioSender struct {
 	closed   bool
 }
 
-// newSRTPAudioSender opens a UDP socket to the iOS controller and
-// initialises the SRTP encryption context for the audio stream. Same
+// newSRTPAudioSender initialises the SRTP encryption context for the audio stream. Same
 // shape as newSRTPVideoSender but on the audio port and with audio
 // crypto keys (negotiated separately by SetupEndpoints).
 func newSRTPAudioSender(
-	controllerIP net.IP,
-	controllerPort uint16,
+	conn net.Conn,
 	localKey, localSalt []byte,
 	remoteKey, remoteSalt []byte,
 	ssrc uint32,
@@ -109,10 +107,7 @@ func newSRTPAudioSender(
 		payloadType = audioDefaultPayloadType
 	}
 
-	udpConn, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: controllerIP, Port: int(controllerPort)})
-	if err != nil {
-		return nil, fmt.Errorf("srtp audio: dial udp: %w", err)
-	}
+	udpConn := conn
 
 	cfg := &srtp.Config{
 		Keys: srtp.SessionKeys{
@@ -144,7 +139,7 @@ func newSRTPAudioSender(
 	}
 
 	logger.Info("srtp audio: sender ready",
-		"controller", fmt.Sprintf("%s:%d", controllerIP, controllerPort),
+		"controller", conn.RemoteAddr(),
 		"ssrc", ssrc,
 		"pt", payloadType)
 
