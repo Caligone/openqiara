@@ -126,8 +126,8 @@ armée pour la nuit. `instant` : capteur qui déclenche l'alarme sans
 délai d'entrée (une fenêtre). Les deux sont transmis à la sirène, qui
 tient l'alarme. `siren_state` (sirène) : l'état qu'elle rapporte.
 `battery_low` (sirène) : pile faible, seuil fixé par le serveur (20 %).
-Absent pour les autres capteurs, qui envoient toujours 255, et pour une
-sirène qui n'a pas encore envoyé de niveau.
+Absent pour les autres capteurs, dont on ne sait pas si ce seuil leur
+convient, et pour une sirène qui n'a pas encore envoyé de niveau.
 
 ### Appairage
 
