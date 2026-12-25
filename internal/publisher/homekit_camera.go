@@ -604,6 +604,7 @@ func (c *HomeKitCamera) closeSession(sess *cameraSession) {
 func (c *HomeKitCamera) watchIdle(sess *cameraSession) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
+	heard := false
 	for {
 		select {
 		case <-sess.done:
@@ -613,6 +614,11 @@ func (c *HomeKitCamera) watchIdle(sess *cameraSession) {
 			last, streaming := sess.lastCommand, sess.run != nil
 			c.mu.Unlock()
 			packet := sess.lastPacket.Load()
+			if packet != 0 && !heard {
+				heard = true
+				c.log.Info("camera: iOS reports received, idle detection on",
+					"session", base64.StdEncoding.EncodeToString(sess.id))
+			}
 			if packet != 0 && time.Unix(0, packet).After(last) {
 				last = time.Unix(0, packet)
 			}
