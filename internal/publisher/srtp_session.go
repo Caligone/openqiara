@@ -209,9 +209,10 @@ func (s *srtpVideoSender) SendNAL(nal []byte, pts90khz int64, isLastOfAccessUnit
 		s.nalTypeCount[nal[0]&0x1F]++
 	}
 
-	// Periodic stats log: every 2 seconds, output one summary line.
+	// Periodic stats log: every 2 seconds, output one summary line. Debug
+	// only: a stream can last for hours and would fill /data (#131).
 	if time.Since(s.lastLogged) >= 2*time.Second {
-		s.logger.Info("srtp: stream stats",
+		s.logger.Debug("srtp: stream stats",
 			"nals", s.nalCount,
 			"packets", s.packetCount,
 			"bytes", s.byteCount,
