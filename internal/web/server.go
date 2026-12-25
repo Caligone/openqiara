@@ -79,6 +79,7 @@ type Server struct {
 	srv       *http.Server
 	staticFS  fs.FS
 	version   string // build info string ; empty = unknown
+	auth      authCache
 
 	alarmMu    sync.RWMutex
 	alarmState string // fallback when no alarm provider is attached
@@ -434,7 +435,7 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 		}
 
 		user, pass, ok := r.BasicAuth()
-		if !ok || user != "admin" || !cfg.Admin.CheckPassword(pass) {
+		if !ok || user != "admin" || !s.auth.check(cfg.Admin.PasswordHash, pass, cfg.Admin.CheckPassword) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="OpenQiara"`)
 			http.Error(w, "Authentification requise", http.StatusUnauthorized)
 			return

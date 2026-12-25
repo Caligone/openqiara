@@ -15,9 +15,9 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// adminBcryptCost = cost bcrypt pour le hash du password admin. 10 reste
-// sous les ~100ms sur ARMv7 (cam Qiara) et est largement suffisant pour
-// un usage LAN-trusted. À augmenter si on industrialise.
+// adminBcryptCost = cost bcrypt pour le hash du password admin. À 10, une
+// vérification prend environ 1 s sur ARMv7 (cam Qiara) : le serveur web ne
+// la fait qu'une fois par password, pas à chaque requête (cf. authCache).
 const adminBcryptCost = 10
 
 // Config is the root configuration persisted to disk.
