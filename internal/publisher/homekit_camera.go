@@ -344,10 +344,8 @@ func (c *HomeKitCamera) onSelectedRTPStreamConfiguration(buf []byte) {
 		return
 	}
 
-	sessionKey := string(req.Command.Identifier)
-
 	c.mu.Lock()
-	sess, ok := c.sessions[sessionKey]
+	sess, ok := c.sessions[string(req.Command.Identifier)]
 	if ok {
 		sess.lastCommand = time.Now()
 	}
