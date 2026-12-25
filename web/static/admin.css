@@ -138,6 +138,8 @@ main:is([data-alarm="armed_away"],[data-alarm="armed_night"],[data-alarm="pendin
 .pair-link { color: var(--primary); background: transparent; border-color: transparent; padding-inline: 8px; }
 .config-section:first-child { border-top: 0; }
 #cfg-save-all { margin: 10px 0 16px; }
+/* A button closing a section must not touch the next section's border. */
+.config-section .btn { margin-bottom: 14px; }
 @media (max-width: 880px) {
   #alarm-panel:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 9px; padding: 11px 12px; margin-bottom: 8px; }
   .alarm-actions .btn { padding: 6px 3px; font-size: 13px; }
