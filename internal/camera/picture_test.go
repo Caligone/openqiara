@@ -18,8 +18,13 @@ func TestReadPicture(t *testing.T) {
 				`"config.sensor.day.brightness":{"def":75,"max":100,"min":0,"type":"uint32","val":50},` +
 				`"config.sensor.day.contrast":{"def":50,"max":100,"min":0,"type":"uint32","val":0},` +
 				`"config.sensor.day.lightness":{"def":55,"max":100,"min":0,"type":"uint32","val":55},` +
-				`"config.sensor.day.saturation":{"def":75,"max":100,"min":0,"type":"uint32","val":100}},"ts":1798195246}`,
-			want: Picture{Brightness: 50, Contrast: 0, Lightness: 55, Saturation: 100},
+				`"config.sensor.day.saturation":{"def":75,"max":100,"min":0,"type":"uint32","val":100},` +
+				`"config.sensor.night_day_mode":{"def":1,"max":2,"min":0,"type":"uint32","val":2}},"ts":1798195246}`,
+			want: Picture{DayNight: DayNightDay, Brightness: 50, Contrast: 0, Lightness: 55, Saturation: 100},
+		},
+		"always night": {
+			file: `{"parameters":{"config.sensor.night_day_mode":{"def":1,"max":2,"min":0,"type":"uint32","val":0}}}`,
+			want: Picture{DayNight: DayNightNight, Brightness: 75, Contrast: 50, Lightness: 55, Saturation: 75},
 		},
 		"only rotation saved": {
 			file: `{"parameters":{"config.video.rotation.mode":{"def":0,"max":3,"min":0,"type":"uint32","val":2}}}`,

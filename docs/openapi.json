@@ -1243,7 +1243,7 @@
             }
           },
           "400": {
-            "description": "JSON malformé, aucun champ, ou réglage hors de 0 à 100.",
+            "description": "JSON malformé, aucun champ, réglage hors de 0 à 100 ou `day_night` inconnu.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2713,9 +2713,10 @@
       },
       "CameraConfig": {
         "type": "object",
-        "description": "Image de la caméra. Les réglages sont gardés par le service vidéo, ils n'apparaissent pas dans `/api/v1/config`.\n\nEn lecture, tous les champs sont présents.\n\n`brightness`, `contrast`, `lightness` et `saturation` règlent l'image de jour : la nuit (infrarouge), la caméra les ignore.",
+        "description": "Image de la caméra. Les réglages sont gardés par le service vidéo, ils n'apparaissent pas dans `/api/v1/config`.\n\nEn lecture, tous les champs sont présents.\n\n`brightness`, `contrast`, `lightness` et `saturation` règlent l'image de jour : ils sont sans effet en infrarouge.",
         "required": [
           "upside_down",
+          "day_night",
           "brightness",
           "contrast",
           "lightness",
@@ -2726,6 +2727,16 @@
             "type": "boolean",
             "default": false,
             "description": "Tourne l'image de 180°, pour une caméra montée à l'envers."
+          },
+          "day_night": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "day",
+              "night"
+            ],
+            "default": "auto",
+            "description": "Bascule jour/nuit : `auto` passe en infrarouge quand il fait sombre, `day` reste en couleur, `night` reste en infrarouge."
           },
           "brightness": {
             "type": "integer",
@@ -3345,6 +3356,16 @@
             "type": "boolean",
             "default": false,
             "description": "Tourne l'image de 180°, pour une caméra montée à l'envers."
+          },
+          "day_night": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "day",
+              "night"
+            ],
+            "default": "auto",
+            "description": "Bascule jour/nuit : `auto` passe en infrarouge quand il fait sombre, `day` reste en couleur, `night` reste en infrarouge."
           },
           "brightness": {
             "type": "integer",

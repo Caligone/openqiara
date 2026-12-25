@@ -188,7 +188,7 @@ Le modèle assume **un seul clavier** :
 | `/api/v1/config/alarm` | idem | `{mode?, alarmo_command_topic?, alarmo_state_topic?, siren_sounds?, arming_delay_seconds?, pending_delay_seconds?, wail_duration_seconds?, shutter_follows?}` — `shutter_follows` : `none`, `away` ou `all` |
 | `/api/v1/config/web` | `{enabled}` | `{enabled}` |
 | `/api/v1/config/update` | `{auto}` | `{auto}` |
-| `/api/v1/config/camera` | `{upside_down, brightness, contrast, lightness, saturation}` | `{upside_down?, brightness?, contrast?, lightness?, saturation?}` — au moins un. `upside_down` tourne l'image de 180°, les quatre autres (0 à 100) règlent l'image de jour. Appliqué tout de suite, sur tous les flux. Gardé par `hlcamd`, donc absent de l'agrégat `/api/v1/config` |
+| `/api/v1/config/camera` | `{upside_down, day_night, brightness, contrast, lightness, saturation}` | `{upside_down?, day_night?, brightness?, contrast?, lightness?, saturation?}` — au moins un. `upside_down` tourne l'image de 180°, `day_night` (`auto`, `day`, `night`) choisit la bascule infrarouge, les quatre autres (0 à 100) règlent l'image de jour. Appliqué tout de suite, sur tous les flux. Gardé par `hlcamd`, donc absent de l'agrégat `/api/v1/config` |
 
 Contraintes validées côté serveur (`400` sinon) :
 

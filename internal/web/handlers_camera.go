@@ -39,11 +39,12 @@ func (s *Server) readCameraConfig() (cameraConfig, error) {
 // handleUpdateCameraConfig changes only the fields sent.
 func (s *Server) handleUpdateCameraConfig(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		UpsideDown *bool `json:"upside_down"`
-		Brightness *int  `json:"brightness"`
-		Contrast   *int  `json:"contrast"`
-		Lightness  *int  `json:"lightness"`
-		Saturation *int  `json:"saturation"`
+		UpsideDown *bool   `json:"upside_down"`
+		DayNight   *string `json:"day_night"`
+		Brightness *int    `json:"brightness"`
+		Contrast   *int    `json:"contrast"`
+		Lightness  *int    `json:"lightness"`
+		Saturation *int    `json:"saturation"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "JSON invalide")
@@ -64,12 +65,21 @@ func (s *Server) handleUpdateCameraConfig(w http.ResponseWriter, r *http.Request
 		}
 		changesPicture = true
 	}
+	if body.DayNight != nil {
+		switch *body.DayNight {
+		case camera.DayNightAuto, camera.DayNightDay, camera.DayNightNight:
+		default:
+			writeErr(w, http.StatusBadRequest, "'day_night' doit être auto, day ou night")
+			return
+		}
+		changesPicture = true
+	}
 	if body.UpsideDown == nil && !changesPicture {
 		writeErr(w, http.StatusBadRequest, "aucun réglage à changer")
 		return
 	}
 
-	// Start from the current settings: hlcamd takes the four picture
+	// Start from the current settings: hlcamd takes the picture
 	// settings together, and the ones not sent keep their value.
 	cfg, err := s.readCameraConfig()
 	if err != nil {
@@ -86,6 +96,9 @@ func (s *Server) handleUpdateCameraConfig(w http.ResponseWriter, r *http.Request
 	}
 	if changesPicture {
 		p := &cfg.Picture
+		if body.DayNight != nil {
+			p.DayNight = *body.DayNight
+		}
 		overlay(&p.Brightness, body.Brightness)
 		overlay(&p.Contrast, body.Contrast)
 		overlay(&p.Lightness, body.Lightness)
@@ -94,7 +107,7 @@ func (s *Server) handleUpdateCameraConfig(w http.ResponseWriter, r *http.Request
 			writeErr(w, http.StatusInternalServerError, "échec réglage de l'image: "+err.Error())
 			return
 		}
-		s.log.Info("image settings set", "brightness", p.Brightness, "contrast", p.Contrast,
+		s.log.Info("image settings set", "day_night", p.DayNight, "brightness", p.Brightness, "contrast", p.Contrast,
 			"lightness", p.Lightness, "saturation", p.Saturation)
 	}
 	writeJSON(w, http.StatusOK, cfg)

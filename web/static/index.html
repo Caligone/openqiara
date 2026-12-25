@@ -274,9 +274,17 @@
           <input type="checkbox" id="upside-down">
           <span>Caméra montée à l'envers<small class="sensor-kind">Retourne l'image, en direct et dans les enregistrements à venir</small></span>
         </label>
-        <div style="color:var(--text-muted);font-size:12px;margin-bottom:12px">
-          Réglages de jour, appliqués tout de suite, en direct et aux enregistrements. La nuit (infrarouge), la caméra les ignore.
+        <div class="form-group">
+          <label for="day-night">Jour / nuit</label>
+          <select id="day-night" disabled>
+            <option value="auto">Automatique</option>
+            <option value="day">Toujours jour (couleur)</option>
+            <option value="night">Toujours nuit (infrarouge)</option>
+          </select>
         </div>
+        <div id="day-night-help" style="color:var(--text-muted);font-size:12px;margin-top:-4px;margin-bottom:12px"></div>
+        <div style="font-weight:600;margin-bottom:4px">Réglages de jour</div>
+        <div id="picture-day-help" style="color:var(--text-muted);font-size:12px;margin-bottom:12px"></div>
         <div id="picture-settings"></div>
         <button type="button" class="btn" id="picture-reset">Valeurs par défaut</button>
         </details>
@@ -610,6 +618,26 @@ const PICTURE = [
   {key: 'saturation', label: 'Saturation', def: 75},
 ];
 let pictureSaved = {};
+let pictureKnown = false; // réglages lus : sinon rien n'est envoyé
+const dayNight = document.getElementById('day-night');
+const DAY_NIGHT_HELP = {
+  auto: "Passe en infrarouge (noir et blanc) quand il fait sombre. Si la lumière hésite, le filtre peut cliquer en basculant.",
+  day: "Toujours en couleur, même dans le noir : l'image sera sombre la nuit.",
+  night: "Toujours en infrarouge, en noir et blanc.",
+};
+// Les réglages de jour sont sans effet en infrarouge : grisés en « toujours nuit ».
+function renderDayNight() {
+  document.getElementById('day-night-help').textContent = DAY_NIGHT_HELP[dayNight.value] || '';
+  const off = !pictureKnown || dayNight.value === 'night';
+  for (const p of PICTURE) document.getElementById('picture-' + p.key).disabled = off;
+  document.getElementById('picture-reset').disabled = off;
+  document.getElementById('picture-day-help').textContent = dayNight.value === 'night'
+    ? 'Sans effet en infrarouge.'
+    : dayNight.value === 'auto'
+      ? 'Appliqués tout de suite, en couleur seulement : sans effet quand la caméra passe en infrarouge.'
+      : 'Appliqués tout de suite, en direct et aux enregistrements.';
+}
+dayNight.addEventListener('change', renderDayNight);
 const pictureBox = document.getElementById('picture-settings');
 for (const p of PICTURE) {
   pictureBox.insertAdjacentHTML('beforeend', `
@@ -633,10 +661,11 @@ function pictureChanges() {
   const changes = {};
   for (const p of PICTURE) {
     const input = document.getElementById('picture-' + p.key);
-    if (!input.disabled && parseInt(input.value, 10) !== pictureSaved[p.key]) {
+    if (pictureKnown && parseInt(input.value, 10) !== pictureSaved[p.key]) {
       changes[p.key] = parseInt(input.value, 10);
     }
   }
+  if (pictureKnown && dayNight.value !== pictureSaved.day_night) changes.day_night = dayNight.value;
   return changes;
 }
 document.getElementById('picture-reset').addEventListener('click', () => {
@@ -650,13 +679,17 @@ async function fetchCameraConfig() {
     upsideDown.checked = upsideDownSaved = d.upside_down;
     upsideDown.disabled = false;
     pictureSaved = Object.fromEntries(PICTURE.map(p => [p.key, d[p.key]]));
+    pictureSaved.day_night = dayNight.value = d.day_night;
     setPicture(pictureSaved);
-    for (const p of PICTURE) document.getElementById('picture-' + p.key).disabled = false;
+    pictureKnown = true;
+    dayNight.disabled = false;
   } catch (e) {
     // réglages inconnus : ne pas afficher de fausses valeurs
     upsideDown.disabled = true;
-    for (const p of PICTURE) document.getElementById('picture-' + p.key).disabled = true;
+    pictureKnown = false;
+    dayNight.disabled = true;
   }
+  renderDayNight();
 }
 
 // Relu à chaque ouverture de l'onglet : il peut avoir changé ailleurs.
@@ -1036,6 +1069,7 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
     window.currentAlarmMode = document.getElementById('cfg-alarm-mode').value;
     upsideDownSaved = upsideDown.checked;
     for (const p of PICTURE) pictureSaved[p.key] = parseInt(document.getElementById('picture-' + p.key).value, 10);
+    pictureSaved.day_night = dayNight.value;
     fetchSensors();
   } catch (e) {
     msg.className = 'msg error';
