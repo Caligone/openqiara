@@ -24,6 +24,7 @@ import (
 type stubCamera struct {
 	sensors    []camera.Sensor
 	upsideDown bool
+	picture    *camera.Picture
 }
 
 func (c *stubCamera) Connect(context.Context) error  { return nil }
@@ -50,8 +51,18 @@ func (c *stubCamera) RequestSirenState(context.Context, int) error            { 
 func (c *stubCamera) SetShutter(context.Context, bool) error                  { return nil }
 func (c *stubCamera) SetUpsideDown(_ context.Context, on bool) error          { c.upsideDown = on; return nil }
 func (c *stubCamera) UpsideDown() (bool, error)                               { return c.upsideDown, nil }
-func (c *stubCamera) Events() <-chan camera.SensorEvent                       { return nil }
-func (c *stubCamera) Close() error                                            { return nil }
+func (c *stubCamera) SetPicture(_ context.Context, p camera.Picture) error {
+	c.picture = &p
+	return nil
+}
+func (c *stubCamera) Picture() (camera.Picture, error) {
+	if c.picture == nil {
+		return camera.DefaultPicture, nil
+	}
+	return *c.picture, nil
+}
+func (c *stubCamera) Events() <-chan camera.SensorEvent { return nil }
+func (c *stubCamera) Close() error                      { return nil }
 
 // newTestServer monte un Server complet avec un mux réel, pour pouvoir
 // router de vraies requêtes. Le store pointe vers un fichier temporaire.

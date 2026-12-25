@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// TestCameraConfig: the rotation PUT is the one read back, and a body
-// without it changes nothing.
+// TestCameraConfig: a PUT changes only the fields sent, and is read back.
 func TestCameraConfig(t *testing.T) {
 	h := newTestServer(t, nil)
 	for _, step := range []struct {
@@ -15,13 +14,17 @@ func TestCameraConfig(t *testing.T) {
 		code         int
 		want         string
 	}{
-		{"GET", "", http.StatusOK, `"upside_down":false`},
-		{"PUT", `{"upside_down":true}`, http.StatusOK, `"upside_down":true`},
-		{"PUT", `{}`, http.StatusBadRequest, "upside_down"},
+		{"GET", "", http.StatusOK, `{"upside_down":false,"brightness":75,"contrast":50,"lightness":55,"saturation":75}`},
+		{"PUT", `{"upside_down":true}`, http.StatusOK, `{"upside_down":true,"brightness":75,`},
+		{"PUT", `{"brightness":40}`, http.StatusOK, `{"upside_down":true,"brightness":40,"contrast":50,"lightness":55,"saturation":75}`},
+		{"PUT", `{"saturation":100,"contrast":0}`, http.StatusOK, `"brightness":40,"contrast":0,"lightness":55,"saturation":100`},
+		{"PUT", `{}`, http.StatusBadRequest, "aucun réglage"},
+		{"PUT", `{"lightness":101}`, http.StatusBadRequest, "lightness"},
+		{"PUT", `{"brightness":-1}`, http.StatusBadRequest, "brightness"},
 		{"PUT", `{"upside_down":`, http.StatusBadRequest, "JSON"},
-		{"GET", "", http.StatusOK, `"upside_down":true`},
+		{"GET", "", http.StatusOK, `{"upside_down":true,"brightness":40,"contrast":0,"lightness":55,"saturation":100}`},
 		{"PUT", `{"upside_down":false}`, http.StatusOK, `"upside_down":false`},
-		{"GET", "", http.StatusOK, `"upside_down":false`},
+		{"GET", "", http.StatusOK, `{"upside_down":false,"brightness":40,`},
 	} {
 		code, body := kpdRequest(t, h, step.method, "/api/v1/config/camera", step.body)
 		if code != step.code || !strings.Contains(body, step.want) {

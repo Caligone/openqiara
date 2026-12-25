@@ -274,6 +274,11 @@
           <input type="checkbox" id="upside-down">
           <span>Caméra montée à l'envers<small class="sensor-kind">Retourne l'image, en direct et dans les enregistrements à venir</small></span>
         </label>
+        <div style="color:var(--text-muted);font-size:12px;margin-bottom:12px">
+          Réglages de jour, appliqués tout de suite, en direct et aux enregistrements. La nuit (infrarouge), la caméra les ignore.
+        </div>
+        <div id="picture-settings"></div>
+        <button type="button" class="btn" id="picture-reset">Valeurs par défaut</button>
         </details>
 
         <!-- Interface web -->
@@ -597,19 +602,65 @@ async function setShutter(open) {
 const upsideDown = document.getElementById('upside-down');
 let upsideDownSaved = false;
 
-async function fetchUpsideDown() {
+// Réglages de jour de hlcamd, de 0 à 100 ; défauts de hlcamd.
+const PICTURE = [
+  {key: 'brightness', label: 'Luminosité', def: 75},
+  {key: 'contrast',   label: 'Contraste',  def: 50},
+  {key: 'lightness',  label: 'Clarté',     def: 55},
+  {key: 'saturation', label: 'Saturation', def: 75},
+];
+let pictureSaved = {};
+const pictureBox = document.getElementById('picture-settings');
+for (const p of PICTURE) {
+  pictureBox.insertAdjacentHTML('beforeend', `
+    <div class="form-group">
+      <label for="picture-${p.key}">${p.label} <span id="picture-${p.key}-val"></span></label>
+      <input type="range" id="picture-${p.key}" min="0" max="100" step="1" disabled style="width:100%">
+    </div>`);
+  const input = document.getElementById('picture-' + p.key);
+  input.addEventListener('input', () => {
+    document.getElementById('picture-' + p.key + '-val').textContent = input.value;
+  });
+}
+function setPicture(values) {
+  for (const p of PICTURE) {
+    document.getElementById('picture-' + p.key).value = values[p.key];
+    document.getElementById('picture-' + p.key + '-val').textContent = values[p.key];
+  }
+}
+// Seulement les réglages changés : le PUT ne touche pas aux autres.
+function pictureChanges() {
+  const changes = {};
+  for (const p of PICTURE) {
+    const input = document.getElementById('picture-' + p.key);
+    if (!input.disabled && parseInt(input.value, 10) !== pictureSaved[p.key]) {
+      changes[p.key] = parseInt(input.value, 10);
+    }
+  }
+  return changes;
+}
+document.getElementById('picture-reset').addEventListener('click', () => {
+  setPicture(Object.fromEntries(PICTURE.map(p => [p.key, p.def])));
+});
+
+async function fetchCameraConfig() {
   try {
     const d = await (await fetch(V1 + '/config/camera')).json();
     if (d.error) throw new Error(d.error);
     upsideDown.checked = upsideDownSaved = d.upside_down;
     upsideDown.disabled = false;
+    pictureSaved = Object.fromEntries(PICTURE.map(p => [p.key, d[p.key]]));
+    setPicture(pictureSaved);
+    for (const p of PICTURE) document.getElementById('picture-' + p.key).disabled = false;
   } catch (e) {
-    upsideDown.disabled = true; // réglage inconnu : ne pas afficher « décoché »
+    // réglages inconnus : ne pas afficher de fausses valeurs
+    upsideDown.disabled = true;
+    for (const p of PICTURE) document.getElementById('picture-' + p.key).disabled = true;
   }
 }
 
 // Relu à chaque ouverture de l'onglet : il peut avoir changé ailleurs.
-document.querySelector('.tab[data-tab="config"]').addEventListener('click', fetchUpsideDown);
+document.querySelector('.tab[data-tab="config"]').addEventListener('click', fetchCameraConfig);
 
 // --- Video ---
 document.getElementById('stream-open').addEventListener('click', async () => {
@@ -958,11 +1009,15 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
     body: JSON.stringify({auto: document.getElementById('cfg-update-auto').value === 'true'})
   }));
 
-  // Image : seulement si elle change, la vidéo n'est pas toujours joignable
+  // Image : seulement ce qui change, la vidéo n'est pas toujours joignable
+  const cameraChanges = pictureChanges();
   if (!upsideDown.disabled && upsideDown.checked !== upsideDownSaved) {
+    cameraChanges.upside_down = upsideDown.checked;
+  }
+  if (Object.keys(cameraChanges).length > 0) {
     calls.push(fetch(V1 + '/config/camera', {
       method: 'PUT', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({upside_down: upsideDown.checked})
+      body: JSON.stringify(cameraChanges)
     }));
   }
 
@@ -980,6 +1035,7 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
       : 'Configuration sauvegardée.';
     window.currentAlarmMode = document.getElementById('cfg-alarm-mode').value;
     upsideDownSaved = upsideDown.checked;
+    for (const p of PICTURE) pictureSaved[p.key] = parseInt(document.getElementById('picture-' + p.key).value, 10);
     fetchSensors();
   } catch (e) {
     msg.className = 'msg error';
