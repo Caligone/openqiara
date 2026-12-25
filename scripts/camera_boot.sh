@@ -100,7 +100,8 @@ rotate_log() {
     fi
 }
 rotate_log /data/openqiarad.log
-rotate_log /data/hlcamd.log
+# hlcamd.log is capped at runtime by the watchdog loop below: no .old kept,
+# a stale one (3.6 MB from months before) filled /data (#131).
 # dnsmasq/boot_debug pile up on the tiny /data partition (20 MB) — cap them
 # too, or the SD fills and the camera fails to boot (reported on the forum).
 rotate_log /data/dnsmasq.log
@@ -370,7 +371,7 @@ ota_swap
         # we leave it to the boot-time rotate_log pass (its writer gets a
         # fresh fd only at boot). We just kill the *.old left behind, dead
         # weight that alone can fill /data.
-        rm -f /data/boot_debug.log.old /data/dnsmasq.log.old 2>/dev/null
+        rm -f /data/boot_debug.log.old /data/dnsmasq.log.old /data/hlcamd.log.old 2>/dev/null
     done
 ) &
 
