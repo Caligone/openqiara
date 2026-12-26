@@ -787,6 +787,7 @@ func (s *Server) alarmConfigPayload() map[string]any {
 		"pending_delay_seconds": int(cfg.PendingDelay().Seconds()),
 		"wail_duration_seconds": int(cfg.WailDuration().Seconds()),
 		"shutter_follows":       cfg.ShutterFollowsMode(),
+		"camera_triggers":       cfg.CameraTriggersMode(),
 	}
 }
 
@@ -800,6 +801,7 @@ func (s *Server) handleUpdateAlarm(w http.ResponseWriter, r *http.Request) {
 		PendingDelaySeconds *int    `json:"pending_delay_seconds,omitempty"`
 		WailDurationSeconds *int    `json:"wail_duration_seconds,omitempty"`
 		ShutterFollows      *string `json:"shutter_follows,omitempty"`
+		CameraTriggers      *string `json:"camera_triggers,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "JSON invalide")
@@ -820,6 +822,12 @@ func (s *Server) handleUpdateAlarm(w http.ResponseWriter, r *http.Request) {
 	if body.ShutterFollows != nil {
 		if *body.ShutterFollows != "none" && *body.ShutterFollows != "away" && *body.ShutterFollows != "all" {
 			writeErr(w, http.StatusBadRequest, "shutter_follows invalide (none, away ou all)")
+			return
+		}
+	}
+	if body.CameraTriggers != nil {
+		if *body.CameraTriggers != "none" && *body.CameraTriggers != "away" && *body.CameraTriggers != "all" {
+			writeErr(w, http.StatusBadRequest, "camera_triggers invalide (none, away ou all)")
 			return
 		}
 	}
@@ -861,6 +869,9 @@ func (s *Server) handleUpdateAlarm(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.ShutterFollows != nil {
 			cfg.Alarm.ShutterFollows = *body.ShutterFollows
+		}
+		if body.CameraTriggers != nil {
+			cfg.Alarm.CameraTriggers = *body.CameraTriggers
 		}
 	})
 	if err != nil {

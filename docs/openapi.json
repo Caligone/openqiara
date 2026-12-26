@@ -2465,7 +2465,7 @@
           },
           "triggered_by": {
             "type": "integer",
-            "description": "Identifiant du capteur à l'origine du déclenchement."
+            "description": "Identifiant du capteur à l'origine du déclenchement ; `-1` pour la détection de personne de la caméra (`camera_triggers`)."
           },
           "previous_state": {
             "$ref": "#/components/schemas/AlarmState"
@@ -2794,7 +2794,7 @@
       },
       "AlarmConfig": {
         "type": "object",
-        "description": "Comportement de l'alarme.\n\nEn mode `standalone`, le moteur local décide. En mode `alarmo`, Home Assistant Alarmo est la source de vérité et le moteur local est désactivé.\n\nEn lecture, les huit champs sont toujours présents : les valeurs par défaut sont appliquées à la volée.",
+        "description": "Comportement de l'alarme.\n\nEn mode `standalone`, le moteur local décide. En mode `alarmo`, Home Assistant Alarmo est la source de vérité et le moteur local est désactivé.\n\nEn lecture, les neuf champs sont toujours présents : les valeurs par défaut sont appliquées à la volée.",
         "required": [
           "mode",
           "alarmo_command_topic",
@@ -2803,7 +2803,8 @@
           "arming_delay_seconds",
           "pending_delay_seconds",
           "wail_duration_seconds",
-          "shutter_follows"
+          "shutter_follows",
+          "camera_triggers"
         ],
         "properties": {
           "mode": {
@@ -2858,6 +2859,16 @@
               "all"
             ],
             "description": "Le cache objectif suit l'alarme. Fermé, il met `hlcamd` en pause : plus d'image ni de détection de personnes.\n\n- `none` — le cache ne suit pas l'alarme\n- `away` — ouvert seulement en mode absence (`armed_away`, et `armed_vacation` d'Alarmo), fermé en nuit, `armed_home` et `armed_custom_bypass`. Pendant le délai de sortie, ouvert si le moteur autonome arme l'absence ; Alarmo ne disant pas quel mode il arme, le cache attend alors l'état armé\n- `all` — ouvert dès le délai de sortie, dans tous les modes armés\n\nAvec `away` comme avec `all`, le cache s'ouvre si l'alarme se déclenche (délai d'entrée, alerte) et se ferme au désarmement. Seuls ces changements le bougent : un cache ouvert ou fermé à la main reste ainsi jusqu'au prochain.",
+            "default": "none"
+          },
+          "camera_triggers": {
+            "type": "string",
+            "enum": [
+              "none",
+              "away",
+              "all"
+            ],
+            "description": "La détection de personne de la caméra déclenche l'alarme du mode `standalone`, comme un détecteur de mouvement avec le délai d'entrée. Ignorée pendant le délai de sortie ; une personne compte une fois jusqu'à ce qu'elle sorte du champ, les animaux ne comptent pas. Cache fermé, la caméra ne détecte rien (voir `shutter_follows`). En mode `alarmo`, sans effet : ajouter l'entité « Humain détecté » aux capteurs d'Alarmo.\n\n- `none` — la caméra ne déclenche pas l'alarme\n- `away` — seulement en mode absence (`armed_away`)\n- `all` — en absence et en nuit (`armed_night`)\n\nUne alarme déclenchée ainsi a `triggered_by` à `-1`.",
             "default": "none"
           }
         }
@@ -2918,6 +2929,16 @@
               "all"
             ],
             "description": "Le cache objectif suit l'alarme. Fermé, il met `hlcamd` en pause : plus d'image ni de détection de personnes.\n\n- `none` — le cache ne suit pas l'alarme\n- `away` — ouvert seulement en mode absence (`armed_away`, et `armed_vacation` d'Alarmo), fermé en nuit, `armed_home` et `armed_custom_bypass`. Pendant le délai de sortie, ouvert si le moteur autonome arme l'absence ; Alarmo ne disant pas quel mode il arme, le cache attend alors l'état armé\n- `all` — ouvert dès le délai de sortie, dans tous les modes armés\n\nAvec `away` comme avec `all`, le cache s'ouvre si l'alarme se déclenche (délai d'entrée, alerte) et se ferme au désarmement. Seuls ces changements le bougent : un cache ouvert ou fermé à la main reste ainsi jusqu'au prochain.",
+            "default": "none"
+          },
+          "camera_triggers": {
+            "type": "string",
+            "enum": [
+              "none",
+              "away",
+              "all"
+            ],
+            "description": "La détection de personne de la caméra déclenche l'alarme du mode `standalone`, comme un détecteur de mouvement avec le délai d'entrée. Ignorée pendant le délai de sortie ; une personne compte une fois jusqu'à ce qu'elle sorte du champ, les animaux ne comptent pas. Cache fermé, la caméra ne détecte rien (voir `shutter_follows`). En mode `alarmo`, sans effet : ajouter l'entité « Humain détecté » aux capteurs d'Alarmo.\n\n- `none` — la caméra ne déclenche pas l'alarme\n- `away` — seulement en mode absence (`armed_away`)\n- `all` — en absence et en nuit (`armed_night`)\n\nUne alarme déclenchée ainsi a `triggered_by` à `-1`.",
             "default": "none"
           }
         }

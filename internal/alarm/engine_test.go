@@ -188,6 +188,36 @@ func TestWhatIsIgnored(t *testing.T) {
 	expect(t, e, siren, StatePending, "entry delay")
 }
 
+// TestCameraMotion: a person seen by the camera is a motion with the entry
+// delay, ignored during the exit delay and, night-allowed (alarm.
+// camera_triggers away), when armed for the night, and not kept: a night
+// switched to away sees nothing still in alarm. Watched for the night too
+// (all), it sets the night off.
+func TestCameraMotion(t *testing.T) {
+	e, siren := newTestEngine(t, map[int]SensorConfig{CameraSensorID: {NightAllowed: true}})
+	e.HandleCommand("arm_away", SourceLocal)
+	e.HandleCameraMotion()
+	expect(t, e, siren, StateArming, "arm delayed")
+	e.HandleSirenState(SirenArmed)
+	e.HandleCommand("arm_night", SourceRemote)
+	e.HandleCameraMotion()
+	expect(t, e, siren, StateArmedNight, "arm night")
+	e.HandleCommand("arm_away", SourceRemote)
+	expect(t, e, siren, StateArmedAway, "arm")
+	e.HandleCameraMotion()
+	expect(t, e, siren, StatePending, "entry delay")
+	e.HandleCameraMotion()
+	expect(t, e, siren, StatePending)
+	if by := e.Snapshot().TriggeredBy; by != CameraSensorID {
+		t.Errorf("triggered by %d, want the camera (%d)", by, CameraSensorID)
+	}
+
+	e, siren = newTestEngine(t, map[int]SensorConfig{CameraSensorID: {}})
+	e.HandleCommand("arm_night", SourceRemote)
+	e.HandleCameraMotion()
+	expect(t, e, siren, StatePending, "arm night", "entry delay")
+}
+
 // TestModeSwitchSeesSensorsInAlarm: from night to away, a door open that
 // night left out now starts the entry delay.
 func TestModeSwitchSeesSensorsInAlarm(t *testing.T) {

@@ -409,7 +409,14 @@ func main() {
 	}
 	var inSightMu sync.Mutex
 	inSight := map[string]bool{}
+	// The person detection sets the standalone alarm off if asked to
+	// (alarm.camera_triggers), read at each person: no restart needed.
+	camAlarm := newCameraAlarm(func() bool {
+		cfg := store.Get()
+		return cfg.AlarmMode() == "standalone" && cfg.CameraTriggersMode() != "none"
+	}, logger)
 	ivDispatcher := hlevents.NewDispatcher(logger, func(det hlevents.Detection) {
+		camAlarm.Handle(det)
 		kind := "human"
 		if det.Class == hlevents.IVClassPet {
 			kind = "pet"
@@ -510,6 +517,11 @@ func main() {
 	// l'engine : NightAllowed = capteur ignoré en mode nuit, Instant = pas
 	// de délai d'entrée.
 	alarmConfigFor := func(sensorID int) alarm.SensorConfig {
+		if sensorID == alarm.CameraSensorID {
+			// Watched for the night only with camera_triggers all; none
+			// never gets to the engine (camAlarm).
+			return alarm.SensorConfig{NightAllowed: store.Get().CameraTriggersMode() != "all"}
+		}
 		for _, se := range store.Get().Sensors {
 			if se.ID == sensorID {
 				return alarm.SensorConfig{NightAllowed: se.NightAllowed, Instant: se.Instant}
@@ -562,6 +574,7 @@ func main() {
 		if err := alarmEngine.Load(); err != nil {
 			logger.Warn("alarm: load failed, starting fresh", "error", err)
 		}
+		camAlarm.SetAlarm(alarmEngine)
 		if webSrv != nil {
 			webSrv.SetAlarmProvider(&alarmAdapter{eng: alarmEngine})
 			webSrv.SetAlarmState(string(alarmEngine.Snapshot().State))
