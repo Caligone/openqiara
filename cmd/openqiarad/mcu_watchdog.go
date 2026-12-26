@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -23,6 +24,19 @@ const (
 	mcuWatchdogEvery = time.Minute
 )
 
+// A feed that fails is tried again feedTries times, feedRetryAfter apart,
+// before the camera is rebooted (#140). Left to the MCU, the reset it ends
+// with brings the camera up on the factory system in NAND (bank0), not on
+// the SD card: seen on the boot after the MCU's firmware changed, where
+// every feed failed with EPERM. A reboot comes back on the SD card, and
+// there the feeds go through (hardware, 2026-12-26). The
+// MCU arms its watchdog for 2 min when it starts: the retries must end well
+// before.
+const (
+	feedTries      = 3
+	feedRetryAfter = 5 * time.Second
+)
+
 // mcuWatchdog feeds the MCU's watchdog in place of the vendor's
 // watchdog_mcu, which fed it only while the dead Free cloud's VPN kept
 // exchanging keys. Fed while openqiarad is healthy, the camera restarts
@@ -33,17 +47,20 @@ const (
 type mcuWatchdog struct {
 	local, mcu string // UDP addresses: 127.0.0.1:8005 and :8004 on the camera
 	every      time.Duration
+	retryAfter time.Duration // between the tries of a feed that failed
 	health     func() error
 	takeOver   func() error // stops watchdog_mcu
 	// tookOver runs once the watchdog is held: what only watchdog_mcu
 	// needed can go.
 	tookOver func()
-	logger   *slog.Logger
+	// reboot restarts the camera when its watchdog cannot be fed.
+	reboot func()
+	logger *slog.Logger
 }
 
 func newMCUWatchdog(health func() error, logger *slog.Logger) *mcuWatchdog {
 	return &mcuWatchdog{
-		local: "127.0.0.1:8005", mcu: "127.0.0.1:8004", every: mcuWatchdogEvery,
+		local: "127.0.0.1:8005", mcu: "127.0.0.1:8004", every: mcuWatchdogEvery, retryAfter: feedRetryAfter,
 		health: health, logger: logger,
 		takeOver: func() error {
 			out, err := exec.Command("fbxupstartctl", "stop", "watchdog").CombinedOutput()
@@ -53,6 +70,7 @@ func newMCUWatchdog(health func() error, logger *slog.Logger) *mcuWatchdog {
 			return nil
 		},
 		tookOver: func() { stopDeadCloud(logger) },
+		reboot:   func() { _ = exec.Command("reboot").Run() },
 	}
 }
 
@@ -77,7 +95,8 @@ func stopDeadCloud(logger *slog.Logger) {
 // run takes the watchdog over and feeds it until ctx ends. The vendor's
 // watchdog_mcu is never started again: its first command, 0x03, would reset
 // the camera. If 8005 cannot be had, nothing feeds the watchdog and the
-// camera restarts within 5 min, which is the way back.
+// camera restarts within 5 min, which is the way back. A feed that keeps
+// failing reboots it.
 func (w *mcuWatchdog) run(ctx context.Context) {
 	if err := w.takeOver(); err != nil {
 		w.logger.Warn("watchdog: stopping watchdog_mcu failed", "error", err)
@@ -100,8 +119,13 @@ func (w *mcuWatchdog) run(ctx context.Context) {
 		err := w.health()
 		switch {
 		case err == nil:
-			if _, err := conn.Write([]byte{mcuWatchdogFeed}); err != nil {
-				w.logger.Warn("watchdog: feed failed", "error", err)
+			if err := w.feed(ctx, conn); err != nil {
+				if ctx.Err() != nil {
+					return
+				}
+				w.logger.Error("watchdog: cannot feed the MCU's watchdog, rebooting before it resets the camera", "error", err)
+				w.reboot()
+				return
 			}
 			if failing != nil {
 				w.logger.Info("watchdog: healthy again, feeding")
@@ -114,6 +138,25 @@ func (w *mcuWatchdog) run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		}
+	}
+}
+
+// feed sends the MCU one feed, trying again feedTries times if it fails.
+func (w *mcuWatchdog) feed(ctx context.Context, conn io.Writer) error {
+	var err error
+	for try := 1; ; try++ {
+		if _, err = conn.Write([]byte{mcuWatchdogFeed}); err == nil {
+			return nil
+		}
+		w.logger.Warn("watchdog: feed failed", "error", err, "try", try)
+		if try == feedTries {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(w.retryAfter):
 		}
 	}
 }
