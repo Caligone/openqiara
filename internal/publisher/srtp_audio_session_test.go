@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -16,8 +17,13 @@ func TestSendPCMFramesAAC(t *testing.T) {
 	}
 	defer func() { _ = ios.Close() }()
 	key, salt := bytes.Repeat([]byte{1}, 16), bytes.Repeat([]byte{2}, 14)
-	port := uint16(ios.LocalAddr().(*net.UDPAddr).Port)
-	s, err := newSRTPAudioSender(net.IPv4(127, 0, 0, 1), port, key, salt, key, salt, 1, 110,
+	var seen atomic.Int64
+	ep, err := listenRTP(net.IPv4(127, 0, 0, 1), ios.LocalAddr().(*net.UDPAddr), &seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ep.close()
+	s, err := newSRTPAudioSender(ep.sendConn(), key, salt, key, salt, 1, 110,
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)

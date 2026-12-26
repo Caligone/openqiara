@@ -2,12 +2,12 @@
 //
 // One srtpVideoSender per active streaming session, created when iOS
 // hits the SelectedRTPStreamConfiguration "Start" command. Owns:
-//   - the UDP socket to iOS (sender side, port from SetupEndpoints)
+//   - a connection to iOS's video port, on the session's rtpEndpoint
 //   - the pion/srtp Session encrypting outgoing RTP
 //   - the H264 packetizer that turns NAL units into RTP packets
 //
-// Lifecycle: Start spawns the goroutines, Stop cancels them and closes
-// the socket. Send is the entry point for media samples.
+// Lifecycle: Start spawns the goroutines, Stop cancels them. The socket
+// belongs to the session and outlives the sender (Reconfigure). Send is the entry point for media samples.
 
 package publisher
 
@@ -28,7 +28,7 @@ import (
 type srtpVideoSender struct {
 	logger *slog.Logger
 
-	conn      net.Conn // UDP socket connected to iOS:videoRtpPort
+	conn      net.Conn // to iOS's video RTP port (rtpEndpoint.sendConn)
 	session   *srtp.SessionSRTP
 	writer    *srtp.WriteStreamSRTP
 	packetize *H264Packetizer
@@ -58,12 +58,11 @@ type srtpVideoSender struct {
 	closed bool
 }
 
-// newSRTPVideoSender opens a UDP socket to the iOS controller and
-// initialises the SRTP encryption context with the keys negotiated
+// newSRTPVideoSender initialises the SRTP encryption context with the keys negotiated
 // during SetupEndpoints.
 //
 // Parameters:
-//   - controllerIP/port: iOS endpoint to send to
+//   - conn: writes go to iOS's video RTP port (rtpEndpoint.sendConn)
 //   - localKey, localSalt: 16 + 14 bytes — keys WE chose, used to
 //     encrypt outgoing packets
 //   - remoteKey, remoteSalt: 16 + 14 bytes — iOS chose these. Required
@@ -71,8 +70,7 @@ type srtpVideoSender struct {
 //   - ssrc: the SSRC we announced in SetupEndpointsResponse
 //   - payloadType: dynamic RTP PT negotiated by HomeKit (typically 99)
 func newSRTPVideoSender(
-	controllerIP net.IP,
-	controllerPort uint16,
+	conn net.Conn,
 	localKey, localSalt []byte,
 	remoteKey, remoteSalt []byte,
 	ssrc uint32,
@@ -89,12 +87,7 @@ func newSRTPVideoSender(
 		return nil, fmt.Errorf("srtp: bad remote key/salt size (%d/%d)", len(remoteKey), len(remoteSalt))
 	}
 
-	// Open a *net.UDPConn already "connected" to iOS so writes go to
-	// the right destination without sendto().
-	udpConn, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: controllerIP, Port: int(controllerPort)})
-	if err != nil {
-		return nil, fmt.Errorf("srtp: dial udp: %w", err)
-	}
+	udpConn := conn
 
 	cfg := &srtp.Config{
 		Keys: srtp.SessionKeys{
@@ -123,7 +116,7 @@ func newSRTPVideoSender(
 	pkter.SetPayloadType(payloadType)
 
 	logger.Info("srtp: video sender ready",
-		"controller", fmt.Sprintf("%s:%d", controllerIP, controllerPort),
+		"controller", conn.RemoteAddr(),
 		"ssrc", ssrc,
 		"pt", payloadType)
 
