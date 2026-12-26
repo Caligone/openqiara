@@ -124,7 +124,10 @@ radio : les capteurs le signalent eux-mêmes, et les changements arrivent
 par le flux SSE. `night_allowed` : capteur ignoré quand l'alarme est
 armée pour la nuit. `instant` : capteur qui déclenche l'alarme sans
 délai d'entrée (une fenêtre). Les deux sont transmis à la sirène, qui
-tient l'alarme. `siren_state` (sirène) : l'état qu'elle rapporte.
+tient l'alarme. `siren_state` (sirène) : l'état qu'elle rapporte, pas
+celui qu'on lui a demandé. Après un armement sans réponse, il garde sa
+valeur d'avant alors que l'alarme est armée. Absent tant qu'elle n'a rien
+rapporté depuis le démarrage.
 `battery_low` (sirène) : pile faible, seuil fixé par le serveur (20 %).
 Absent pour les autres capteurs, dont on ne sait pas si ce seuil leur
 convient, et pour une sirène qui n'a pas encore envoyé de niveau.
