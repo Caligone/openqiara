@@ -26,13 +26,23 @@ type SirenRadio interface {
 // be armed, so that one that keeps refusing does not loop.
 const rearmEvery = 5 * time.Second
 
+// A command the siren does not report on is followed by a request for its
+// state, every confirmEvery and confirmTries times at most: its report gets
+// lost at times. It takes about 0.5 s when it comes, and the MCU only gives
+// up on a frame after 12 s (hardware, 2026-12-24).
+const (
+	confirmEvery = 4 * time.Second
+	confirmTries = 5
+)
+
 // SirenDriver keeps the siren in the state the alarm wants, whoever the
 // alarm's master is (the standalone engine or Alarmo). The siren answers
 // out of order, reboots, can be torn off: rather than guess which report
 // answers which command, the driver holds the wanted state and brings the
-// siren back to it on every report. Until a master says what it wants
-// (just after a start), the driver leaves the siren as it is: it may hold
-// an alarm it raised while the camera was down.
+// siren back to it on every report, asking for one that does not come.
+// Until a master says what it wants (just after a start), the driver leaves
+// the siren as it is: it may hold an alarm it raised while the camera was
+// down.
 type SirenDriver struct {
 	radio  SirenRadio
 	logger *slog.Logger
@@ -45,6 +55,10 @@ type SirenDriver struct {
 	delayed   *bool      // an arming waiting for the first report, and whether with the exit delay
 	lastRearm time.Time
 	retrying  bool // a re-arming put off by rearmEvery is due
+
+	confirmed bool        // last was reported since our last command, not guessed or out of date
+	asked     int         // times its state was asked for since then
+	check     *time.Timer // asks for it, nil before the first command
 }
 
 type sirenWant int
@@ -81,6 +95,7 @@ func (d *SirenDriver) Arm(night, delayed bool) {
 	case "":
 		d.delayed = &delayed // armed on its first report
 		d.err("state", d.radio.RequestState())
+		d.awaitLocked()
 	case SirenEntryDelay, SirenAlert, SirenAlertOver:
 	case SirenArmed, SirenExitDelay:
 		// Kept if armed for the mode already; an immediate arming ends an
@@ -89,7 +104,7 @@ func (d *SirenDriver) Arm(night, delayed bool) {
 		if d.armed != nil && *d.armed == night && (d.last == SirenArmed || delayed) {
 			return
 		}
-		d.err("disarm", d.radio.Disarm())
+		d.disarmLocked()
 		d.armLocked(delayed)
 	default:
 		d.armLocked(delayed)
@@ -108,6 +123,7 @@ func (d *SirenDriver) rearmLocked() {
 				d.retrying = false
 				if d.want == wantArmed {
 					d.err("state", d.radio.RequestState())
+					d.awaitLocked()
 				}
 			})
 		}
@@ -129,6 +145,41 @@ func (d *SirenDriver) armLocked(delayed bool) {
 		d.last = SirenExitDelay
 	}
 	d.err("arm", d.radio.Arm(night, delayed))
+	d.awaitLocked()
+}
+
+func (d *SirenDriver) disarmLocked() {
+	d.err("disarm", d.radio.Disarm())
+	d.awaitLocked()
+}
+
+// awaitLocked follows every command: the siren's state is not confirmed
+// until its next report, asked for if it does not come.
+func (d *SirenDriver) awaitLocked() {
+	d.confirmed, d.asked = false, 0
+	if d.check == nil {
+		d.check = time.AfterFunc(confirmEvery, d.askUnconfirmed)
+		return
+	}
+	d.check.Reset(confirmEvery)
+}
+
+// askUnconfirmed asks the siren for the report that did not come. The
+// answer goes through HandleReport, which brings the siren back if needed.
+func (d *SirenDriver) askUnconfirmed() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.confirmed || !d.radio.Present() {
+		return
+	}
+	if d.asked == confirmTries {
+		d.logger.Error("siren: mute since our last command, its state is not known", "last", d.last)
+		return
+	}
+	d.asked++
+	d.logger.Warn("siren: no report since our last command, asking its state", "last", d.last, "try", d.asked)
+	d.err("state", d.radio.RequestState())
+	d.check.Reset(confirmEvery)
 }
 
 // Disarm wants the siren off, and stops its sound. It is sent whether the
@@ -138,13 +189,16 @@ func (d *SirenDriver) Disarm() {
 	defer d.mu.Unlock()
 	d.want, d.armed, d.delayed = wantOff, nil, nil
 	d.last = SirenOff // it takes a disarm in any state
-	d.err("disarm", d.radio.Disarm())
+	d.disarmLocked()
 }
 
 // EntryDelay starts the siren's entry delay (an armed siren only).
 func (d *SirenDriver) EntryDelay() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	if d.radio.Present() {
 		d.err("entry delay", d.radio.EntryDelay())
+		d.awaitLocked()
 	}
 }
 
@@ -152,9 +206,12 @@ func (d *SirenDriver) EntryDelay() {
 // at full power. Both go, each taken only in its state: no guessing from a
 // report that may be late.
 func (d *SirenDriver) Alert() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	if d.radio.Present() {
 		d.err("alert", d.radio.Alert())
 		d.err("wail", d.radio.Wail())
+		d.awaitLocked()
 	}
 }
 
@@ -164,15 +221,15 @@ func (d *SirenDriver) Alert() {
 func (d *SirenDriver) HandleReport(s SirenState) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.last = s
+	d.last, d.confirmed = s, true
 	switch {
 	case !d.radio.Present() && s != SirenOff && s != SirenTest:
 		d.logger.Warn("siren: armed while left out of the alarm, disarming it", "siren", s)
-		d.err("disarm", d.radio.Disarm())
+		d.disarmLocked()
 	case !d.radio.Present():
 	case d.want == wantOff && s != SirenOff && s != SirenTest:
 		d.logger.Warn("siren: armed while it should be off, disarming it", "siren", s)
-		d.err("disarm", d.radio.Disarm())
+		d.disarmLocked()
 	case d.want == wantArmed && s == SirenOff && d.delayed != nil:
 		d.armLocked(*d.delayed) // the arming that waited for this report
 	case d.want == wantArmed && s == SirenOff:
