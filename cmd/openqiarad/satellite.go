@@ -127,11 +127,15 @@ func logHubData(ctx context.Context, logger *slog.Logger) {
 	}
 }
 
-// opLeaveNetwork makes the MCU forget its radio network: address 0, its
-// flash page wiped (RE 2026-12-27, re_reports/20261227/ctrl_pairing_open.md).
-// On a hub it would drop every sensor: only a camera marked as a satellite
-// ever sends it.
-const opLeaveNetwork = 0x04
+// opStopNetwork stops the MCU's network (the vendor's fbxhome starts it at
+// boot, 0x05), and opLeaveNetwork, refused while it runs, makes the MCU
+// forget it: address 0, its flash page wiped (RE 2026-12-27,
+// re_reports/20261227/ctrl_pairing_open.md). On a hub they would drop
+// every sensor: only a camera marked as a satellite ever sends them.
+const (
+	opStopNetwork  = 0x06
+	opLeaveNetwork = 0x04
+)
 
 // becomeSatellite turns a camera that still runs as a hub into a
 // satellite. The router firmware reads the network the hub firmware kept
@@ -179,14 +183,21 @@ func leaveNetwork(ctx context.Context, logger *slog.Logger) error {
 		return nil
 	}
 	logger.Info("satellite: leaving the hub's network", "addr", info.Address, "netid", info.NetworkID)
-	if _, err := mcu.SendCTRL(ctx, []byte{opLeaveNetwork}); err != nil {
-		logger.Warn("satellite: no answer to leaving the network", "error", err)
+	// A refusal (0x96, 0x86) is not an answer SendCTRL waits for: it times
+	// out. The address read back tells.
+	for try := 1; try <= 3; try++ {
+		for _, op := range []byte{opStopNetwork, opLeaveNetwork} {
+			if _, err := mcu.SendCTRL(ctx, []byte{op}); err != nil {
+				logger.Warn("satellite: no answer from the MCU", "op", fmt.Sprintf("%#02x", op), "try", try, "error", err)
+			}
+		}
+		if info, err = mcu.GetInfo(ctx); err != nil {
+			return fmt.Errorf("reading the MCU back: %w", err)
+		}
+		if info.Address == 0 {
+			return nil
+		}
+		time.Sleep(time.Second)
 	}
-	if info, err = mcu.GetInfo(ctx); err != nil {
-		return fmt.Errorf("reading the MCU back: %w", err)
-	}
-	if info.Address != 0 {
-		return fmt.Errorf("the MCU kept its network (addr %d)", info.Address)
-	}
-	return nil
+	return fmt.Errorf("the MCU kept its network (addr %d)", info.Address)
 }
