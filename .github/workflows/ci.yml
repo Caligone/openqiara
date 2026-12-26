@@ -54,8 +54,36 @@ jobs:
           name: binaries
           path: bin/
 
+  # The installer jobs run only when what the installer is built from
+  # changed: macOS workers are often short, and most PRs touch only the
+  # daemon. A diff that cannot be computed counts as a change. The paths
+  # are the packages `go list -deps ./cmd/openqiara-installer` gives:
+  # keep them in step when the installer imports another one.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      installer: ${{ steps.diff.outputs.installer }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- \
+              cmd/openqiara-installer internal/ota internal/sdcard \
+              scripts/build_installer_macos.sh scripts/build_installer_windows.sh \
+              .github/workflows/ci.yml go.mod go.sum; then
+            echo installer=false >> "$GITHUB_OUTPUT"
+          else
+            echo installer=true >> "$GITHUB_OUTPUT"
+          fi
+
   # The installer's window (WebKit, cgo) builds on a Mac only.
   installer-macos:
+    needs: changes
+    if: needs.changes.outputs.installer == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,6 +94,8 @@ jobs:
 
   # The installer's Windows window (WebView2, cgo) builds on Windows.
   installer-windows:
+    needs: changes
+    if: needs.changes.outputs.installer == 'true'
     runs-on: windows-latest
     defaults:
       run:
