@@ -5,13 +5,16 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"time"
 
 	"github.com/caligone/openqiara/internal/camera"
+	"github.com/caligone/openqiara/internal/charmux"
 	"github.com/caligone/openqiara/internal/hlsserver"
 	"github.com/caligone/openqiara/internal/mediahub"
 )
@@ -43,6 +46,10 @@ const (
 // obeying its orders) comes next.
 func runSatellite(ctx context.Context, webAddr string, logger *slog.Logger) {
 	logger.Info("satellite: starting", "marker", satelliteMarker)
+	if _, err := os.Stat("/data/bridge"); err == nil {
+		becomeSatellite(ctx, logger)
+		return
+	}
 	started := time.Now()
 
 	var hub *mediahub.Hub
@@ -118,4 +125,68 @@ func logHubData(ctx context.Context, logger *slog.Logger) {
 		}
 		logger.Info("satellite: from the hub", "data", hex.EncodeToString(buf[:n]))
 	}
+}
+
+// opLeaveNetwork makes the MCU forget its radio network: address 0, its
+// flash page wiped (RE 2026-12-27, re_reports/20261227/ctrl_pairing_open.md).
+// On a hub it would drop every sensor: only a camera marked as a satellite
+// ever sends it.
+const opLeaveNetwork = 0x04
+
+// becomeSatellite turns a camera that still runs as a hub into a
+// satellite. The router firmware reads the network the hub firmware kept
+// in the MCU's flash: a camera that ever ran as a hub, if only for the
+// vendor's fbxhome to make up a network at its first boot, believes it is
+// paired and never looks for a hub. The network is wiped first, then
+// /data/bridge goes and the camera reboots on the router firmware. If that
+// fails, the camera stays up as it is, its watchdog fed, without trying
+// again: a wipe is not something to repeat every few seconds.
+func becomeSatellite(ctx context.Context, logger *slog.Logger) {
+	go newMCUWatchdog(hlcamdRunning, logger).run(ctx)
+	if err := leaveNetwork(ctx, logger); err != nil {
+		logger.Error("satellite: still on the hub firmware, remove /data/satellite or reboot to try again", "error", err)
+		<-ctx.Done()
+		return
+	}
+	if err := os.Remove("/data/bridge"); err != nil {
+		logger.Error("satellite: removing /data/bridge failed", "error", err)
+		<-ctx.Done()
+		return
+	}
+	logger.Info("satellite: network left, rebooting on the router firmware")
+	_ = exec.Command("sync").Run()
+	_ = exec.Command("reboot").Run()
+}
+
+// leaveNetwork has the MCU forget its network, if it has one. Its answer to
+// the command is not relied on: the address read back is.
+func leaveNetwork(ctx context.Context, logger *slog.Logger) error {
+	mcu := charmux.New(charmux.WithLogger(logger))
+	// fbxhome holds the ports until boot.sh's loop stops it.
+	for mcu.Connect(ctx) != nil {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+		}
+	}
+	defer func() { _ = mcu.Close() }()
+	info, err := mcu.GetInfo(ctx)
+	if err != nil {
+		return fmt.Errorf("reading the MCU: %w", err)
+	}
+	if info.Address == 0 {
+		return nil
+	}
+	logger.Info("satellite: leaving the hub's network", "addr", info.Address, "netid", info.NetworkID)
+	if _, err := mcu.SendCTRL(ctx, []byte{opLeaveNetwork}); err != nil {
+		logger.Warn("satellite: no answer to leaving the network", "error", err)
+	}
+	if info, err = mcu.GetInfo(ctx); err != nil {
+		return fmt.Errorf("reading the MCU back: %w", err)
+	}
+	if info.Address != 0 {
+		return fmt.Errorf("the MCU kept its network (addr %d)", info.Address)
+	}
+	return nil
 }

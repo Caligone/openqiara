@@ -8,15 +8,11 @@
 # MCU runs the router firmware, which pairs to a hub's radio by itself: a
 # satellite (#96), marked by /data/satellite.
 #
-# uartboot has already read it when this runs: a camera whose role does not
-# match is rebooted once, so that the MCU gets the right firmware. A hub
-# missing its bridge (an old install, a wiped /data) mends the same way.
-if [ -f /data/satellite ]; then
-    if [ -f /data/bridge ] && rm -f /data/bridge; then
-        echo "[boot] satellite booted as a hub, rebooting at $(date -Iseconds)" >> /data/openqiarad.log
-        sync; reboot; exit 0
-    fi
-elif [ ! -f /data/bridge ] && touch /data/bridge; then
+# uartboot has already read it when this runs. A hub missing its bridge (an
+# old install, a wiped /data) is rebooted once, so that the MCU gets the hub
+# firmware. A satellite still on the hub firmware is left to openqiarad: its
+# MCU must forget the hub's network first, which only that firmware can do.
+if [ ! -f /data/satellite ] && [ ! -f /data/bridge ] && touch /data/bridge; then
     echo "[boot] hub booted as a satellite, rebooting at $(date -Iseconds)" >> /data/openqiarad.log
     sync; reboot; exit 0
 fi
