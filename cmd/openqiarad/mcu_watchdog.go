@@ -28,7 +28,8 @@ const (
 // before the camera is rebooted (#140). Left to the MCU, the reset it ends
 // with brings the camera up on the factory system in NAND (bank0), not on
 // the SD card: seen on the boot after the MCU's firmware changed, where
-// every feed failed with EPERM. A reboot leaves the MCU out of it. The
+// every feed failed with EPERM. A reboot comes back on the SD card, and
+// there the feeds go through (hardware, 2026-12-26). The
 // MCU arms its watchdog for 2 min when it starts: the retries must end well
 // before.
 const (
