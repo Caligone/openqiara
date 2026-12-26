@@ -19,12 +19,16 @@ func TestReadPicture(t *testing.T) {
 				`"config.sensor.day.contrast":{"def":50,"max":100,"min":0,"type":"uint32","val":0},` +
 				`"config.sensor.day.lightness":{"def":55,"max":100,"min":0,"type":"uint32","val":55},` +
 				`"config.sensor.day.saturation":{"def":75,"max":100,"min":0,"type":"uint32","val":100},` +
+				`"config.sensor.night.MaxISPGain":{"def":16383,"max":4294967295,"min":0,"type":"uint32","val":8000},` +
+				`"config.sensor.night.MaxSensorGain":{"def":8192000,"max":4294967295,"min":0,"type":"uint32","val":2048000},` +
+				`"config.sensor.night.MaxShutterUS":{"def":14000,"max":4294967295,"min":0,"type":"uint32","val":33000},` +
 				`"config.sensor.night_day_mode":{"def":1,"max":2,"min":0,"type":"uint32","val":2}},"ts":1798195246}`,
-			want: Picture{DayNight: DayNightDay, Brightness: 50, Contrast: 0, Lightness: 55, Saturation: 100},
+			want: Picture{DayNight: DayNightDay, Brightness: 50, Contrast: 0, Lightness: 55, Saturation: 100,
+				NightMaxShutterUS: 33000, NightMaxSensorGain: 2048000, NightMaxISPGain: 8000},
 		},
 		"always night": {
 			file: `{"parameters":{"config.sensor.night_day_mode":{"def":1,"max":2,"min":0,"type":"uint32","val":0}}}`,
-			want: Picture{DayNight: DayNightNight, Brightness: 75, Contrast: 50, Lightness: 55, Saturation: 75},
+			want: func() Picture { p := DefaultPicture; p.DayNight = DayNightNight; return p }(),
 		},
 		"only rotation saved": {
 			file: `{"parameters":{"config.video.rotation.mode":{"def":0,"max":3,"min":0,"type":"uint32","val":2}}}`,

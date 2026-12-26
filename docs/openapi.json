@@ -2713,14 +2713,17 @@
       },
       "CameraConfig": {
         "type": "object",
-        "description": "Image de la caméra. Les réglages sont gardés par le service vidéo, ils n'apparaissent pas dans `/api/v1/config`.\n\nEn lecture, tous les champs sont présents.\n\n`brightness`, `contrast`, `lightness` et `saturation` règlent l'image de jour : ils sont sans effet en infrarouge.",
+        "description": "Image de la caméra. Les réglages sont gardés par le service vidéo, ils n'apparaissent pas dans `/api/v1/config`.\n\nEn lecture, tous les champs sont présents.\n\n`brightness`, `contrast`, `lightness` et `saturation` règlent l'image de jour : ils sont sans effet en infrarouge.\n\nLes trois `night_*` plafonnent l'exposition en infrarouge : ils sont sans effet en couleur.",
         "required": [
           "upside_down",
           "day_night",
           "brightness",
           "contrast",
           "lightness",
-          "saturation"
+          "saturation",
+          "night_max_shutter_us",
+          "night_max_sensor_gain",
+          "night_max_isp_gain"
         ],
         "properties": {
           "upside_down": {
@@ -2765,6 +2768,27 @@
             "maximum": 100,
             "default": 75,
             "description": "Saturation."
+          },
+          "night_max_shutter_us": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 100000,
+            "default": 14000,
+            "description": "Temps de pose maximal en infrarouge, en microsecondes : plus long, l'image est plus claire mais plus floue."
+          },
+          "night_max_sensor_gain": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 8192000,
+            "default": 8192000,
+            "description": "Gain maximal du capteur en infrarouge, dans l'unité du service vidéo : plus haut, l'image est plus claire mais plus granuleuse."
+          },
+          "night_max_isp_gain": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16383,
+            "default": 16383,
+            "description": "Gain numérique maximal du processeur d'image en infrarouge, dans l'unité du service vidéo."
           }
         }
       },
@@ -3394,6 +3418,27 @@
             "maximum": 100,
             "default": 75,
             "description": "Saturation."
+          },
+          "night_max_shutter_us": {
+            "type": "integer",
+            "minimum": 1000,
+            "maximum": 100000,
+            "default": 14000,
+            "description": "Temps de pose maximal en infrarouge, en microsecondes : plus long, l'image est plus claire mais plus floue."
+          },
+          "night_max_sensor_gain": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 8192000,
+            "default": 8192000,
+            "description": "Gain maximal du capteur en infrarouge, dans l'unité du service vidéo : plus haut, l'image est plus claire mais plus granuleuse."
+          },
+          "night_max_isp_gain": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16383,
+            "default": 16383,
+            "description": "Gain numérique maximal du processeur d'image en infrarouge, dans l'unité du service vidéo."
           }
         },
         "minProperties": 1
