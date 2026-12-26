@@ -71,3 +71,35 @@ func TestMCUWatchdogFeeds(t *testing.T) {
 		t.Error("not fed again once healthy")
 	}
 }
+
+// failingWriter fails its first fails writes.
+type failingWriter struct{ fails, writes int }
+
+func (f *failingWriter) Write(p []byte) (int, error) {
+	f.writes++
+	if f.writes <= f.fails {
+		return 0, errors.New("write: operation not permitted")
+	}
+	return len(p), nil
+}
+
+// TestMCUWatchdogFeedTries: a feed that fails is tried again, feedTries
+// times in all, and the error that is left makes run reboot the camera
+// (#140).
+func TestMCUWatchdogFeedTries(t *testing.T) {
+	w := &mcuWatchdog{retryAfter: time.Millisecond, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	for _, c := range []struct {
+		fails, writes int
+		ok            bool
+	}{
+		{fails: 0, writes: 1, ok: true},
+		{fails: feedTries - 1, writes: feedTries, ok: true},
+		{fails: feedTries, writes: feedTries, ok: false},
+	} {
+		f := &failingWriter{fails: c.fails}
+		err := w.feed(context.Background(), f)
+		if (err == nil) != c.ok || f.writes != c.writes {
+			t.Errorf("%d failing: err %v after %d writes, want ok=%v after %d", c.fails, err, f.writes, c.ok, c.writes)
+		}
+	}
+}
