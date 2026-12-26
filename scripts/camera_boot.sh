@@ -1,15 +1,25 @@
 #!/bin/bash
 # OpenQiara boot script — placed on camera at /data/boot.sh
 
-# Ensure /data/bridge exists. The vendor fbxupstart for uartboot, charmux
-# and fbxhome all branch on this file: when present, uartboot flashes the
-# MCU with hlcam02_ctrl.bin (radio exposed) and charmux opens the radio
-# CTRL/PKT channels (8000-8003). When absent, the camera boots in router
-# mode and openqiara cannot reach the MCU (charmux: PKT read error:
-# connection refused). This touch is idempotent and only matters across
-# reboots — the first cycle after this script is installed must reboot
-# manually so uartboot picks up the correct firmware.
-touch /data/bridge
+# Keep /data/bridge in step with the camera's role. The vendor fbxupstart
+# for uartboot, charmux and fbxhome all branch on this file: when present,
+# uartboot flashes the MCU with hlcam02_ctrl.bin (radio exposed) and charmux
+# opens the radio CTRL/PKT channels (8000-8003): the hub. When absent, the
+# MCU runs the router firmware, which pairs to a hub's radio by itself: a
+# satellite (#96), marked by /data/satellite.
+#
+# uartboot has already read it when this runs: a camera whose role does not
+# match is rebooted once, so that the MCU gets the right firmware. A hub
+# missing its bridge (an old install, a wiped /data) mends the same way.
+if [ -f /data/satellite ]; then
+    if [ -f /data/bridge ] && rm -f /data/bridge; then
+        echo "[boot] satellite booted as a hub, rebooting at $(date -Iseconds)" >> /data/openqiarad.log
+        sync; reboot; exit 0
+    fi
+elif [ ! -f /data/bridge ] && touch /data/bridge; then
+    echo "[boot] hub booted as a satellite, rebooting at $(date -Iseconds)" >> /data/openqiarad.log
+    sync; reboot; exit 0
+fi
 
 # Capture the WiFi association of this boot into /data/boot_wifi.log.
 # Overwritten each boot (last-boot-only) so install issues are easy to

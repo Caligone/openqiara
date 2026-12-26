@@ -91,6 +91,11 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	if isSatellite() {
+		runSatellite(ctx, *webAddr, logger)
+		return
+	}
+
 	// openqiarad is the radio gateway: it takes the radio over from the MCU.
 	cam := createCamera(ctx, store, logger)
 	if cam == nil {
