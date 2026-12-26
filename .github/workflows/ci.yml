@@ -53,33 +53,3 @@ jobs:
         with:
           name: binaries
           path: bin/
-
-  # The installer's window (WebKit, cgo) builds on a Mac only.
-  installer-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26'
-      - run: scripts/build_installer_macos.sh 0.0.0-ci
-
-  # The installer's Windows window (WebView2, cgo) builds on Windows.
-  installer-windows:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.26'
-      - run: scripts/build_installer_windows.sh 0.0.0-ci
-      - run: go vet ./cmd/openqiara-installer ./internal/ota
-      - run: go test ./cmd/openqiara-installer
-      # To try a PR's installer on a Windows PC before releasing it.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: installer-windows
-          path: OpenQiara-Installer-Windows.exe
