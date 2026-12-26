@@ -274,6 +274,23 @@
           <input type="checkbox" id="upside-down">
           <span>Caméra montée à l'envers<small class="sensor-kind">Retourne l'image, en direct et dans les enregistrements à venir</small></span>
         </label>
+        <div class="form-group">
+          <label for="day-night">Jour / nuit</label>
+          <select id="day-night" disabled>
+            <option value="auto">Automatique</option>
+            <option value="day">Toujours jour (couleur)</option>
+            <option value="night">Toujours nuit (infrarouge)</option>
+          </select>
+        </div>
+        <div id="day-night-help" style="color:var(--text-muted);font-size:12px;margin-top:-4px;margin-bottom:12px"></div>
+        <div style="font-weight:600;margin-bottom:4px">Réglages de jour</div>
+        <div id="picture-day-help" style="color:var(--text-muted);font-size:12px;margin-bottom:12px"></div>
+        <div id="picture-day"></div>
+        <button type="button" class="btn" id="picture-day-reset">Valeurs par défaut</button>
+        <div style="font-weight:600;margin-bottom:4px">Réglages de nuit</div>
+        <div id="picture-night-help" style="color:var(--text-muted);font-size:12px;margin-bottom:12px"></div>
+        <div id="picture-night"></div>
+        <button type="button" class="btn" id="picture-night-reset">Valeurs par défaut</button>
         </details>
 
         <!-- Interface web -->
@@ -597,19 +614,104 @@ async function setShutter(open) {
 const upsideDown = document.getElementById('upside-down');
 let upsideDownSaved = false;
 
-async function fetchUpsideDown() {
+// Réglages de hlcamd, avec ses défauts. Jour : de 0 à 100. Nuit : plafonds
+// d'exposition dans les unités de hlcamd, bornés comme le serveur.
+const PICTURE = [
+  {group: 'day',   key: 'brightness', label: 'Luminosité', def: 75, min: 0, max: 100},
+  {group: 'day',   key: 'contrast',   label: 'Contraste',  def: 50, min: 0, max: 100},
+  {group: 'day',   key: 'lightness',  label: 'Clarté',     def: 55, min: 0, max: 100},
+  {group: 'day',   key: 'saturation', label: 'Saturation', def: 75, min: 0, max: 100},
+  {group: 'night', key: 'night_max_shutter_us',  label: 'Temps de pose max (µs)', def: 14000,   min: 1000, max: 100000},
+  {group: 'night', key: 'night_max_sensor_gain', label: 'Gain capteur max',       def: 8192000, min: 1024, max: 8192000},
+  {group: 'night', key: 'night_max_isp_gain',    label: 'Gain ISP max',           def: 16383,   min: 1,    max: 16383},
+];
+let pictureSaved = {};
+let pictureKnown = false; // réglages lus : sinon rien n'est envoyé
+const dayNight = document.getElementById('day-night');
+const DAY_NIGHT_HELP = {
+  auto: "Passe en infrarouge (noir et blanc) quand il fait sombre. Si la lumière hésite, le filtre peut cliquer en basculant.",
+  day: "Toujours en couleur, même dans le noir : l'image sera sombre la nuit.",
+  night: "Toujours en infrarouge, en noir et blanc.",
+};
+// Les réglages de jour sont sans effet en infrarouge, ceux de nuit en
+// couleur : grisés quand le mode les écarte.
+function renderDayNight() {
+  document.getElementById('day-night-help').textContent = DAY_NIGHT_HELP[dayNight.value] || '';
+  const off = {day: dayNight.value === 'night', night: dayNight.value === 'day'};
+  for (const g of ['day', 'night']) off[g] = off[g] || !pictureKnown;
+  for (const p of PICTURE) document.getElementById('picture-' + p.key).disabled = off[p.group];
+  for (const g of ['day', 'night']) document.getElementById('picture-' + g + '-reset').disabled = off[g];
+  document.getElementById('picture-day-help').textContent = dayNight.value === 'night'
+    ? 'Sans effet en infrarouge.'
+    : dayNight.value === 'auto'
+      ? 'Appliqués tout de suite, en couleur seulement : sans effet quand la caméra passe en infrarouge.'
+      : 'Appliqués tout de suite, en direct et aux enregistrements.';
+  document.getElementById('picture-night-help').textContent = dayNight.value === 'day'
+    ? 'Sans effet en couleur.'
+    : "Plafonds de l'exposition en infrarouge, dans les unités de hlcamd : plus haut, l'image est plus claire mais plus floue (pose) ou plus granuleuse (gains).";
+}
+dayNight.addEventListener('change', renderDayNight);
+// Jour : curseurs de 0 à 100. Nuit : champs numériques, les plages sont
+// trop larges pour un curseur.
+for (const p of PICTURE) {
+  const type = p.group === 'day' ? 'range' : 'number';
+  document.getElementById('picture-' + p.group).insertAdjacentHTML('beforeend', `
+    <div class="form-group">
+      <label for="picture-${p.key}">${p.label} <span id="picture-${p.key}-val"></span></label>
+      <input type="${type}" id="picture-${p.key}" min="${p.min}" max="${p.max}" step="1" disabled style="width:100%">
+    </div>`);
+  const input = document.getElementById('picture-' + p.key);
+  if (type === 'range') input.addEventListener('input', () => {
+    document.getElementById('picture-' + p.key + '-val').textContent = input.value;
+  });
+}
+function setPicture(values) {
+  for (const p of PICTURE) {
+    if (!(p.key in values)) continue;
+    document.getElementById('picture-' + p.key).value = values[p.key];
+    if (p.group === 'day') document.getElementById('picture-' + p.key + '-val').textContent = values[p.key];
+  }
+}
+// Seulement les réglages changés : le PUT ne touche pas aux autres.
+function pictureChanges() {
+  const changes = {};
+  for (const p of PICTURE) {
+    const input = document.getElementById('picture-' + p.key);
+    if (pictureKnown && parseInt(input.value, 10) !== pictureSaved[p.key]) {
+      changes[p.key] = parseInt(input.value, 10);
+    }
+  }
+  if (pictureKnown && dayNight.value !== pictureSaved.day_night) changes.day_night = dayNight.value;
+  return changes;
+}
+for (const g of ['day', 'night']) {
+  document.getElementById('picture-' + g + '-reset').addEventListener('click', () => {
+    setPicture(Object.fromEntries(PICTURE.filter(p => p.group === g).map(p => [p.key, p.def])));
+  });
+}
+
+async function fetchCameraConfig() {
   try {
     const d = await (await fetch(V1 + '/config/camera')).json();
     if (d.error) throw new Error(d.error);
     upsideDown.checked = upsideDownSaved = d.upside_down;
     upsideDown.disabled = false;
+    pictureSaved = Object.fromEntries(PICTURE.map(p => [p.key, d[p.key]]));
+    pictureSaved.day_night = dayNight.value = d.day_night;
+    setPicture(pictureSaved);
+    pictureKnown = true;
+    dayNight.disabled = false;
   } catch (e) {
-    upsideDown.disabled = true; // réglage inconnu : ne pas afficher « décoché »
+    // réglages inconnus : ne pas afficher de fausses valeurs
+    upsideDown.disabled = true;
+    pictureKnown = false;
+    dayNight.disabled = true;
   }
+  renderDayNight();
 }
 
 // Relu à chaque ouverture de l'onglet : il peut avoir changé ailleurs.
-document.querySelector('.tab[data-tab="config"]').addEventListener('click', fetchUpsideDown);
+document.querySelector('.tab[data-tab="config"]').addEventListener('click', fetchCameraConfig);
 
 // --- Video ---
 document.getElementById('stream-open').addEventListener('click', async () => {
@@ -899,6 +1001,17 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
   const msg = document.getElementById('cfg-msg');
   msg.className = ''; msg.textContent = '';
 
+  // Un champ de nuit vide ou hors bornes : rien n'est envoyé.
+  const badPicture = PICTURE.find(p => {
+    const input = document.getElementById('picture-' + p.key);
+    return pictureKnown && !input.disabled && (input.value === '' || !input.checkValidity());
+  });
+  if (badPicture) {
+    msg.className = 'msg error';
+    msg.textContent = `${badPicture.label} : entre ${badPicture.min} et ${badPicture.max}.`;
+    return;
+  }
+
   const webEnabled = document.getElementById('cfg-web-enabled').value === 'true';
   if (!webEnabled && !confirm('Désactiver l\'interface web ? Vous ne pourrez plus y accéder après redémarrage.')) {
     return;
@@ -958,11 +1071,15 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
     body: JSON.stringify({auto: document.getElementById('cfg-update-auto').value === 'true'})
   }));
 
-  // Image : seulement si elle change, la vidéo n'est pas toujours joignable
+  // Image : seulement ce qui change, la vidéo n'est pas toujours joignable
+  const cameraChanges = pictureChanges();
   if (!upsideDown.disabled && upsideDown.checked !== upsideDownSaved) {
+    cameraChanges.upside_down = upsideDown.checked;
+  }
+  if (Object.keys(cameraChanges).length > 0) {
     calls.push(fetch(V1 + '/config/camera', {
       method: 'PUT', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({upside_down: upsideDown.checked})
+      body: JSON.stringify(cameraChanges)
     }));
   }
 
@@ -980,6 +1097,8 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
       : 'Configuration sauvegardée.';
     window.currentAlarmMode = document.getElementById('cfg-alarm-mode').value;
     upsideDownSaved = upsideDown.checked;
+    for (const p of PICTURE) pictureSaved[p.key] = parseInt(document.getElementById('picture-' + p.key).value, 10);
+    pictureSaved.day_night = dayNight.value;
     fetchSensors();
   } catch (e) {
     msg.className = 'msg error';

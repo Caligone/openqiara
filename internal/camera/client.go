@@ -65,6 +65,10 @@ type Client interface {
 	SetUpsideDown(ctx context.Context, on bool) error
 	UpsideDown() (bool, error)
 
+	// SetPicture applies the daytime picture settings, Picture reads them back.
+	SetPicture(ctx context.Context, p Picture) error
+	Picture() (Picture, error)
+
 	// Events returns a channel of sensor state changes.
 	// The channel is closed when Close is called.
 	Events() <-chan SensorEvent
