@@ -59,6 +59,7 @@ func runSatellite(ctx context.Context, store *config.Store, webAddr string, logg
 
 	var hub *mediahub.Hub
 	resumer := camera.NewHlcamdResumer(func() time.Time { return hub.LastSample() }, 10*time.Second, 5*time.Second, logger)
+	resumer.OnDead = rebootForVideo(logger)
 	hub = mediahub.New("multicast 1080p + audio", mediahub.Multicast(camera.MulticastVideoMain, camera.MulticastAudio, logger), resumer, logger)
 
 	go newMCUWatchdog(hlcamdRunning, logger).run(ctx)

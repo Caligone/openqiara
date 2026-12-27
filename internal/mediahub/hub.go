@@ -173,7 +173,7 @@ func (h *Hub) unsubscribe(sub *subscription) {
 	}
 }
 
-// LastSample tells when the source last sent a sample; zero: never.
+// LastSample tells when the source last sent a video sample; zero: never.
 func (h *Hub) LastSample() time.Time {
 	if n := h.last.Load(); n != 0 {
 		return time.Unix(0, n)
@@ -184,7 +184,9 @@ func (h *Hub) LastSample() time.Time {
 // broadcast delivers a sample to every subscriber, dropping it for any
 // subscriber whose buffer is full rather than blocking the parser.
 func (h *Hub) broadcast(sample camera.Sample) {
-	h.last.Store(time.Now().UnixNano())
+	if sample.IsVideo { // the microphone may go on without a picture
+		h.last.Store(time.Now().UnixNano())
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for sub := range h.subs {
