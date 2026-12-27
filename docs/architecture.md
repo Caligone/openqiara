@@ -114,6 +114,7 @@ openqiara/
 │   ├── charmux/            # Client UDP charmux bas niveau
 │   ├── radio/              # Moteur radio : réponses aux trames, provisioning capteurs
 │   ├── config/             # Store de config JSON
+│   ├── discord/            # Bot Discord : alertes et commandes (facultatif)
 │   ├── domus/              # Handshake d'appairage DomusRF
 │   ├── mdns/               # Annonce mDNS (openqiara.local)
 │   ├── mqtt/               # Publisher MQTT HA + discovery

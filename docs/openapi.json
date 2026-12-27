@@ -903,6 +903,89 @@
         }
       }
     },
+    "/api/v1/config/discord": {
+      "get": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Lire la configuration du bot Discord",
+        "operationId": "getDiscordConfig",
+        "responses": {
+          "200": {
+            "description": "Réglages courants.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscordConfig"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Modifier la configuration du bot Discord",
+        "operationId": "updateDiscordConfig",
+        "description": "Les champs absents restent inchangés, un `token` vide ou masqué aussi. Les réglages n'étant lus qu'au démarrage, la réponse signale qu'un redémarrage est nécessaire.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordConfigUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Enregistré.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigUpdateRebootResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON malformé ou valeur refusée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "description": "Échec de la sauvegarde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config/homekit": {
       "get": {
         "tags": [
@@ -2677,6 +2760,123 @@
           }
         }
       },
+      "DiscordConfig": {
+        "type": "object",
+        "description": "Bot Discord (docs/discord.md). Le jeton est renvoyé masqué (`********`). Lu seulement au démarrage : une modification exige un redémarrage.",
+        "required": [
+          "enabled",
+          "token",
+          "channel_id",
+          "allowed_users",
+          "allow_disarm",
+          "events"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Démarre le bot. Exige un `token` et un `channel_id`."
+          },
+          "token": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Jeton du bot, masqué. Vide s'il n'y en a pas.",
+            "examples": [
+              "********"
+            ]
+          },
+          "channel_id": {
+            "type": "string",
+            "description": "Seul salon où le bot écrit et écoute.",
+            "pattern": "^([0-9]{17,20})?$"
+          },
+          "allowed_users": {
+            "type": "array",
+            "description": "Identifiants des utilisateurs qui peuvent envoyer des commandes, mentionnés quand l'alarme se déclenche. Vide : alertes seulement.",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{17,20}$"
+            }
+          },
+          "allow_disarm": {
+            "type": "boolean",
+            "description": "Autorise ces utilisateurs à désarmer l'alarme.",
+            "default": false
+          },
+          "events": {
+            "type": "string",
+            "description": "`alarm` : l'alarme et les problèmes. `all` : aussi les portes et les mouvements.",
+            "enum": [
+              "alarm",
+              "all"
+            ],
+            "default": "alarm"
+          },
+          "status": {
+            "type": "object",
+            "readOnly": true,
+            "description": "État du bot, absent s'il ne tourne pas.",
+            "required": [
+              "connected"
+            ],
+            "properties": {
+              "connected": {
+                "type": "boolean"
+              },
+              "error": {
+                "type": "string",
+                "description": "Ce qui est à corriger, absent si tout va bien.",
+                "examples": [
+                  "jeton refusé par Discord"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "DiscordConfigUpdate": {
+        "type": "object",
+        "description": "Réglages du bot Discord à écrire. Les champs absents restent inchangés.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Démarre le bot. Exige un `token` et un `channel_id`."
+          },
+          "token": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Jeton du bot, ou `********` pour ne pas y toucher."
+          },
+          "channel_id": {
+            "type": "string",
+            "description": "Seul salon où le bot écrit et écoute.",
+            "pattern": "^([0-9]{17,20})?$"
+          },
+          "allowed_users": {
+            "type": "array",
+            "description": "Identifiants des utilisateurs qui peuvent envoyer des commandes, mentionnés quand l'alarme se déclenche. Vide : alertes seulement.",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9]{17,20}$"
+            }
+          },
+          "allow_disarm": {
+            "type": "boolean",
+            "description": "Autorise ces utilisateurs à désarmer l'alarme.",
+            "default": false
+          },
+          "events": {
+            "type": "string",
+            "description": "`alarm` : l'alarme et les problèmes. `all` : aussi les portes et les mouvements.",
+            "enum": [
+              "alarm",
+              "all"
+            ],
+            "default": "alarm"
+          }
+        }
+      },
       "HomeKitCameraConfig": {
         "type": "object",
         "description": "Accessoire caméra exposé dans le pont HomeKit.",
@@ -3014,6 +3214,7 @@
         "required": [
           "mqtt",
           "homekit",
+          "discord",
           "admin",
           "web",
           "alarm",
@@ -3025,6 +3226,9 @@
           },
           "homekit": {
             "$ref": "#/components/schemas/HomeKitConfig"
+          },
+          "discord": {
+            "$ref": "#/components/schemas/DiscordConfig"
           },
           "admin": {
             "$ref": "#/components/schemas/AdminConfig"

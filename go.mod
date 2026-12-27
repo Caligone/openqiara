@@ -8,8 +8,10 @@ require (
 	github.com/bluenviron/mediacommon/v2 v2.9.6
 	github.com/brutella/dnssd v1.2.14
 	github.com/brutella/hap v0.0.35
+	github.com/bwmarrin/discordgo v0.29.0
 	github.com/diskfs/go-diskfs v1.9.5
 	github.com/eclipse/paho.mqtt.golang v1.5.1
+	github.com/gorilla/websocket v1.5.3
 	github.com/hashicorp/mdns v1.0.6
 	github.com/pion/rtp v1.10.2
 	github.com/pion/srtp/v3 v3.0.12
@@ -29,7 +31,6 @@ require (
 	github.com/elliotwutingfeng/asciiset v0.0.0-20260129054604-cfde2086bc57 // indirect
 	github.com/go-chi/chi v1.5.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/klauspost/compress v1.20.3 // indirect
 	github.com/miekg/dns v1.1.61 // indirect
 	github.com/pierrec/lz4/v4 v4.1.26 // indirect

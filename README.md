@@ -45,6 +45,7 @@ Si tu tombes sur un cas non couvert, ouvre une issue avec les logs pertinents de
 | **Vidéo live caméra HomeKit** | ✅ (SRTP pure-Go natif, sans ffmpeg) |
 | Audio caméra HomeKit | ✅ AAC-ELD (libfdk-aac de la caméra) |
 | Web UI pour appairage & config | ✅ |
+| Bot Discord : alertes avec photo, commandes | ✅ (facultatif, passe par Internet) |
 | Batterie | ⚠️ niveau réel pour la sirène seulement |
 | Température | ❌ |
 
@@ -364,6 +365,7 @@ go test ./...
 - [`docs/kpd.md`](docs/kpd.md) — détails du protocole clavier (PIN, armement/désarmement, particularités)
 - [`docs/mqtt.md`](docs/mqtt.md) — topics MQTT et discovery Home Assistant
 - [`docs/homekit.md`](docs/homekit.md) — intégration HomeKit
+- [`docs/discord.md`](docs/discord.md) — bot Discord : alertes et commandes
 - [`docs/api.md`](docs/api.md) — API HTTP locale (`/api/v1`)
 - [`docs/openapi.json`](docs/openapi.json) — la même en OpenAPI 3.1 : génération de client, Postman, Bruno
 - [`docs/protocol.md`](docs/protocol.md) — **référence protocole DomusRF** (pour contributeurs et curieux)

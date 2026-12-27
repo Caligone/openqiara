@@ -201,6 +201,7 @@ Le modèle assume **un seul clavier** :
 | `/api/v1/config` | agrégat de tout | — (lecture seule) |
 | `/api/v1/config/mqtt` | idem, `password` masqué, `tls_*` en lecture seule | `{broker, username?, password?, topic_prefix?}` |
 | `/api/v1/config/homekit` | idem, `pin` masqué | `{enabled, pin?, name?, camera?}` |
+| `/api/v1/config/discord` | `{enabled, token, channel_id, allowed_users, allow_disarm, events, status?}`, `token` masqué, `status` = `{connected, error?}` si le bot tourne | `{enabled?, token?, channel_id?, allowed_users?, allow_disarm?, events?}` — `events` : `alarm` ou `all`, voir [discord.md](discord.md) |
 | `/api/v1/config/admin` | `{password_set}` — **jamais** le mot de passe ni son hash | `{password}` (8 caractères min., vide refusé) — `DELETE` désactive l'auth |
 | `/api/v1/config/alarm` | idem | `{mode?, alarmo_command_topic?, alarmo_state_topic?, siren_sounds?, arming_delay_seconds?, pending_delay_seconds?, wail_duration_seconds?, shutter_follows?}` — `shutter_follows` : `none`, `away` ou `all` |
 | `/api/v1/config/web` | `{enabled}` | `{enabled}` |
@@ -215,6 +216,9 @@ Contraintes validées côté serveur (`400` sinon) :
   [mqtt.md](mqtt.md)).
 - `pin` HomeKit — 8 chiffres, codes triviaux refusés (Apple les rejette de
   toute façon à l'appairage).
+- `discord` — `channel_id` et `allowed_users` : identifiants de 17 à 20
+  chiffres, 20 utilisateurs au plus ; `enabled` exige `token` et
+  `channel_id`.
 - `password` admin — 8 caractères minimum, ou chaîne vide pour **désactiver
   l'authentification**.
 - `mode` ∈ `standalone`, `alarmo` · `siren_sounds` ∈ `all`, `alarm_only`,
@@ -222,16 +226,16 @@ Contraintes validées côté serveur (`400` sinon) :
 
 Notes :
 
-- Les secrets sont masqués en lecture (`********`) : mot de passe MQTT et
-  setup code HomeKit. Renvoyer cette valeur telle quelle en écriture laisse
+- Les secrets sont masqués en lecture (`********`) : mot de passe MQTT,
+  jeton Discord et setup code HomeKit. Renvoyer cette valeur telle quelle en écriture laisse
   le secret stocké intact, ce qui permet à un client de relire la config et
   de la réécrire sans effacer ce qu'il n'a pas vu.
 - **Les codes du clavier font exception** : `GET /api/v1/kpd/codes` les
   renvoie en clair, parce que l'UI les affiche pour que l'utilisateur les
   retrouve. Ce sont les codes qui désarment l'alarme — ne pas exposer cette
   API hors du réseau local, et configurer un mot de passe admin.
-- `PUT /config/mqtt` répond `{"reboot_required":true}` : le broker n'est lu
-  qu'au boot. `PUT /config/web` répond `{"restart_required":true}`.
+- `PUT /config/mqtt` et `PUT /config/discord` répondent
+  `{"reboot_required":true}` : ces réglages ne sont lus qu'au boot. `PUT /config/web` répond `{"restart_required":true}`.
 
 ### Mise à jour
 

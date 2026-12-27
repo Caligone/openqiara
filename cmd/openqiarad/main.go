@@ -16,6 +16,7 @@ import (
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/charmux"
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/discord"
 	"github.com/caligone/openqiara/internal/hlevents"
 	"github.com/caligone/openqiara/internal/hlsserver"
 	"github.com/caligone/openqiara/internal/mdns"
@@ -272,6 +273,33 @@ func main() {
 		}
 	}
 
+	// Discord bot. A publisher from here on, so that it hears the restored
+	// alarm state, but started last: its commands need all the rest.
+	var alarmEngine *alarm.Engine // set below, in standalone mode
+	var discordBot *discord.Bot
+	if cfg.Discord.Enabled {
+		bot, err := discord.New(cfg.Discord, discord.Hooks{
+			Sensors: cam.CachedSensors,
+			TriggeredBy: func() int {
+				if alarmEngine == nil {
+					return 0
+				}
+				return alarmEngine.Snapshot().TriggeredBy
+			},
+			ShutterOpen: func() bool { return !store.Get().ShutterClosed },
+			Photo: func(ctx context.Context) ([]byte, error) {
+				return camera.MulticastSnapshot(ctx, camera.MulticastJPEG, logger)
+			},
+			SirenTest: cam.TriggerSiren,
+		}, ota.RootCAs(), logger)
+		if err != nil {
+			logger.Error("failed to create Discord bot", "error", err)
+		} else {
+			discordBot = bot
+			pubs = append(pubs, discordBot)
+		}
+	}
+
 	// The video pipeline follows the privacy shutter (#50): paused while
 	// closed, at start too. hlcamd starts paused; this replaces the
 	// resume_streams boot.sh sent. HA and HomeKit follow it too, whoever
@@ -434,6 +462,9 @@ func main() {
 		if hkMotion != nil {
 			hkMotion.handle(det)
 		}
+		if discordBot != nil && kind == "human" && det.Present {
+			discordBot.PersonSeen()
+		}
 	}, 30*time.Second)
 	go serveEventCollector(ctx, ivDispatcher, logger)
 
@@ -443,6 +474,9 @@ func main() {
 	if webSrv != nil {
 		webSrv.SetHlcamdResumer(hlcamdResumer)
 		webSrv.SetHLS(hlsSrv)
+		if discordBot != nil {
+			webSrv.SetDiscordStatus(discordBot.Status)
+		}
 	}
 	if hkPub != nil && hkPub.Camera() != nil {
 		hkPub.Camera().SetMediaHub(mediaHub)
@@ -515,7 +549,6 @@ func main() {
 	// Only spin up the local alarm engine in standalone mode. In alarmo
 	// mode HA Alarmo is the source of truth and the engine would just
 	// shadow its state, causing drift and useless persistence churn.
-	var alarmEngine *alarm.Engine
 	if store.Get().AlarmMode() == "standalone" {
 		alarmEngine = alarm.New("/data/openqiara_alarm.json", siren, alarmConfigFor, alarmStateCallback, logger)
 		cfg := store.Get()
@@ -662,6 +695,12 @@ func main() {
 		go wd.run(ctx)
 		// Un binaire installé par l'OTA est adopté sur la même santé.
 		go ota.ConfirmTrial(ctx, wd.health, logger)
+	}
+
+	if discordBot != nil {
+		if err := discordBot.Start(ctx, sensors, cmds); err != nil {
+			logger.Error("failed to start Discord bot", "error", err)
+		}
 	}
 
 	forwardEvents(ctx, cam, pubs, webSrv, alarmEngine, store, dispatchAlarmCommand, onSirenState, logger)

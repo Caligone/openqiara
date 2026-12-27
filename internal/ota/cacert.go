@@ -19,17 +19,23 @@ import (
 //go:embed cacert.pem
 var caBundle []byte
 
+// RootCAs returns the embedded CA bundle, for the other HTTPS clients of
+// the daemon (Discord).
+func RootCAs() *x509.CertPool {
+	pool := x509.NewCertPool()
+	pool.AppendCertsFromPEM(caBundle)
+	return pool
+}
+
 // newHTTPClient construit un client HTTP qui utilise le bundle embarqué
 // comme racines de confiance. Utilisé pour tous les appels OTA vers
 // github.com / api.github.com.
 func newHTTPClient(timeout time.Duration) *http.Client {
-	pool := x509.NewCertPool()
-	pool.AppendCertsFromPEM(caBundle)
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{
-				RootCAs: pool,
+				RootCAs: RootCAs(),
 			},
 		},
 	}

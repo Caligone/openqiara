@@ -20,6 +20,7 @@ import (
 
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/discord"
 	"github.com/caligone/openqiara/internal/mqtt"
 	"github.com/caligone/openqiara/internal/ota"
 	"github.com/caligone/openqiara/internal/satellite"
@@ -108,6 +109,9 @@ type Server struct {
 	// 503 (pas configuré en build local sans -ldflags).
 	otaClient    *ota.Client
 	otaInstaller *ota.Installer
+
+	// discordStatus: SetDiscordStatus.
+	discordStatus func() discord.Status
 
 	// satelliteUpdate: SetSatelliteUpdate.
 	satelliteUpdate func() (release string, mayReboot bool)
@@ -264,6 +268,8 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("GET /api/v1/config", s.limitBody(s.handleGetConfig))
 	mux.HandleFunc("GET /api/v1/config/mqtt", s.limitBody(s.handleGetMQTT))
 	mux.HandleFunc("PUT /api/v1/config/mqtt", s.limitBody(s.handleUpdateMQTT))
+	mux.HandleFunc("GET /api/v1/config/discord", s.limitBody(s.handleGetDiscord))
+	mux.HandleFunc("PUT /api/v1/config/discord", s.limitBody(s.handleUpdateDiscord))
 	mux.HandleFunc("GET /api/v1/config/homekit", s.limitBody(s.handleGetHomeKit))
 	mux.HandleFunc("PUT /api/v1/config/homekit", s.limitBody(s.handleUpdateHomeKit))
 	mux.HandleFunc("GET /api/v1/config/admin", s.limitBody(s.handleGetAdmin))
@@ -731,6 +737,7 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"mqtt":    masked,
 		"homekit": maskHomeKit(cfg.HomeKit),
+		"discord": s.discordPayload(),
 		"admin":   map[string]any{"password_set": cfg.Admin.AuthEnabled()},
 		"web":     map[string]any{"enabled": cfg.WebEnabled()},
 		"alarm":   s.alarmConfigPayload(),

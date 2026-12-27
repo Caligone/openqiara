@@ -30,6 +30,7 @@ type Config struct {
 	HomeKit    HomeKitConfig `json:"homekit"`
 	RTSP       RTSPConfig    `json:"rtsp,omitempty"`
 	Admin      AdminConfig   `json:"admin"`
+	Discord    DiscordConfig `json:"discord,omitzero"`
 	Web        WebConfig     `json:"web"`
 	Alarm      AlarmConfig   `json:"alarm"`
 	Update     UpdateConfig  `json:"update"`
@@ -44,6 +45,34 @@ type Config struct {
 	// ShutterClosed is the privacy shutter as last set: closed, hlcamd's
 	// streams stay paused, at start too.
 	ShutterClosed bool `json:"shutter_closed,omitempty"`
+}
+
+// DiscordConfig holds the Discord bot's settings (internal/discord). Read
+// only at boot.
+type DiscordConfig struct {
+	Enabled bool `json:"enabled"`
+	// Token is the bot's. A secret: never in an API answer.
+	Token string `json:"token,omitempty"`
+	// ChannelID is the only channel the bot writes to and listens to.
+	ChannelID string `json:"channel_id,omitempty"`
+	// AllowedUsers are the ids of the users who may send commands, and are
+	// mentioned when the alarm is set off. Empty: alerts only.
+	AllowedUsers []string `json:"allowed_users,omitempty"`
+	// AllowDisarm lets them turn the alarm off too: whoever takes over one
+	// of their Discord accounts could then as well. Off by default.
+	AllowDisarm bool `json:"allow_disarm,omitempty"`
+	// Events is what the bot tells: "alarm" (default), the alarm and what
+	// goes wrong, or "all", every door and motion too.
+	Events string `json:"events,omitempty"`
+}
+
+// EventsMode returns events with its default: "alarm" for an empty or
+// unknown value.
+func (d DiscordConfig) EventsMode() string {
+	if d.Events == "all" {
+		return "all"
+	}
+	return "alarm"
 }
 
 // WebConfig holds web UI settings.
@@ -508,6 +537,7 @@ func (c Config) clone() Config {
 		c.Sensors[i].KPDCodes = slices.Clone(c.Sensors[i].KPDCodes)
 	}
 	c.DeletedIDs = slices.Clone(c.DeletedIDs)
+	c.Discord.AllowedUsers = slices.Clone(c.Discord.AllowedUsers)
 	return c
 }
 

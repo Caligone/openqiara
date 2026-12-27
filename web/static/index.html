@@ -269,6 +269,46 @@
 
         </details>
 
+        <!-- Discord -->
+        <details class="config-section"><summary>Discord <span id="cfg-dc-status" style="color:var(--text-muted);font-size:12px;font-weight:normal"></span></summary>
+        <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Alertes dans un salon Discord, avec photo, et commandes depuis ce salon : <code>/etat</code>, <code>/photo</code>, <code>/armer</code>… La création du bot est expliquée dans docs/discord.md.</p>
+        <div class="form-group">
+          <label for="cfg-dc-enabled">Bot Discord</label>
+          <select id="cfg-dc-enabled">
+            <option value="false">Désactivé</option>
+            <option value="true">Activé</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="cfg-dc-token">Jeton du bot</label>
+          <input type="password" id="cfg-dc-token" autocomplete="off">
+        </div>
+        <div class="form-group">
+          <label for="cfg-dc-channel">Identifiant du salon</label>
+          <input type="text" id="cfg-dc-channel" inputmode="numeric" placeholder="123456789012345678">
+        </div>
+        <div class="form-group">
+          <label for="cfg-dc-users">Utilisateurs autorisés</label>
+          <input type="text" id="cfg-dc-users" placeholder="123456789012345678, …">
+          <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Identifiants Discord (des chiffres, pas un pseudo), séparés par des virgules. Eux seuls peuvent envoyer des commandes, et ils sont mentionnés si l'alarme se déclenche. Vide : alertes seulement.</small>
+        </div>
+        <div class="form-group">
+          <label for="cfg-dc-disarm">Désarmer depuis Discord</label>
+          <select id="cfg-dc-disarm">
+            <option value="false">Interdit</option>
+            <option value="true">Autorisé</option>
+          </select>
+          <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Autorisé, quelqu'un qui vole un de ces comptes Discord peut couper l'alarme.</small>
+        </div>
+        <div class="form-group">
+          <label for="cfg-dc-events">Messages</label>
+          <select id="cfg-dc-events">
+            <option value="alarm">Alarme et problèmes</option>
+            <option value="all">Tout, portes et mouvements compris</option>
+          </select>
+        </div>
+        </details>
+
         <!-- Image -->
         <details class="config-section"><summary>Image</summary>
         <label style="display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-bottom:12px">
@@ -958,6 +998,20 @@ async function loadConfig() {
       const camEnabled = d.homekit.camera && d.homekit.camera.enabled ? 'true' : 'false';
       document.getElementById('cfg-hk-camera-enabled').value = camEnabled;
     }
+    // Discord
+    if (d.discord) {
+      const dc = d.discord;
+      document.getElementById('cfg-dc-enabled').value = String(dc.enabled);
+      document.getElementById('cfg-dc-token').value = '';
+      document.getElementById('cfg-dc-token').placeholder = dc.token ? '(inchangé)' : '';
+      document.getElementById('cfg-dc-channel').value = dc.channel_id;
+      document.getElementById('cfg-dc-users').value = dc.allowed_users.join(', ');
+      document.getElementById('cfg-dc-disarm').value = String(dc.allow_disarm);
+      document.getElementById('cfg-dc-events').value = dc.events;
+      document.getElementById('cfg-dc-status').textContent = !dc.status ? ''
+        : dc.status.error ? '— ' + dc.status.error
+        : dc.status.connected ? '— connecté' : '— connexion…';
+    }
     // Admin
     const adminStatus = document.getElementById('cfg-admin-status');
     if (adminStatus) {
@@ -1062,6 +1116,19 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
     })
   }));
 
+  // Discord
+  calls.push(fetch(V1 + '/config/discord', {
+    method: 'PUT', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      enabled: document.getElementById('cfg-dc-enabled').value === 'true',
+      token: document.getElementById('cfg-dc-token').value,
+      channel_id: document.getElementById('cfg-dc-channel').value,
+      allowed_users: document.getElementById('cfg-dc-users').value.split(/[\s,;]+/).filter(Boolean),
+      allow_disarm: document.getElementById('cfg-dc-disarm').value === 'true',
+      events: document.getElementById('cfg-dc-events').value,
+    })
+  }));
+
   // Alarme
   calls.push(fetch(V1 + '/config/alarm', {
     method: 'PUT', headers: {'Content-Type': 'application/json'},
@@ -1110,7 +1177,7 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
     }
     msg.className = 'msg success';
     msg.textContent = rebootRequired
-      ? 'Configuration sauvegardée. Redémarrez pour appliquer le broker MQTT.'
+      ? 'Configuration sauvegardée. Redémarrez pour appliquer les réglages MQTT et Discord.'
       : 'Configuration sauvegardée.';
     window.currentAlarmMode = document.getElementById('cfg-alarm-mode').value;
     upsideDownSaved = upsideDown.checked;
