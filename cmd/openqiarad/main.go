@@ -90,6 +90,8 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	go mdns.KeepJoined(ctx, "ssv0", logger)
+
 	if isSatellite() {
 		runSatellite(ctx, store, *webAddr, logger)
 		return
