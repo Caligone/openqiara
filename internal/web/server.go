@@ -465,7 +465,10 @@ func adminAuth(store *config.Store, cache *authCache, next http.Handler) http.Ha
 		}
 
 		user, pass, ok := r.BasicAuth()
-		if !ok || user != "admin" || !cache.check(cfg.Admin.PasswordHash, pass, cfg.Admin.CheckPassword) {
+		if !ok || user != "admin" || !cache.check(r.Context(), pass, func() (string, func(string) bool) {
+			admin := store.Get().Admin
+			return admin.PasswordHash, admin.CheckPassword
+		}) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="OpenQiara"`)
 			http.Error(w, "Authentification requise", http.StatusUnauthorized)
 			return

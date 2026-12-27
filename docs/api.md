@@ -59,6 +59,12 @@ $ curl -u admin:motdepasse http://camera/api/v1/status
 
 L'auth couvre tout le serveur, catch-all `410` compris.
 
+Un mot de passe que la caméra n'a pas encore vérifié prend environ 1 s, un
+seul à la fois. Après un mauvais, le suivant attend 1 s, puis 2, puis 4,
+jusqu'à 30 s, d'où qu'il vienne : la réponse arrive plus tard, sans code
+d'erreur particulier. Un client dont le mot de passe a déjà été accepté
+n'attend jamais, sauf après un redémarrage ou un changement de mot de passe.
+
 ## Appels depuis un navigateur
 
 Seule la page de la caméra peut piloter l'API depuis un navigateur : un ordre
