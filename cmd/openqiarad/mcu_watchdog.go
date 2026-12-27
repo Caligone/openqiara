@@ -1,10 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"os"
@@ -188,15 +189,36 @@ func (w *mcuWatchdog) bind(ctx context.Context) (*net.UDPConn, error) {
 // hlcamdRunning tells whether hlcamd runs, as watchdog_mcu checked it (a
 // ping on fbxbus there): the video pipeline, which openqiarad does not
 // start again.
-func hlcamdRunning() error {
-	entries, err := os.ReadDir("/proc")
+func hlcamdRunning() error { return processRunning(os.DirFS("/proc"), "hlcamd") }
+
+// processRunning looks for a live process of that name in proc. One that
+// died may stay there for good: hlcamd did, a thread stuck in the video
+// driver as it exited, and nothing but a reboot got rid of it (#139).
+func processRunning(proc fs.FS, name string) error {
+	entries, err := fs.ReadDir(proc, ".")
 	if err != nil {
 		return err
 	}
+	dead := false
 	for _, e := range entries {
-		if comm, err := os.ReadFile("/proc/" + e.Name() + "/comm"); err == nil && strings.TrimSpace(string(comm)) == "hlcamd" {
+		stat, err := fs.ReadFile(proc, e.Name()+"/stat")
+		if err != nil {
+			continue // not a process, or gone since
+		}
+		// pid (name) state …: the name may hold spaces and parentheses.
+		open, end := bytes.IndexByte(stat, '('), bytes.LastIndexByte(stat, ')')
+		if open < 0 || end < open || len(stat) < end+3 || string(stat[open+1:end]) != name {
+			continue
+		}
+		switch stat[end+2] {
+		case 'Z', 'X', 'x':
+			dead = true
+		default:
 			return nil
 		}
 	}
-	return errors.New("hlcamd is not running")
+	if dead {
+		return fmt.Errorf("%s died and cannot be started again", name)
+	}
+	return fmt.Errorf("%s is not running", name)
 }
