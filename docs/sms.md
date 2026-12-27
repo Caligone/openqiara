@@ -44,7 +44,7 @@ La raison du dernier échec est affichée à côté de **SMS** dans la web UI.
 
 | Réponse de Free | Sens |
 |---|---|
-| 400 | identifiant ou clé manquant |
+| 400 | demande incomplète |
 | 402 | trop de SMS en trop peu de temps |
 | 403 | identifiant ou clé incorrect, ou option non activée |
 | 500 | panne chez Free |

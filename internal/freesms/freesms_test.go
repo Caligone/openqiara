@@ -3,6 +3,7 @@ package freesms
 import (
 	"context"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -20,7 +21,8 @@ import (
 var ctx = context.Background()
 
 // fakeFree answers the given statuses in turn, then 200, and hands over the
-// requests.
+// requests. As the real one, it reads a POST in JSON only: anything else is
+// a 400.
 func fakeFree(t *testing.T, statuses ...int) (string, chan url.Values) {
 	got := make(chan url.Values, 50)
 	answers := make(chan int, len(statuses))
@@ -31,8 +33,14 @@ func fakeFree(t *testing.T, statuses ...int) (string, chan url.Values) {
 		if r.Method != http.MethodPost || r.URL.RawQuery != "" {
 			t.Errorf("%s %s: the key must stay out of the URL", r.Method, r.URL)
 		}
-		_ = r.ParseForm()
-		got <- r.PostForm
+		var body map[string]string
+		if r.Header.Get("Content-Type") != "application/json" || json.NewDecoder(r.Body).Decode(&body) != nil ||
+			body["user"] == "" || body["pass"] == "" || body["msg"] == "" {
+			t.Errorf("Free would answer 400 to %s %v", r.Header.Get("Content-Type"), body)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		got <- url.Values{"user": {body["user"]}, "pass": {body["pass"]}, "msg": {body["msg"]}}
 		select {
 		case s := <-answers:
 			w.WriteHeader(s)
@@ -78,7 +86,7 @@ func none(t *testing.T, got chan url.Values) {
 }
 
 func TestAnswers(t *testing.T) {
-	for status, want := range map[int]error{200: nil, 400: ErrMissing, 402: ErrTooMany, 403: ErrRefused, 500: ErrServer, 302: ErrServer} {
+	for status, want := range map[int]error{200: nil, 400: ErrRequest, 402: ErrTooMany, 403: ErrRefused, 500: ErrServer, 302: ErrServer} {
 		u, got := fakeFree(t, status)
 		s := newSender(t, config.SMSConfig{}, u)
 		if err := s.Test(ctx); !errors.Is(err, want) || (err == nil) != (s.Error() == "") {

@@ -4,15 +4,16 @@
 package freesms
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -35,9 +36,10 @@ const (
 	alarmStaleAfter = 24 * time.Hour
 )
 
-// What Free answers, but for a success.
+// Why an SMS did not go.
 var (
 	ErrMissing  = errors.New("identifiant ou clé Free Mobile manquant")
+	ErrRequest  = errors.New("demande incomplète, selon Free (HTTP 400)")
 	ErrTooMany  = errors.New("trop de SMS envoyés en trop peu de temps")
 	ErrRefused  = errors.New("refusé par Free : identifiant ou clé incorrect, ou option non activée dans l'Espace Abonné")
 	ErrServer   = errors.New("erreur du serveur de Free")
@@ -127,12 +129,17 @@ func (s *Sender) Send(ctx context.Context, text string) error {
 		text = string(r[:maxRunes-3]) + "..."
 	}
 	// In the body, not in the URL: Go's errors, and proxies, tell URLs.
-	form := url.Values{"user": {cfg.User}, "pass": {cfg.Pass}, "msg": {text}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, strings.NewReader(form.Encode()))
+	// And in JSON: to a form, Free answers 400 as if it were empty, whatever
+	// its documentation says (tried 2026-12-27).
+	body, err := json.Marshal(map[string]string{"user": cfg.User, "pass": cfg.Pass, "msg": text})
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
 	resp, err := s.client().Do(req)
 	if err != nil {
 		return fmt.Errorf("%w (%v)", ErrNoAnswer, err)
@@ -143,7 +150,7 @@ func (s *Sender) Send(ctx context.Context, text string) error {
 	case http.StatusOK:
 		return nil
 	case http.StatusBadRequest:
-		return ErrMissing
+		return ErrRequest
 	case http.StatusPaymentRequired:
 		return ErrTooMany
 	case http.StatusForbidden:
@@ -342,7 +349,7 @@ func (s *Sender) deliver(ctx context.Context, n note) {
 			s.log.Info("sms: sent", "alarm", n.alarm)
 			return
 		}
-		if errors.Is(err, ErrMissing) || errors.Is(err, ErrRefused) {
+		if errors.Is(err, ErrMissing) || errors.Is(err, ErrRequest) || errors.Is(err, ErrRefused) {
 			s.log.Error("sms: refused", "error", err)
 			return
 		}
