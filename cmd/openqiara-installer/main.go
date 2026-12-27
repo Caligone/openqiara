@@ -6,8 +6,7 @@
 // webkit2gtk), no browser. The card is saved before anything is written,
 // then patched with the latest openqiarad release.
 //
-// Card readers are listed on macOS for now; -image points at an image of a
-// card, which stands for one.
+// -image points at an image of a card, which stands for a card reader's.
 package main
 
 import (

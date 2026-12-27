@@ -182,6 +182,7 @@ func syncCard(card Card) {
 	if s, ok := card.(interface{ Sync() error }); ok {
 		_ = s.Sync() // raw devices without a cache refuse it: nothing to flush
 	}
+	dropCache(card)
 }
 
 // writeBack writes b to the card at off, then reads it back.
