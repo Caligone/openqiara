@@ -2243,6 +2243,52 @@
         }
       }
     },
+    "/stream/live.mp4": {
+      "get": {
+        "tags": [
+          "Événements"
+        ],
+        "summary": "Regarder la caméra en direct (MP4)",
+        "operationId": "getLiveMP4",
+        "description": "MP4 fragmenté sans fin (H.264 1080p + AAC-LC), un fragment toutes les 0,5 s : le flux de la web UI et de VLC (docs/video.md). Les codecs sont dans le `Content-Type`. La réponse se termine si l'encodeur vidéo redémarre : redemander.",
+        "responses": {
+          "200": {
+            "description": "Le flux, jusqu'au départ du lecteur.",
+            "content": {
+              "video/mp4": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "description": "Vidéo demandée hors du réseau de la maison, sans le réglage `remote_video`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Aucune image en 25 s (clapet fermé), ou déjà 4 spectateurs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/stream/{file}": {
       "get": {
         "tags": [
@@ -2294,7 +2340,7 @@
             }
           },
           "503": {
-            "description": "Aucune image en 10 s (clapet fermé).",
+            "description": "Aucune image en 25 s (clapet fermé).",
             "content": {
               "application/json": {
                 "schema": {
@@ -2377,7 +2423,7 @@
             }
           },
           "503": {
-            "description": "Aucune image en 10 s (clapet fermé).",
+            "description": "Aucune image en 25 s (clapet fermé).",
             "content": {
               "application/json": {
                 "schema": {
