@@ -4,16 +4,15 @@
 package freesms
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -128,20 +127,19 @@ func (s *Sender) Send(ctx context.Context, text string) error {
 	if r := []rune(text); len(r) > maxRunes {
 		text = string(r[:maxRunes-3]) + "..."
 	}
-	// In the body, not in the URL: Go's errors, and proxies, tell URLs.
-	// And in JSON: to a form, Free answers 400 as if it were empty, whatever
-	// its documentation says (tried 2026-12-27).
-	body, err := json.Marshal(map[string]string{"user": cfg.User, "pass": cfg.Pass, "msg": text})
+	// In the URL, the only way that keeps the accents: Free loses them from a
+	// JSON POST, and answers 400 to a form (both tried 2026-12-27).
+	query := url.Values{"user": {cfg.User}, "pass": {cfg.Pass}, "msg": {text}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url+"?"+strings.ReplaceAll(query, "+", "%20"), nil)
 	if err != nil {
-		return err
+		return ErrRequest // err tells the URL, and the key with it
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
 	resp, err := s.client().Do(req)
 	if err != nil {
+		var withURL *url.Error // the same
+		if errors.As(err, &withURL) {
+			err = withURL.Err
+		}
 		return fmt.Errorf("%w (%v)", ErrNoAnswer, err)
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))

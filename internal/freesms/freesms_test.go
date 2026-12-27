@@ -3,7 +3,6 @@ package freesms
 import (
 	"context"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -21,8 +20,8 @@ import (
 var ctx = context.Background()
 
 // fakeFree answers the given statuses in turn, then 200, and hands over the
-// requests. As the real one, it reads a POST in JSON only: anything else is
-// a 400.
+// requests. The real one reads the URL, in percent-encoded UTF-8: it loses
+// the accents of a JSON POST, and does not read a form.
 func fakeFree(t *testing.T, statuses ...int) (string, chan url.Values) {
 	got := make(chan url.Values, 50)
 	answers := make(chan int, len(statuses))
@@ -30,17 +29,11 @@ func fakeFree(t *testing.T, statuses ...int) (string, chan url.Values) {
 		answers <- s
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.RawQuery != "" {
-			t.Errorf("%s %s: the key must stay out of the URL", r.Method, r.URL)
+		q := r.URL.Query()
+		if r.Method != http.MethodGet || q.Get("user") == "" || q.Get("pass") == "" || q.Get("msg") == "" || strings.Contains(r.URL.RawQuery, "+") {
+			t.Errorf("not what Free reads: %s %s", r.Method, r.URL)
 		}
-		var body map[string]string
-		if r.Header.Get("Content-Type") != "application/json" || json.NewDecoder(r.Body).Decode(&body) != nil ||
-			body["user"] == "" || body["pass"] == "" || body["msg"] == "" {
-			t.Errorf("Free would answer 400 to %s %v", r.Header.Get("Content-Type"), body)
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		got <- url.Values{"user": {body["user"]}, "pass": {body["pass"]}, "msg": {body["msg"]}}
+		got <- q
 		select {
 		case s := <-answers:
 			w.WriteHeader(s)
@@ -95,12 +88,28 @@ func TestAnswers(t *testing.T) {
 		next(t, got)
 	}
 	s := newSender(t, config.SMSConfig{}, "http://127.0.0.1:1")
-	if err := s.Test(ctx); !errors.Is(err, ErrNoAnswer) || strings.Contains(err.Error(), "s3cret") {
-		t.Errorf("no server: %v", err)
+	// The URL holds the key: no error may tell it, they are shown and logged.
+	for _, bad := range []string{"http://127.0.0.1:1", "http://bad host", "nothing://x"} {
+		s.url = bad
+		if err := s.Test(ctx); err == nil || strings.Contains(err.Error(), "s3cret") || strings.Contains(err.Error(), "12345678") {
+			t.Errorf("%s: %v", bad, err)
+		}
 	}
 	s.SetConfig(config.SMSConfig{User: "12345678"})
 	if err := s.Test(ctx); !errors.Is(err, ErrMissing) {
 		t.Errorf("no key: %v", err)
+	}
+}
+
+func TestEncoding(t *testing.T) {
+	u, got := fakeFree(t)
+	s := newSender(t, config.SMSConfig{}, u)
+	const text = "Porte d'entrée & garage + 50 % : ça a été forcé, être à côté"
+	if err := s.Send(ctx, text); err != nil {
+		t.Fatal(err)
+	}
+	if m := next(t, got); m != text {
+		t.Errorf("got %q", m)
 	}
 }
 
