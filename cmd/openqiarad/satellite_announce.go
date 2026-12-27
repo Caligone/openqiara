@@ -87,7 +87,7 @@ func (a *announcer) save(l satellite.Link) error {
 }
 
 func (a *announcer) announce(ctx context.Context, l satellite.Link) error {
-	body, err := json.Marshal(satellite.Announce{Version: BuildInfo()})
+	body, err := json.Marshal(satellite.Announce{Version: BuildInfo(), ShutterOpen: !a.store.Get().ShutterClosed})
 	if err != nil {
 		return err
 	}

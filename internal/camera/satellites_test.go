@@ -34,8 +34,8 @@ func TestSatelliteLink(t *testing.T) {
 	if _, ok := c.AnnounceSatellite("", "192.0.2.2", satellite.Announce{}); ok {
 		t.Error("announced without a key")
 	}
-	id, ok := c.AnnounceSatellite(l.Key.String(), "192.0.2.2", satellite.Announce{Version: "v1"})
-	if s := nextEvent(t, c).Sensor; !ok || id != 30 || s.Host != "192.0.2.2" || s.Version != "v1" {
+	id, ok := c.AnnounceSatellite(l.Key.String(), "192.0.2.2", satellite.Announce{Version: "v1", ShutterOpen: true})
+	if s := nextEvent(t, c).Sensor; !ok || id != 30 || s.Host != "192.0.2.2" || s.Version != "v1" || s.ShutterOpen == nil || !*s.ShutterOpen {
 		t.Errorf("announced: %d %v %+v", id, ok, s)
 	}
 	link(time.Now())

@@ -3533,6 +3533,9 @@
         "properties": {
           "version": {
             "type": "string"
+          },
+          "shutter_open": {
+            "type": "boolean"
           }
         }
       },

@@ -64,6 +64,8 @@ func ParseLink(b []byte) (Link, error) {
 // Announce is what a satellite tells its hub.
 type Announce struct {
 	Version string `json:"version"`
+	// ShutterOpen: the radio tells each move, but not a hub that was down.
+	ShutterOpen bool `json:"shutter_open"`
 }
 
 // Settings is what a satellite shares with its hub.

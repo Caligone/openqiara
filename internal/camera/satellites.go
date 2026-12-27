@@ -96,8 +96,12 @@ func (c *RadioClient) AnnounceSatellite(key, host string, a satellite.Announce) 
 	c.heard[id] = now
 	s.LastSeen = now.Unix()
 	s.Reachable, s.Host, s.Version = true, host, a.Version
+	moved := s.ShutterOpen == nil || *s.ShutterOpen != a.ShutterOpen
+	if moved {
+		s.ShutterOpen = &a.ShutterOpen
+	}
 	c.sensors[id] = s
-	if s.Host != before.Host || s.Version != before.Version || !before.Reachable {
+	if moved || s.Host != before.Host || s.Version != before.Version || !before.Reachable {
 		c.log.Info("satellite: announced itself", "id", id, "host", host, "version", a.Version)
 		c.emit(s)
 	}
