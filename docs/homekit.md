@@ -39,6 +39,7 @@ Capteurs → Core → Publisher MQTT    → HA (MQTT)
 3. Sur iPhone : Maison → Ajouter un accessoire → Code manuel → `001-02-003`
 4. Le bridge "OpenQiara" apparaît avec tous les capteurs
 5. Ajouter de même la caméra (accessoire séparé, **même code**) : elle n'est pas dans le bridge, car derrière un bridge le concentrateur n'ouvre jamais l'enregistrement HKSV
+6. Une caméra en plus s'ajoute pareil : elle publie elle-même son accessoire, avec le même code
 
 **Mise à jour depuis la rc.18 ou avant** : la caméra était dans le bridge. Elle en disparaît (pièce, scènes et automatisations liées à supprimer ou refaire), et doit être ajoutée comme nouvel accessoire, avec le même code. Côté HA, l'entité HomeKit Controller de la caméra change aussi.
 

@@ -34,8 +34,8 @@ func TestSatelliteLink(t *testing.T) {
 	if _, ok := c.AnnounceSatellite("", "192.0.2.2", satellite.Announce{}); ok {
 		t.Error("announced without a key")
 	}
-	id, ok := c.AnnounceSatellite(l.Key.String(), "192.0.2.2", satellite.Announce{Version: "v1", ShutterOpen: true})
-	if s := nextEvent(t, c).Sensor; !ok || id != 30 || s.Host != "192.0.2.2" || s.Version != "v1" || s.ShutterOpen == nil || !*s.ShutterOpen {
+	id, ok := c.AnnounceSatellite(l.Key.String(), "192.0.2.2", satellite.Announce{Version: "v1", ShutterOpen: true, Human: true})
+	if s := nextEvent(t, c).Sensor; !ok || id != 30 || s.Host != "192.0.2.2" || s.Version != "v1" || s.ShutterOpen == nil || !*s.ShutterOpen || s.Human == nil || !*s.Human {
 		t.Errorf("announced: %d %v %+v", id, ok, s)
 	}
 	link(time.Now())
@@ -44,7 +44,7 @@ func TestSatelliteLink(t *testing.T) {
 	if again, err := satellite.ParseLink(mcu.sent(t).Payload); err != nil || again != l {
 		t.Errorf("link again %+v %v, want %+v", again, err, l)
 	}
-	if s := nextEvent(t, c).Sensor; s.Host != "" {
+	if s := nextEvent(t, c).Sensor; s.Host != "" || s.Human == nil || *s.Human {
 		t.Errorf("host kept once quiet: %+v", s)
 	}
 }

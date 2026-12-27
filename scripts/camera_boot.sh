@@ -173,12 +173,26 @@ fi
 # to prevent respawn.
 # fbxupstart starts hlcamd once charmux runs, which waits for the MCU: late
 # when its firmware is being written (new card, new role). Stopped before
-# that, hlcamd would come back and keep the video input from ours.
+# that, hlcamd would come back and keep the video input from ours. Killed
+# while it sets that input up, a second after its start, it froze the whole
+# camera, which then had to be unplugged (twice on 2026-12-27): wait until
+# it has run for 15 s.
+proc_age() { # pid: seconds since it started, empty once gone
+    _start=$(cut -d' ' -f22 "/proc/$1/stat" 2>/dev/null)
+    [ -n "$_start" ] && echo $(($(cut -d. -f1 /proc/uptime) - _start / 100))
+}
 for i in $(seq 1 60); do
     pidof charmux >/dev/null && break
     sleep 1
 done
-sleep 1
+for i in $(seq 1 30); do
+    pid=$(pidof hlcamd | cut -d' ' -f1)
+    age=$([ -n "$pid" ] && proc_age "$pid")
+    [ "${age:-0}" -ge 15 ] && break
+    # Not started 10 s after charmux: it will not.
+    [ -z "$pid" ] && [ "$i" -gt 10 ] && break
+    sleep 1
+done
 fbxupstartctl stop hlsystem 2>/dev/null
 fbxupstartctl stop hls-720p 2>/dev/null
 fbxupstartctl stop hls-360p 2>/dev/null

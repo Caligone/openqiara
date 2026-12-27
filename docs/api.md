@@ -130,6 +130,7 @@ Absent pour les autres capteurs, dont on ne sait pas si ce seuil leur
 convient, et pour une sirène qui n'a pas encore envoyé de niveau.
 
 Une caméra en plus est un capteur de type `CAM` : `shutter_open` (clapet),
+`human` et `pet` (une personne, un animal en vue),
 `host` (l'adresse où elle sert elle-même sa vidéo, sur
 `/stream/index.m3u8`) et `version`. `host` est absent tant qu'elle ne s'est
 pas annoncée sur le réseau.
@@ -241,6 +242,11 @@ défaut) : check toutes les 6 h, le premier 10 min après le démarrage, et
 install seulement alarme désarmée, d'une release plus récente (jamais de
 retour à une version antérieure). Toute install OTA, manuelle comprise,
 attend que l'alarme soit désarmée pour rebooter (état inconnu compris).
+
+Une caméra en plus suit la version du hub : une fois la mise à jour de
+celui-ci adoptée (essai compris), elle installe la même, avec le même essai
+et le même retour arrière, et redémarre alarme désarmée. Rien à faire pour
+elle dans l'UI.
 
 Seules les 30 dernières releases servent à juger « plus récente » : une
 caméra plus en retard que ça n'est plus mise à jour automatiquement.

@@ -27,6 +27,9 @@ type announced struct {
 // announce itself: just paired, or the hub's address changed. It also drops
 // the address of those gone quiet. Called with mu held.
 func (c *RadioClient) linkSatellites(now time.Time) {
+	if c.pairing != nil && !isClosed(c.pairing.done) {
+		return // the MCU is on the pairing channel
+	}
 	for _, id := range slices.Sorted(maps.Keys(c.nodes)) {
 		n := c.nodes[id]
 		if n.Model != radio.CAM {
@@ -40,6 +43,8 @@ func (c *RadioClient) linkSatellites(now time.Time) {
 			c.log.Warn("satellite: no longer announces itself", "id", id, "host", a.host)
 			s := c.sensors[id]
 			s.Host, s.Version = "", ""
+			setBool(&s.Human, false) // or it would stay in sight for good
+			setBool(&s.Pet, false)
 			c.sensors[id] = s
 			c.emit(s)
 		}
@@ -96,16 +101,26 @@ func (c *RadioClient) AnnounceSatellite(key, host string, a satellite.Announce) 
 	c.heard[id] = now
 	s.LastSeen = now.Unix()
 	s.Reachable, s.Host, s.Version = true, host, a.Version
-	moved := s.ShutterOpen == nil || *s.ShutterOpen != a.ShutterOpen
-	if moved {
-		s.ShutterOpen = &a.ShutterOpen
-	}
+	changed := setBool(&s.ShutterOpen, a.ShutterOpen)
+	changed = setBool(&s.Human, a.Human) || changed
+	changed = setBool(&s.Pet, a.Pet) || changed
 	c.sensors[id] = s
-	if moved || s.Host != before.Host || s.Version != before.Version || !before.Reachable {
-		c.log.Info("satellite: announced itself", "id", id, "host", host, "version", a.Version)
+	if changed || s.Host != before.Host || s.Version != before.Version || !before.Reachable {
+		if s.Host != before.Host || s.Version != before.Version {
+			c.log.Info("satellite: announced itself", "id", id, "host", host, "version", a.Version)
+		}
 		c.emit(s)
 	}
 	return id, true
+}
+
+// setBool points p at v; false when it held v already, its pointer kept.
+func setBool(p **bool, v bool) bool {
+	if *p != nil && **p == v {
+		return false
+	}
+	*p = &v
+	return true
 }
 
 // SetSatelliteShutter asks a satellite camera to move its privacy shutter,

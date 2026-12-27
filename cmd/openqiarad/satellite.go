@@ -19,6 +19,7 @@ import (
 	"github.com/caligone/openqiara/internal/hlevents"
 	"github.com/caligone/openqiara/internal/hlsserver"
 	"github.com/caligone/openqiara/internal/mediahub"
+	"github.com/caligone/openqiara/internal/ota"
 	"github.com/caligone/openqiara/internal/publisher"
 	"github.com/caligone/openqiara/internal/satellite"
 	"github.com/caligone/openqiara/internal/web"
@@ -68,13 +69,20 @@ func runSatellite(ctx context.Context, store *config.Store, webAddr string, logg
 		}
 	}}
 	go shutter.run(ctx)
+	motion := func(bool) {}
 	if hk := store.Get().HomeKit; hk.Enabled && hk.Camera.Enabled {
-		startSatelliteHomeKit(ctx, hk, hub, logger)
+		if cam := startSatelliteHomeKit(ctx, hk, hub, logger); cam != nil {
+			motion = cam.SetMotion
+		}
 	}
 	ctx, restart := context.WithCancel(ctx)
 	defer restart()
 	announcer := &announcer{path: satelliteMarker, store: store, log: logger, links: shutter.links,
-		client: &http.Client{Timeout: 10 * time.Second}, restart: restart}
+		client: &http.Client{Timeout: 10 * time.Second}, restart: restart, changed: make(chan struct{}, 1)}
+	_, installer := newUpdater(func() bool { return !announcer.mayReboot.Load() }, logger)
+	announcer.install = func(tag string) error { return installer.Start(ctx, tag) }
+	go ota.ConfirmTrial(ctx, hlcamdRunning, logger)
+	go serveEventCollector(ctx, hlevents.NewDispatcher(logger, announcer.detections(motion), 30*time.Second), logger)
 	go announcer.run(ctx)
 
 	mux := http.NewServeMux()
@@ -100,29 +108,27 @@ func runSatellite(ctx context.Context, store *config.Store, webAddr string, logg
 
 // startSatelliteHomeKit publishes this camera in HomeKit, as the hub does
 // its own: a standalone accessory, the only kind HomeKit Secure Video
-// records, with its video and detections straight from here.
-func startSatelliteHomeKit(ctx context.Context, hk config.HomeKitConfig, hub *mediahub.Hub, logger *slog.Logger) {
+// records, with its video straight from here. nil if it failed.
+func startSatelliteHomeKit(ctx context.Context, hk config.HomeKitConfig, hub *mediahub.Hub, logger *slog.Logger) *publisher.HomeKitCamera {
 	pub := publisher.NewHomeKitPublisher(publisher.HomeKitConfig{
 		Pin:    hk.Pin,
 		Camera: publisher.CameraConfig{Enabled: true, Name: hk.Camera.Name},
 	}, logger)
+	if err := ownHomeKit(homeKitDir, ownMAC()); err != nil {
+		logger.Warn("satellite: HomeKit identity not marked as this camera's", "error", err)
+	}
 	if err := pub.StartCamera(ctx); err != nil {
 		logger.Error("satellite: HomeKit failed to start", "error", err)
-		return
+		return nil
 	}
 	pub.Camera().SetMediaHub(hub)
-	motion := &inSight{set: pub.Camera().SetMotion}
-	go serveEventCollector(ctx, hlevents.NewDispatcher(logger, func(det hlevents.Detection) {
-		if det.Class == hlevents.IVClassHuman || det.Class == hlevents.IVClassPet {
-			motion.handle(det)
-		}
-	}, 30*time.Second), logger)
+	return pub.Camera()
 }
 
 // satelliteShutter moves this camera's privacy shutter. Only Linux can: the
 // MCU closes it when it starts, and passes the hub's orders on to Linux
-// rather than obey them (RE 2026-12-27). It tells the
-// hub each time the shutter moves.
+// rather than obey them (RE 2026-12-27). It tells the hub each time the
+// shutter moves.
 type satelliteShutter struct {
 	store *config.Store
 	log   *slog.Logger
@@ -229,6 +235,7 @@ func becomeSatellite(ctx context.Context, logger *slog.Logger) {
 		<-ctx.Done()
 		return
 	}
+	dropForeignHomeKit(homeKitDir, ownMAC(), logger)
 	if err := os.Remove("/data/bridge"); err != nil {
 		logger.Error("satellite: removing /data/bridge failed", "error", err)
 		<-ctx.Done()

@@ -2478,6 +2478,14 @@
             "type": "boolean",
             "description": "CAM : clapet ouvert. Absent tant que la caméra ne l'a pas dit, et sur les autres types."
           },
+          "human": {
+            "type": "boolean",
+            "description": "CAM : une personne est en vue. Absent tant que la caméra ne s'est pas annoncée, et sur les autres types."
+          },
+          "pet": {
+            "type": "boolean",
+            "description": "CAM : un animal est en vue. Mêmes règles que `human`."
+          },
           "host": {
             "type": "string",
             "description": "CAM : adresse à laquelle elle sert sa vidéo (`http://<host>/stream/index.m3u8`). Absente tant qu'elle ne s'est pas annoncée.",
@@ -3536,6 +3544,12 @@
           },
           "shutter_open": {
             "type": "boolean"
+          },
+          "human": {
+            "type": "boolean"
+          },
+          "pet": {
+            "type": "boolean"
           }
         }
       },
@@ -3557,6 +3571,14 @@
           },
           "admin_password_hash": {
             "type": "string"
+          },
+          "release": {
+            "type": "string",
+            "description": "Release à installer : celle du hub, absente tant qu'il est lui-même en essai."
+          },
+          "may_reboot": {
+            "type": "boolean",
+            "description": "L'alarme est désarmée : la caméra peut redémarrer pour l'installer."
           }
         }
       }

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -67,6 +69,10 @@ type HAPublisher struct {
 	log     *slog.Logger
 	sensors []camera.Sensor // remembered for re-publish on (re)connect
 	cfg     Config          // remembered so the watchdog can rebuild the client
+
+	// satellites are the satellite cameras whose entities were created since
+	// the start.
+	satellites map[int]bool
 
 	// onConnect is invoked after discovery is (re)published on every successful
 	// connection, letting the caller refresh live state (sensor/alarm). May be nil.
@@ -285,12 +291,15 @@ func (p *HAPublisher) republishDiscovery(ctx context.Context) {
 
 // PublishShutterState publishes the shutter state to MQTT.
 func (p *HAPublisher) PublishShutterState(ctx context.Context, open bool) error {
-	state := "closed"
-	if open {
-		state = "open"
-	}
-	payload, _ := json.Marshal(map[string]string{"state": state})
+	payload, _ := json.Marshal(map[string]string{"state": shutterState(open)})
 	return p.publish(ctx, p.prefix+"/shutter/state", payload, true)
+}
+
+func shutterState(open bool) string {
+	if open {
+		return "open"
+	}
+	return "closed"
 }
 
 // PublishIVDiscovery publishes the auto-discovery config for the two IV
@@ -402,13 +411,42 @@ func (p *HAPublisher) SetupShutterCommandHandler(callback func(open bool), logge
 	})
 }
 
+// SetupSatelliteShutterHandler subscribes to the shutter commands of every
+// satellite camera, those paired later included.
+func (p *HAPublisher) SetupSatelliteShutterHandler(callback func(sensorID int, open bool)) {
+	p.subscribe(p.prefix+"/camera/+/shutter/set", 1, func(_ mqtt.Client, msg mqtt.Message) {
+		if id, open, ok := satelliteShutterCommand(p.prefix, msg.Topic(), string(msg.Payload())); ok {
+			callback(id, open)
+		}
+	})
+}
+
+func satelliteShutterCommand(prefix, topic, payload string) (id int, open, ok bool) {
+	s, found := strings.CutPrefix(topic, prefix+"/camera/")
+	s, cut := strings.CutSuffix(s, "/shutter/set")
+	id, err := strconv.Atoi(s)
+	if !found || !cut || err != nil || (payload != "open" && payload != "closed") {
+		return 0, false, false
+	}
+	return id, payload == "open", true
+}
+
 // PublishState sends a sensor state update to MQTT.
 func (p *HAPublisher) PublishState(ctx context.Context, sensor camera.Sensor) error {
-	if sensor.Type == "CAM" {
-		return nil // a satellite camera has no entity yet (#96)
-	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if sensor.Type == "CAM" && !p.satellites[sensor.ID] {
+		// Paired since the start: p.sensors does not have it.
+		for _, extra := range BuildExtraDiscoveryTopics(p.prefix, sensor) {
+			if err := p.publish(ctx, extra.Topic, extra.Payload, retained); err != nil {
+				return err
+			}
+		}
+		if p.satellites == nil {
+			p.satellites = map[int]bool{}
+		}
+		p.satellites[sensor.ID] = true
+	}
 
 	payload, err := marshalState(sensor)
 	if err != nil {
@@ -475,6 +513,10 @@ func (p *HAPublisher) RemoveDiscovery(ctx context.Context, sensorID int) error {
 	_ = p.publish(ctx, batteryTopic(sensorID), []byte{}, retained)
 	_ = p.publish(ctx, temperatureTopic(sensorID), []byte{}, retained)
 	_ = p.publish(ctx, batteryLowTopic(sensorID), []byte{}, retained)
+	for _, e := range satelliteEntities(p.prefix, camera.Sensor{ID: sensorID, Type: "CAM"}) {
+		_ = p.publish(ctx, e.Topic, []byte{}, retained)
+	}
+	delete(p.satellites, sensorID)
 	// Also clear the state topic
 	_ = p.publish(ctx, fmt.Sprintf("%s/sensor/%d/state", p.prefix, sensorID), []byte{}, retained)
 	return nil
@@ -577,6 +619,12 @@ func marshalState(s camera.Sensor) ([]byte, error) {
 		v = srnState{Active: s.SirenState == "alert", State: s.SirenState, Battery: s.Battery, BatteryLow: s.BatteryLow, Reachable: s.Reachable, Temperature: s.Temperature}
 	case "KPD":
 		v = kpdState{Battery: s.Battery, Reachable: s.Reachable, Temperature: s.Temperature}
+	case "CAM":
+		c := camState{Human: s.Human, Pet: s.Pet, Reachable: s.Reachable, Host: s.Host, Version: s.Version}
+		if s.ShutterOpen != nil {
+			c.Shutter = shutterState(*s.ShutterOpen)
+		}
+		v = c
 	default:
 		return nil, fmt.Errorf("unknown sensor type: %s", s.Type)
 	}

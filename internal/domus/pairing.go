@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 )
 
 // Pairing opcodes on the CTRL channel.
@@ -17,6 +18,14 @@ const (
 	opPairChallenge = 0x1f
 	opPairConfirm   = 0x1c
 	opPairResult    = 0x1e
+)
+
+// callFor is how long the MCU calls for a sensor before Pair starts it again.
+// It answered a stop at 120 s (hardware, 2026-12-27), and no longer at 235 s.
+// minCall is the shortest call that is worth another.
+var (
+	callFor = 100 * time.Second
+	minCall = 5 * time.Second
 )
 
 // PairingResult is what the MCU and the sensor agreed on.
@@ -35,16 +44,22 @@ type MCU interface {
 // Pair adds a sensor to the MCU's radio network with fbxhome's CTRL
 // handshake, as captured in dws_repair_2026-05-16.pcap:
 //
-//  1. START_PAIRING (0x15), once.
+//  1. START_PAIRING (0x15).
 //  2. Beacon (0x17) of the sensor put in pairing mode → pair request
 //     (0x1a) with the vendor key matching the beacon.
 //  3. Challenge (0x1f) → confirm (0x1c).
 //  4. Result (0x1e) with the address, then the MCU's stop (0x16).
 //
-// Nothing more: the GetInfo/GetNet warm-up, the second 0x15 and the echo
-// of the MCU's 0x16 came from trials in April 2026, not from fbxhome, and
-// after that echo the MCU no longer answered CTRL until a reboot (seen
-// live 2026-10-05). The pairing persists without them.
+// Nothing more: the GetInfo/GetNet warm-up and the echo of the MCU's 0x16
+// came from trials in April 2026, not from fbxhome. The pairing persists
+// without them.
+//
+// The MCU calls for sensors 60 times (RE 2026-12-27, ctrl FUN_00014414),
+// for more than 2 min and less than 4, then stops by itself. A 0x16 sent
+// after that, as an echo or to give up, and it no longer answers CTRL until
+// a reboot (seen live 2026-10-05 and 2026-12-27). So a longer wait stops it
+// while it still calls, every callFor, and starts it again; and nothing
+// stops it twice.
 //
 // frames carries the CTRL frames the MCU sends meanwhile. addr is the
 // address to give the sensor: the MCU assigns it as is
@@ -59,6 +74,26 @@ func Pair(ctx context.Context, mcu MCU, frames <-chan []byte, keys []VendorKey, 
 		return nil, fmt.Errorf("pairing: start: %w", err)
 	}
 	log.Info("pairing: waiting for a sensor in pairing mode", "addr", addr)
+	calling, started := true, time.Now()
+	// giveUp takes the MCU out of pairing mode, unless it left it already.
+	giveUp := func(cause error) error {
+		if calling {
+			_ = mcu.SendRawCTRL([]byte{opStopPairing})
+		}
+		return cause
+	}
+	restart := func() error {
+		if time.Since(started) < minCall {
+			return errors.New("pairing: the MCU does not stay in pairing mode")
+		}
+		if err := mcu.SendRawCTRL(start); err != nil {
+			return fmt.Errorf("pairing: start again: %w", err)
+		}
+		calling, started = true, time.Now()
+		return nil
+	}
+	tick := time.NewTicker(callFor)
+	defer tick.Stop()
 
 	var res PairingResult
 	matched := false
@@ -66,7 +101,21 @@ func Pair(ctx context.Context, mcu MCU, frames <-chan []byte, keys []VendorKey, 
 		var f []byte
 		select {
 		case <-ctx.Done():
-			return nil, stop(mcu, ctx.Err())
+			return nil, giveUp(ctx.Err())
+		case <-tick.C:
+			switch {
+			case matched:
+			case calling: // its answer, 0x16, starts it again
+				calling = false
+				if err := mcu.SendRawCTRL([]byte{opStopPairing}); err != nil {
+					return nil, fmt.Errorf("pairing: stop: %w", err)
+				}
+			default: // no answer to the stop
+				if err := restart(); err != nil {
+					return nil, err
+				}
+			}
+			continue
 		case f = <-frames:
 		}
 		if len(f) == 0 {
@@ -96,7 +145,13 @@ func Pair(ctx context.Context, mcu MCU, frames <-chan []byte, keys []VendorKey, 
 			reply = append([]byte{opPairConfirm}, res.DeviceUID[:]...)
 		case op == opPairResult && matched && len(f) >= 10:
 			res.Address = f[9]
-		case op == opStopPairing && matched:
+		case op == opStopPairing && !matched:
+			// Stopped, by itself or as asked above.
+			calling = false
+			if err := restart(); err != nil {
+				return nil, err
+			}
+		case op == opStopPairing:
 			if res.Address == 0 {
 				return nil, errors.New("pairing: the MCU stopped before assigning an address")
 			}
@@ -105,16 +160,10 @@ func Pair(ctx context.Context, mcu MCU, frames <-chan []byte, keys []VendorKey, 
 		}
 		if reply != nil {
 			if err := mcu.SendRawCTRL(reply); err != nil {
-				return nil, stop(mcu, fmt.Errorf("pairing: send 0x%02x: %w", reply[0], err))
+				return nil, giveUp(fmt.Errorf("pairing: send 0x%02x: %w", reply[0], err))
 			}
 		}
 	}
-}
-
-// stop takes the MCU out of pairing mode when the pairing is given up.
-func stop(mcu MCU, cause error) error {
-	_ = mcu.SendRawCTRL([]byte{opStopPairing})
-	return cause
 }
 
 func trimNull(b []byte) []byte {

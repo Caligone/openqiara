@@ -66,6 +66,9 @@ type Announce struct {
 	Version string `json:"version"`
 	// ShutterOpen: the radio tells each move, but not a hub that was down.
 	ShutterOpen bool `json:"shutter_open"`
+	// Human and Pet: one is in sight. A change is announced at once.
+	Human bool `json:"human"`
+	Pet   bool `json:"pet"`
 }
 
 // Settings is what a satellite shares with its hub.
@@ -76,4 +79,9 @@ type Settings struct {
 	// AdminPasswordHash protects the satellite's video as the hub's; empty,
 	// no password.
 	AdminPasswordHash string `json:"admin_password_hash,omitempty"`
+	// Release is the one the hub runs, for the satellite to install: ""
+	// while the hub tries it itself, or runs a local build. MayReboot: the
+	// alarm is disarmed.
+	Release   string `json:"release,omitempty"`
+	MayReboot bool   `json:"may_reboot"`
 }

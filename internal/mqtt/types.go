@@ -75,6 +75,17 @@ type srnState struct {
 	Temperature *int   `json:"temperature,omitempty"` // °C, absent until reported
 }
 
+// camState is the MQTT state payload of a satellite camera (#96). Shutter,
+// Human and Pet are absent until it tells.
+type camState struct {
+	Shutter   string `json:"shutter,omitempty"` // open, closed
+	Human     *bool  `json:"human,omitempty"`   // one is in sight
+	Pet       *bool  `json:"pet,omitempty"`
+	Reachable bool   `json:"reachable"`
+	Host      string `json:"host,omitempty"`
+	Version   string `json:"version,omitempty"`
+}
+
 // kpdState is the MQTT state payload for a keypad event.
 type kpdState struct {
 	Battery     int  `json:"battery"`

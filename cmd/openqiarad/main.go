@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
-	"os/exec"
 	"os/signal"
 	"sync/atomic"
 	"syscall"
@@ -219,6 +218,11 @@ func main() {
 					logger.Warn("shutter command failed", "error", err)
 				}
 			}, logger)
+			mqttPub.HAPublisher().SetupSatelliteShutterHandler(func(id int, open bool) {
+				if err := cam.SetSatelliteShutter(ctx, id, open); err != nil {
+					logger.Warn("satellite shutter command failed", "id", id, "error", err)
+				}
+			})
 		}
 	} else {
 		logger.Warn("no MQTT broker configured")
@@ -442,56 +446,18 @@ func main() {
 	}
 
 	// OTA updater — interroge GitHub Releases pour proposer des
-	// updates depuis l'UI.
-	//
-	// onComplete : on NE swappe PAS le binaire à chaud. Le process courant
-	// tient /data/openqiarad par inode (rm ne libère pas l'espace tant
-	// qu'on vit) et /data est trop plein pour deux binaires. On dépose donc
-	// un marqueur ota_pending (chemin du binaire staged) et on reboote :
-	// boot.sh applique le swap au démarrage suivant, FD libre et espace
-	// dispo. Plus robuste qu'un SIGTERM + relance (qui dépendait d'un
-	// shutdown propre et d'un re-bind du port :80).
-	//
-	// Le tag va dans ota_pending_tag : boot.sh le recopie dans ota_trial,
-	// puis dans ota_failed si le nouveau binaire ne passe pas son essai.
-	//
-	// Jamais de reboot tant que l'alarme n'est pas désarmée, install
-	// manuelle comprise. Un état inconnu (Alarmo sans MQTT) attend aussi.
-	rebootWhenDisarmed := func() {
-		ota.AwaitIdle(func() bool { return getAlarmState() != string(alarm.StateDisarmed) }, logger)
-		logger.Info("OTA staged — rebooting to apply")
-		_ = exec.Command("reboot").Run()
-	}
-	otaClient := ota.NewClient(BuildInfo(), logger)
-	var otaInstaller *ota.Installer
-	otaInstaller = ota.NewInstaller(otaClient, ota.DefaultInstallConfig(), func() {
-		st := otaInstaller.Status()
-		if st.StagedAt == "" {
-			logger.Error("OTA onComplete: no staged path — aborting swap")
-			return
-		}
-		if err := os.WriteFile(ota.PendingTagPath, []byte(st.Version+"\n"), 0644); err != nil {
-			logger.Error("OTA: write pending tag failed", "error", err)
-			return
-		}
-		if err := os.WriteFile(ota.PendingMarkerPath, []byte(st.StagedAt+"\n"), 0644); err != nil {
-			logger.Error("OTA: write pending marker failed", "error", err)
-			return
-		}
-		time.Sleep(500 * time.Millisecond) // laisse l'UI poller le status final
-		rebootWhenDisarmed()
-	})
+	// updates depuis l'UI. Un état d'alarme inconnu (Alarmo sans MQTT)
+	// compte comme pas désarmée.
+	disarmed := func() bool { return getAlarmState() == string(alarm.StateDisarmed) }
+	otaClient, otaInstaller := newUpdater(func() bool { return !disarmed() }, logger)
 	if webSrv != nil {
 		webSrv.SetOTA(otaClient, otaInstaller)
-	}
-	// Une install stagée au démarrage : le process précédent est mort en
-	// attendant le désarmement. On reprend l'attente.
-	if _, err := os.Stat(ota.PendingMarkerPath); err == nil {
-		go rebootWhenDisarmed()
+		// Satellite cameras run this one's release (#96).
+		webSrv.SetSatelliteUpdate(func() (string, bool) { return ota.AdoptedTag(BuildInfo()), disarmed() })
 	}
 	go ota.RunAuto(ctx, otaClient, otaInstaller, ota.AutoConfig{
 		Enabled:  func() bool { return store.Get().Update.Auto },
-		Disarmed: func() bool { return getAlarmState() == string(alarm.StateDisarmed) },
+		Disarmed: disarmed,
 		Every:    6 * time.Hour,
 		First:    10 * time.Minute,
 	}, logger)

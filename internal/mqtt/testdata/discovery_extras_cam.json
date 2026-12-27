@@ -1,0 +1,89 @@
+[
+  {
+    "topic": "homeassistant/switch/openqiara_cam_30_shutter/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "command_topic": "openqiara/camera/30/shutter/set",
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "name": "Cache",
+      "payload_off": "closed",
+      "payload_on": "open",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_shutter",
+      "value_template": "{{ value_json.shutter | lower if value_json.shutter is defined else '' }}"
+    }
+  },
+  {
+    "topic": "homeassistant/binary_sensor/openqiara_cam_30_human/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "device_class": "motion",
+      "name": "Humain détecté",
+      "payload_off": "false",
+      "payload_on": "true",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_human",
+      "value_template": "{{ value_json.human | lower if value_json.human is defined else '' }}"
+    }
+  },
+  {
+    "topic": "homeassistant/binary_sensor/openqiara_cam_30_pet/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "device_class": "occupancy",
+      "name": "Animal détecté",
+      "payload_off": "false",
+      "payload_on": "true",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_pet",
+      "value_template": "{{ value_json.pet | lower if value_json.pet is defined else '' }}"
+    }
+  }
+]
