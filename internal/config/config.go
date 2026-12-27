@@ -31,6 +31,7 @@ type Config struct {
 	RTSP       RTSPConfig    `json:"rtsp,omitempty"`
 	Admin      AdminConfig   `json:"admin"`
 	Discord    DiscordConfig `json:"discord,omitzero"`
+	SMS        SMSConfig     `json:"sms,omitzero"`
 	Web        WebConfig     `json:"web"`
 	Alarm      AlarmConfig   `json:"alarm"`
 	Update     UpdateConfig  `json:"update"`
@@ -73,6 +74,30 @@ func (d DiscordConfig) EventsMode() string {
 		return "all"
 	}
 	return "alarm"
+}
+
+// SMSConfig holds the SMS alerts' settings (internal/freesms): Free Mobile
+// sends them, for free, to the subscriber's own phone only.
+type SMSConfig struct {
+	Enabled bool `json:"enabled"`
+	// User is the Free Mobile login, digits.
+	User string `json:"user,omitempty"`
+	// Pass is the key Free generates for the service, not the account's
+	// password. A secret: never in an API answer.
+	Pass string `json:"pass,omitempty"`
+	// Events is what is sent: "urgent" (default), what Discord mentions its
+	// users for (internal/notify), or "all", arming, disarming and the
+	// camera's starts too.
+	Events string `json:"events,omitempty"`
+}
+
+// EventsMode returns events with its default: "urgent" for an empty or
+// unknown value.
+func (s SMSConfig) EventsMode() string {
+	if s.Events == "all" {
+		return "all"
+	}
+	return "urgent"
 }
 
 // WebConfig holds web UI settings.

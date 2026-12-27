@@ -46,6 +46,7 @@ Si tu tombes sur un cas non couvert, ouvre une issue avec les logs pertinents de
 | Audio caméra HomeKit | ✅ AAC-ELD (libfdk-aac de la caméra) |
 | Web UI pour appairage & config | ✅ |
 | Bot Discord : alertes avec photo, commandes | ✅ (facultatif, passe par Internet) |
+| Alertes par SMS | ✅ (facultatif, abonnés Free Mobile) |
 | Batterie | ⚠️ niveau réel pour la sirène seulement |
 | Température | ❌ |
 
@@ -366,6 +367,7 @@ go test ./...
 - [`docs/mqtt.md`](docs/mqtt.md) — topics MQTT et discovery Home Assistant
 - [`docs/homekit.md`](docs/homekit.md) — intégration HomeKit
 - [`docs/discord.md`](docs/discord.md) — bot Discord : alertes et commandes
+- [`docs/sms.md`](docs/sms.md) — alertes par SMS, avec Free Mobile
 - [`docs/api.md`](docs/api.md) — API HTTP locale (`/api/v1`)
 - [`docs/openapi.json`](docs/openapi.json) — la même en OpenAPI 3.1 : génération de client, Postman, Bruno
 - [`docs/protocol.md`](docs/protocol.md) — **référence protocole DomusRF** (pour contributeurs et curieux)

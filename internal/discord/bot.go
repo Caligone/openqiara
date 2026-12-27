@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -30,6 +29,7 @@ import (
 
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/notify"
 	"github.com/caligone/openqiara/internal/publisher"
 )
 
@@ -95,7 +95,7 @@ type note struct {
 	at      time.Time
 	alarm   bool // kept through a long network cut
 	text    func() string
-	mention bool
+	mention bool // urgent (internal/notify): rings the users' phones
 	buttons bool
 	photo   <-chan []byte // the picture, sent after the text; nil for none
 }
@@ -279,19 +279,20 @@ func (b *Bot) PublishAlarmState(_ context.Context, state string) error {
 	if state == prev || prev == "" && state != "pending" && state != "triggered" {
 		return nil
 	}
+	urgent := notify.AlarmUrgent(prev, state)
 	switch {
 	case state == "triggered":
-		b.enqueue(note{alarm: true, mention: true, buttons: true, photo: b.takePhoto(), text: func() string {
+		b.enqueue(note{alarm: true, mention: urgent, buttons: true, photo: b.takePhoto(), text: func() string {
 			return "🚨 **ALARME DÉCLENCHÉE**" + b.triggeredBy()
 		}})
 	case state == "pending":
-		b.enqueue(note{alarm: true, buttons: true, photo: b.takePhoto(), text: func() string {
+		b.enqueue(note{alarm: true, mention: urgent, buttons: true, photo: b.takePhoto(), text: func() string {
 			return "⚠️ **Intrusion possible**" + b.triggeredBy() + " La sirène va sonner si l'alarme n'est pas désarmée."
 		}})
 	case state == "disarmed":
-		b.enqueue(note{alarm: true, text: func() string { return "🔓 Alarme désarmée." }})
+		b.enqueue(note{alarm: true, mention: urgent, text: func() string { return "🔓 Alarme désarmée." }})
 	case strings.HasPrefix(state, "armed_"):
-		b.enqueue(note{alarm: true, text: func() string { return "🔒 Alarme armée (" + modeName(state) + ")." }})
+		b.enqueue(note{alarm: true, text: func() string { return "🔒 Alarme armée (" + notify.ModeName(state) + ")." }})
 	}
 	return nil
 }
@@ -307,16 +308,17 @@ func (b *Bot) PublishSensorState(_ context.Context, s camera.Sensor) error {
 		return nil
 	}
 	say := func(text string) { b.enqueue(note{text: func() string { return text }}) }
-	name := sensorName(s)
-	if on(s.BatteryLow) && !on(old.BatteryLow) {
-		say(fmt.Sprintf("🪫 **%s** : batterie faible (%d %%).", name, s.Battery))
+	urgent := func(text string) { b.enqueue(note{alarm: true, mention: true, text: func() string { return text }}) }
+	name := notify.SensorName(s)
+	batteryLow, silent := notify.SensorUrgent(old, s)
+	if batteryLow {
+		urgent(fmt.Sprintf("🪫 **%s** : batterie faible (%d %%).", name, s.Battery))
 	}
-	if old.Reachable != s.Reachable {
-		if s.Reachable {
-			say(fmt.Sprintf("📶 **%s** répond à nouveau.", name))
-		} else {
-			say(fmt.Sprintf("📵 **%s** ne répond plus.", name))
-		}
+	if silent {
+		urgent(fmt.Sprintf("📵 **%s** ne répond plus.", name))
+	}
+	if s.Reachable && !old.Reachable {
+		say(fmt.Sprintf("📶 **%s** répond à nouveau.", name))
 	}
 	if b.cfg.EventsMode() != "all" {
 		return nil
@@ -326,7 +328,7 @@ func (b *Bot) PublishSensorState(_ context.Context, s camera.Sensor) error {
 		say(fmt.Sprintf("🚪 **%s** : ouvert.", name))
 	case s.Open != nil && !*s.Open && on(old.Open):
 		say(fmt.Sprintf("🚪 **%s** : fermé.", name))
-	case on(s.Motion) && !on(old.Motion) && b.once(fmt.Sprint("motion", s.ID)):
+	case on(s.Motion) && !on(old.Motion) && b.once(fmt.Sprint("motion", s.ID), quiet):
 		say(fmt.Sprintf("🏃 **%s** : mouvement.", name))
 	}
 	return nil
@@ -338,23 +340,25 @@ func (b *Bot) PersonSeen() {
 	b.mu.Lock()
 	state := b.alarm
 	b.mu.Unlock()
-	away := state == "armed_away" || state == "armed_vacation" || state == "pending" || state == "triggered"
-	if !away && b.cfg.EventsMode() != "all" || !b.once("person") {
+	away := notify.Away(state)
+	if !away && b.cfg.EventsMode() != "all" || !b.once("person", quiet) {
 		return
 	}
-	b.enqueue(note{alarm: away, buttons: away, photo: b.takePhoto(), text: func() string {
+	// A photo a minute, but the phone does not ring for each.
+	urgent := away && b.once("person urgent", notify.PersonQuiet)
+	b.enqueue(note{alarm: away, mention: urgent, buttons: away, photo: b.takePhoto(), text: func() string {
 		return "👤 **Personne détectée** par la caméra."
 	}})
 }
 
-// once tells whether key may speak, then keeps it quiet for a while.
-func (b *Bot) once(key string) bool {
+// once tells whether key may speak, then keeps it quiet for d.
+func (b *Bot) once(key string, d time.Duration) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if time.Now().Before(b.quietUntil[key]) {
 		return false
 	}
-	b.quietUntil[key] = time.Now().Add(quiet)
+	b.quietUntil[key] = time.Now().Add(d)
 	return true
 }
 
@@ -486,12 +490,11 @@ func on(v *bool) bool { return v != nil && *v }
 
 // triggeredBy names the sensor that set the alarm off.
 func (b *Bot) triggeredBy() string {
-	id := b.hooks.TriggeredBy()
-	i := slices.IndexFunc(b.hooks.Sensors(), func(s camera.Sensor) bool { return s.ID == id })
-	if id == 0 || i < 0 {
+	name := notify.NameOf(b.hooks.Sensors(), b.hooks.TriggeredBy())
+	if name == "" {
 		return "."
 	}
-	return " par **" + sensorName(b.hooks.Sensors()[i]) + "**."
+	return " par **" + name + "**."
 }
 
 func (b *Bot) alarmState() string {
@@ -513,35 +516,6 @@ func (b *Bot) alarmLine() string {
 	case "triggered":
 		return "**Alarme déclenchée.**"
 	default:
-		return "Alarme armée (" + modeName(state) + ")."
+		return "Alarme armée (" + notify.ModeName(state) + ")."
 	}
-}
-
-// modeName names an armed state, Alarmo's own ones included.
-func modeName(state string) string {
-	switch state {
-	case "armed_away":
-		return "absence"
-	case "armed_night":
-		return "nuit"
-	case "armed_home":
-		return "présence"
-	case "armed_vacation":
-		return "vacances"
-	}
-	return strings.TrimPrefix(state, "armed_")
-}
-
-func sensorName(s camera.Sensor) string {
-	if s.Label != "" {
-		return s.Label
-	}
-	kind := map[string]string{
-		"DWS": "Détecteur d'ouverture", "PIR": "Détecteur de mouvement",
-		"SRN": "Sirène", "KPD": "Clavier", "CAM": "Caméra",
-	}[s.Type]
-	if kind == "" {
-		kind = s.Type
-	}
-	return fmt.Sprintf("%s %d", kind, s.ID)
 }

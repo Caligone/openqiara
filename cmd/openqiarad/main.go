@@ -17,6 +17,7 @@ import (
 	"github.com/caligone/openqiara/internal/charmux"
 	"github.com/caligone/openqiara/internal/config"
 	"github.com/caligone/openqiara/internal/discord"
+	"github.com/caligone/openqiara/internal/freesms"
 	"github.com/caligone/openqiara/internal/hlevents"
 	"github.com/caligone/openqiara/internal/hlsserver"
 	"github.com/caligone/openqiara/internal/mdns"
@@ -276,16 +277,17 @@ func main() {
 	// Discord bot. A publisher from here on, so that it hears the restored
 	// alarm state, but started last: its commands need all the rest.
 	var alarmEngine *alarm.Engine // set below, in standalone mode
+	triggeredBy := func() int {
+		if alarmEngine == nil {
+			return 0
+		}
+		return alarmEngine.Snapshot().TriggeredBy
+	}
 	var discordBot *discord.Bot
 	if cfg.Discord.Enabled {
 		bot, err := discord.New(cfg.Discord, discord.Hooks{
-			Sensors: cam.CachedSensors,
-			TriggeredBy: func() int {
-				if alarmEngine == nil {
-					return 0
-				}
-				return alarmEngine.Snapshot().TriggeredBy
-			},
+			Sensors:     cam.CachedSensors,
+			TriggeredBy: triggeredBy,
 			ShutterOpen: func() bool { return !store.Get().ShutterClosed },
 			Photo: func(ctx context.Context) ([]byte, error) {
 				return camera.MulticastSnapshot(ctx, camera.MulticastJPEG, logger)
@@ -299,6 +301,11 @@ func main() {
 			pubs = append(pubs, discordBot)
 		}
 	}
+
+	// SMS alerts. There even when off: they can be turned on, and tested,
+	// without a restart.
+	sms := freesms.New(cfg.SMS, freesms.Hooks{Sensors: cam.CachedSensors, TriggeredBy: triggeredBy}, ota.RootCAs, logger)
+	pubs = append(pubs, sms)
 
 	// The video pipeline follows the privacy shutter (#50): paused while
 	// closed, at start too. hlcamd starts paused; this replaces the
@@ -465,6 +472,9 @@ func main() {
 		if discordBot != nil && kind == "human" && det.Present {
 			discordBot.PersonSeen()
 		}
+		if kind == "human" && det.Present {
+			sms.PersonSeen()
+		}
 	}, 30*time.Second)
 	go serveEventCollector(ctx, ivDispatcher, logger)
 
@@ -477,6 +487,7 @@ func main() {
 		if discordBot != nil {
 			webSrv.SetDiscordStatus(discordBot.Status)
 		}
+		webSrv.SetSMS(sms)
 	}
 	if hkPub != nil && hkPub.Camera() != nil {
 		hkPub.Camera().SetMediaHub(mediaHub)
@@ -701,6 +712,9 @@ func main() {
 		if err := discordBot.Start(ctx, sensors, cmds); err != nil {
 			logger.Error("failed to start Discord bot", "error", err)
 		}
+	}
+	if err := sms.Start(ctx, sensors, cmds); err != nil {
+		logger.Error("failed to start the SMS alerts", "error", err)
 	}
 
 	forwardEvents(ctx, cam, pubs, webSrv, alarmEngine, store, dispatchAlarmCommand, onSirenState, logger)

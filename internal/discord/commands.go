@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
+
+	"github.com/caligone/openqiara/internal/notify"
 )
 
 // The buttons under an alert.
@@ -148,7 +150,7 @@ func (b *Bot) run(ctx context.Context, name, arg string) (text string, photo []b
 			state = "armed_night"
 		}
 		b.cmds.OnAlarmCommand(state)
-		return "Armement demandé (" + modeName(state) + ").", nil
+		return "Armement demandé (" + notify.ModeName(state) + ").", nil
 
 	case "desarmer":
 		b.cmds.OnAlarmCommand("disarmed")
@@ -208,7 +210,7 @@ func (b *Bot) report() string {
 		if on(s.BatteryLow) {
 			state += fmt.Sprintf(", batterie faible (%d %%)", s.Battery)
 		}
-		line := fmt.Sprintf("\n• %s : %s", sensorName(s), state)
+		line := fmt.Sprintf("\n• %s : %s", notify.SensorName(s), state)
 		if sb.Len()+len(line) > 1900 { // Discord stops at 2000
 			sb.WriteString("\n…")
 			break

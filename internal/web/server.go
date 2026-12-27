@@ -113,6 +113,9 @@ type Server struct {
 	// discordStatus: SetDiscordStatus.
 	discordStatus func() discord.Status
 
+	// sms: SetSMS.
+	sms smsSender
+
 	// satelliteUpdate: SetSatelliteUpdate.
 	satelliteUpdate func() (release string, mayReboot bool)
 }
@@ -270,6 +273,8 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("PUT /api/v1/config/mqtt", s.limitBody(s.handleUpdateMQTT))
 	mux.HandleFunc("GET /api/v1/config/discord", s.limitBody(s.handleGetDiscord))
 	mux.HandleFunc("PUT /api/v1/config/discord", s.limitBody(s.handleUpdateDiscord))
+	mux.HandleFunc("GET /api/v1/config/sms", s.limitBody(s.handleGetSMS))
+	mux.HandleFunc("PUT /api/v1/config/sms", s.limitBody(s.handleUpdateSMS))
 	mux.HandleFunc("GET /api/v1/config/homekit", s.limitBody(s.handleGetHomeKit))
 	mux.HandleFunc("PUT /api/v1/config/homekit", s.limitBody(s.handleUpdateHomeKit))
 	mux.HandleFunc("GET /api/v1/config/admin", s.limitBody(s.handleGetAdmin))
@@ -296,6 +301,7 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("POST /api/v1/commands/shutter", s.limitBody(s.handleShutter))
 	mux.HandleFunc("POST /api/v1/commands/siren/test", s.limitBody(s.handleSirenTest))
 	mux.HandleFunc("POST /api/v1/commands/siren/alarm_test", s.limitBody(s.handleSirenAlarmTest))
+	mux.HandleFunc("POST /api/v1/commands/sms/test", s.limitBody(s.handleSMSTest))
 	mux.HandleFunc("POST /api/v1/commands/stream/start", s.limitBody(s.handleStartStream))
 	mux.HandleFunc("POST /api/v1/commands/update/install", s.limitBody(s.handleUpdateInstall))
 	if s.debugEnabled {
@@ -738,6 +744,7 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 		"mqtt":    masked,
 		"homekit": maskHomeKit(cfg.HomeKit),
 		"discord": s.discordPayload(),
+		"sms":     s.smsPayload(),
 		"admin":   map[string]any{"password_set": cfg.Admin.AuthEnabled()},
 		"web":     map[string]any{"enabled": cfg.WebEnabled()},
 		"alarm":   s.alarmConfigPayload(),

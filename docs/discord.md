@@ -34,13 +34,19 @@ affichée à côté de **Discord** dans la web UI.
 
 ## Alertes
 
+Les alertes **urgentes** (🔔) mentionnent les utilisateurs autorisés, pour que
+leur téléphone sonne. Ce sont aussi celles envoyées [par SMS](sms.md) par
+défaut. Pour n'être dérangé que par elles : dans Discord, notifications du
+salon sur **@mentions seulement**.
+
 | Message | Quand |
 |---|---|
-| 🚨 Alarme déclenchée | avec le capteur en cause, une photo, et une mention des utilisateurs autorisés |
-| ⚠️ Intrusion possible | début du délai d'entrée, avec une photo |
-| 👤 Personne détectée | vue par la caméra, alarme armée en absence ; une par minute au plus |
-| 🔒 🔓 Alarme armée, désarmée | d'où que vienne la commande |
-| 📵 🪫 Capteur muet, batterie de sirène faible | |
+| 🔔 🚨 Alarme déclenchée | avec le capteur en cause et une photo |
+| 🔔 ⚠️ Intrusion possible | début du délai d'entrée, avec une photo |
+| 🔔 👤 Personne détectée | vue par la caméra, alarme armée en absence ; une par minute au plus, une mention toutes les 5 minutes |
+| 🔔 📵 🪫 Capteur muet, batterie de sirène faible | |
+| 🔒 🔓 Alarme armée, désarmée | d'où que vienne la commande ; 🔔 si elle est désarmée après une intrusion |
+| 📶 Capteur de retour | |
 | 🟢 En ligne | au démarrage : une coupure de courant se voit |
 
 **Messages : Tout** ajoute chaque porte et mouvement, et les personnes vues

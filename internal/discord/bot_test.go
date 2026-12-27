@@ -320,15 +320,20 @@ func TestAlarmAlert(t *testing.T) {
 		t.Errorf("photo: %q", p.file)
 	}
 	_ = r.PublishAlarmState(ctx, "disarmed")
-	if m := r.discord.next("/messages"); !strings.Contains(m.content(), "désarmée") {
+	if m := r.discord.next("/messages"); !strings.Contains(m.content(), "désarmée") || !strings.Contains(m.content(), "<@"+alice+">") {
 		t.Errorf("disarmed: %q", m.content())
+	}
+	// Not urgent: no mention.
+	_ = r.PublishAlarmState(ctx, "armed_away")
+	if m := r.discord.next("/messages"); !strings.Contains(m.content(), "armée (absence)") || strings.Contains(m.content(), "<@") {
+		t.Errorf("armed: %q", m.content())
 	}
 	r.discord.none("/messages")
 }
 
 // A label cannot mention the whole server, nor can a missing photo hold
 // the alert back.
-func TestAlertWithoutPhotoNorMention(t *testing.T) {
+func TestAlertWithoutPhotoNorServerMention(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, config.DiscordConfig{})
 	r.shutter, r.trigger = false, 0
@@ -502,7 +507,12 @@ func TestSensorsAndPeople(t *testing.T) {
 
 	texts := func(b *Bot) (out []string) {
 		for len(b.queue) > 0 {
-			out = append(out, (<-b.queue).text())
+			n := <-b.queue
+			text := n.text()
+			if n.mention {
+				text = "@ " + text
+			}
+			out = append(out, text)
 		}
 		return
 	}
@@ -516,10 +526,11 @@ func TestSensorsAndPeople(t *testing.T) {
 		r.PersonSeen()
 	}
 	if got := texts(quietBot.Bot); len(got) != 3 ||
-		!strings.Contains(got[0], "ne répond plus") || !strings.Contains(got[1], "à nouveau") || !strings.Contains(got[2], "batterie faible (15 %)") {
+		!strings.Contains(got[0], "ne répond plus") || !strings.Contains(got[1], "à nouveau") || !strings.Contains(got[2], "batterie faible (15 %)") ||
+		got[0][0] != '@' || got[1][0] == '@' || got[2][0] != '@' {
 		t.Errorf("alarm: %q", got)
 	}
-	if got := texts(chatty.Bot); len(got) != 6 || !strings.Contains(got[0], "ouvert") || !strings.Contains(got[1], "fermé") || !strings.Contains(got[5], "Personne") {
+	if got := texts(chatty.Bot); len(got) != 6 || !strings.Contains(got[0], "ouvert") || !strings.Contains(got[1], "fermé") || !strings.Contains(got[5], "Personne") || got[0][0] == '@' || got[5][0] == '@' {
 		t.Errorf("all: %q", got)
 	}
 
@@ -529,7 +540,13 @@ func TestSensorsAndPeople(t *testing.T) {
 	_ = quietBot.PublishAlarmState(ctx, "armed_away")
 	quietBot.PersonSeen()
 	quietBot.PersonSeen()
-	if got := texts(quietBot.Bot); len(got) != 3 || !strings.Contains(got[2], "Personne") {
+	if got := texts(quietBot.Bot); len(got) != 3 || !strings.Contains(got[2], "Personne") || got[2][0] != '@' {
 		t.Errorf("people: %q", got)
+	}
+	// Still there a minute later: another photo, the phone stays quiet.
+	quietBot.quietUntil["person"] = time.Now()
+	quietBot.PersonSeen()
+	if got := texts(quietBot.Bot); len(got) != 1 || got[0][0] == '@' {
+		t.Errorf("person again: %q", got)
 	}
 }

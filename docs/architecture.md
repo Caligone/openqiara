@@ -115,6 +115,8 @@ openqiara/
 │   ├── radio/              # Moteur radio : réponses aux trames, provisioning capteurs
 │   ├── config/             # Store de config JSON
 │   ├── discord/            # Bot Discord : alertes et commandes (facultatif)
+│   ├── freesms/            # Alertes par SMS, Free Mobile (facultatif)
+│   ├── notify/             # Alertes urgentes et textes, communs aux deux
 │   ├── domus/              # Handshake d'appairage DomusRF
 │   ├── mdns/               # Annonce mDNS (openqiara.local)
 │   ├── mqtt/               # Publisher MQTT HA + discovery

@@ -290,7 +290,7 @@
         <div class="form-group">
           <label for="cfg-dc-users">Utilisateurs autorisés</label>
           <input type="text" id="cfg-dc-users" placeholder="123456789012345678, …">
-          <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Identifiants Discord (des chiffres, pas un pseudo), séparés par des virgules. Eux seuls peuvent envoyer des commandes, et ils sont mentionnés si l'alarme se déclenche. Vide : alertes seulement.</small>
+          <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Identifiants Discord (des chiffres, pas un pseudo), séparés par des virgules. Eux seuls peuvent envoyer des commandes, et les alertes urgentes les mentionnent. Vide : alertes seulement, sans mention.</small>
         </div>
         <div class="form-group">
           <label for="cfg-dc-disarm">Désarmer depuis Discord</label>
@@ -306,7 +306,39 @@
             <option value="alarm">Alarme et problèmes</option>
             <option value="all">Tout, portes et mouvements compris</option>
           </select>
+          <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Les alertes urgentes mentionnent toujours les utilisateurs autorisés, pour que leur téléphone sonne.</small>
         </div>
+        </details>
+
+        <!-- SMS -->
+        <details class="config-section"><summary>SMS (Free Mobile) <span id="cfg-sms-status" style="color:var(--text-muted);font-size:12px;font-weight:normal"></span></summary>
+        <p style="color:var(--text-muted);font-size:12px;margin-bottom:12px">Alertes par SMS, sur le téléphone de l'abonné seulement. À activer d'abord dans l'Espace Abonné Free Mobile : Mes options → Notifications par SMS, qui donne la clé.</p>
+        <div class="form-group">
+          <label for="cfg-sms-enabled">SMS</label>
+          <select id="cfg-sms-enabled">
+            <option value="false">Désactivés</option>
+            <option value="true">Activés</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="cfg-sms-user">Identifiant Free Mobile</label>
+          <input type="text" id="cfg-sms-user" inputmode="numeric" autocomplete="off" placeholder="12345678">
+        </div>
+        <div class="form-group">
+          <label for="cfg-sms-pass">Clé d'identification</label>
+          <input type="password" id="cfg-sms-pass" autocomplete="off">
+          <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Celle de l'option Notifications par SMS, pas le mot de passe du compte Free.</small>
+        </div>
+        <div class="form-group">
+          <label for="cfg-sms-events">Messages</label>
+          <select id="cfg-sms-events">
+            <option value="urgent">Alertes urgentes</option>
+            <option value="all">Aussi l'armement, le désarmement et les démarrages</option>
+          </select>
+          <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Urgentes : intrusion et sa fin, personne vue alarme armée en absence, capteur muet, batterie de sirène faible. Les mêmes que les mentions Discord.</small>
+        </div>
+        <button type="button" class="btn" id="cfg-sms-test">Enregistrer et envoyer un SMS de test</button>
+        <span id="cfg-sms-test-msg" role="status" style="font-size:12px;margin-left:8px"></span>
         </details>
 
         <!-- Image -->
@@ -1012,6 +1044,15 @@ async function loadConfig() {
         : dc.status.error ? '— ' + dc.status.error
         : dc.status.connected ? '— connecté' : '— connexion…';
     }
+    // SMS
+    if (d.sms) {
+      document.getElementById('cfg-sms-enabled').value = String(d.sms.enabled);
+      document.getElementById('cfg-sms-user').value = d.sms.user;
+      document.getElementById('cfg-sms-pass').value = '';
+      document.getElementById('cfg-sms-pass').placeholder = d.sms.pass ? '(inchangé)' : '';
+      document.getElementById('cfg-sms-events').value = d.sms.events;
+      document.getElementById('cfg-sms-status').textContent = d.sms.error ? '— ' + d.sms.error : '';
+    }
     // Admin
     const adminStatus = document.getElementById('cfg-admin-status');
     if (adminStatus) {
@@ -1068,6 +1109,37 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // Un seul bouton Enregistrer — sauvegarde toutes les sections en parallèle
+function saveSMS() {
+  return fetch(V1 + '/config/sms', {
+    method: 'PUT', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      enabled: document.getElementById('cfg-sms-enabled').value === 'true',
+      user: document.getElementById('cfg-sms-user').value,
+      pass: document.getElementById('cfg-sms-pass').value,
+      events: document.getElementById('cfg-sms-events').value,
+    })
+  });
+}
+
+document.getElementById('cfg-sms-test').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const msg = document.getElementById('cfg-sms-test-msg');
+  btn.disabled = true;
+  msg.textContent = 'Envoi…';
+  try {
+    for (const send of [saveSMS, () => fetch(V1 + '/commands/sms/test', {method: 'POST'})]) {
+      const d = await (await send()).json();
+      if (d.error) throw new Error(d.error);
+    }
+    msg.textContent = 'Accepté par Free, le SMS arrive.';
+    document.getElementById('cfg-sms-status').textContent = '';
+  } catch (err) {
+    msg.textContent = 'Échec : ' + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 document.getElementById('cfg-save-all').addEventListener('click', async () => {
   const msg = document.getElementById('cfg-msg');
   msg.className = ''; msg.textContent = '';
@@ -1128,6 +1200,9 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
       events: document.getElementById('cfg-dc-events').value,
     })
   }));
+
+  // SMS
+  calls.push(saveSMS());
 
   // Alarme
   calls.push(fetch(V1 + '/config/alarm', {

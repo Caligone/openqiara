@@ -202,6 +202,7 @@ Le modèle assume **un seul clavier** :
 | `/api/v1/config/mqtt` | idem, `password` masqué, `tls_*` en lecture seule | `{broker, username?, password?, topic_prefix?}` |
 | `/api/v1/config/homekit` | idem, `pin` masqué | `{enabled, pin?, name?, camera?}` |
 | `/api/v1/config/discord` | `{enabled, token, channel_id, allowed_users, allow_disarm, events, status?}`, `token` masqué, `status` = `{connected, error?}` si le bot tourne | `{enabled?, token?, channel_id?, allowed_users?, allow_disarm?, events?}` — `events` : `alarm` ou `all`, voir [discord.md](discord.md) |
+| `/api/v1/config/sms` | `{enabled, user, pass, events, error?}`, `pass` masqué, `error` = pourquoi le dernier SMS n'est pas parti | `{enabled?, user?, pass?, events?}` — `events` : `urgent` ou `all`, appliqué tout de suite, voir [sms.md](sms.md) |
 | `/api/v1/config/admin` | `{password_set}` — **jamais** le mot de passe ni son hash | `{password}` (8 caractères min., vide refusé) — `DELETE` désactive l'auth |
 | `/api/v1/config/alarm` | idem | `{mode?, alarmo_command_topic?, alarmo_state_topic?, siren_sounds?, arming_delay_seconds?, pending_delay_seconds?, wail_duration_seconds?, shutter_follows?}` — `shutter_follows` : `none`, `away` ou `all` |
 | `/api/v1/config/web` | `{enabled}` | `{enabled}` |
@@ -219,6 +220,8 @@ Contraintes validées côté serveur (`400` sinon) :
 - `discord` — `channel_id` et `allowed_users` : identifiants de 17 à 20
   chiffres, 20 utilisateurs au plus ; `enabled` exige `token` et
   `channel_id`.
+- `sms` — `user` : l'identifiant Free Mobile, des chiffres ; `enabled` exige
+  `user` et `pass`.
 - `password` admin — 8 caractères minimum, ou chaîne vide pour **désactiver
   l'authentification**.
 - `mode` ∈ `standalone`, `alarmo` · `siren_sounds` ∈ `all`, `alarm_only`,
@@ -227,7 +230,7 @@ Contraintes validées côté serveur (`400` sinon) :
 Notes :
 
 - Les secrets sont masqués en lecture (`********`) : mot de passe MQTT,
-  jeton Discord et setup code HomeKit. Renvoyer cette valeur telle quelle en écriture laisse
+  jeton Discord, clé Free Mobile et setup code HomeKit. Renvoyer cette valeur telle quelle en écriture laisse
   le secret stocké intact, ce qui permet à un client de relire la config et
   de la réécrire sans effacer ce qu'il n'a pas vu.
 - **Les codes du clavier font exception** : `GET /api/v1/kpd/codes` les

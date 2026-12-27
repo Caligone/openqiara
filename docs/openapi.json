@@ -986,6 +986,89 @@
         }
       }
     },
+    "/api/v1/config/sms": {
+      "get": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Lire la configuration des SMS",
+        "operationId": "getSMSConfig",
+        "responses": {
+          "200": {
+            "description": "Réglages courants.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SMSConfig"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Modifier la configuration des SMS",
+        "operationId": "updateSMSConfig",
+        "description": "Les champs absents restent inchangés, une `pass` vide ou masquée aussi. Appliqué tout de suite.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SMSConfigUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Enregistré.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON malformé ou valeur refusée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "description": "Échec de la sauvegarde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config/homekit": {
       "get": {
         "tags": [
@@ -1871,6 +1954,61 @@
           },
           "500": {
             "description": "La sirène n'a pas répondu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/commands/sms/test": {
+      "post": {
+        "tags": [
+          "Commandes"
+        ],
+        "summary": "Envoyer un SMS de test",
+        "operationId": "commandSMSTest",
+        "description": "Envoie un SMS avec les réglages enregistrés, même désactivés, et répond une fois que Free l'a accepté ou refusé.",
+        "responses": {
+          "200": {
+            "description": "SMS accepté par Free.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Identifiant ou clé manquant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "502": {
+            "description": "Free a refusé le SMS, ou ne répond pas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SMS non disponibles.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2791,7 +2929,7 @@
           },
           "allowed_users": {
             "type": "array",
-            "description": "Identifiants des utilisateurs qui peuvent envoyer des commandes, mentionnés quand l'alarme se déclenche. Vide : alertes seulement.",
+            "description": "Identifiants des utilisateurs qui peuvent envoyer des commandes, mentionnés par les alertes urgentes. Vide : alertes seulement.",
             "maxItems": 20,
             "items": {
               "type": "string",
@@ -2854,7 +2992,7 @@
           },
           "allowed_users": {
             "type": "array",
-            "description": "Identifiants des utilisateurs qui peuvent envoyer des commandes, mentionnés quand l'alarme se déclenche. Vide : alertes seulement.",
+            "description": "Identifiants des utilisateurs qui peuvent envoyer des commandes, mentionnés par les alertes urgentes. Vide : alertes seulement.",
             "maxItems": 20,
             "items": {
               "type": "string",
@@ -2874,6 +3012,87 @@
               "all"
             ],
             "default": "alarm"
+          }
+        }
+      },
+      "SMSConfig": {
+        "type": "object",
+        "description": "Alertes par SMS (docs/sms.md). La clé est renvoyée masquée (`********`).",
+        "required": [
+          "enabled",
+          "user",
+          "pass",
+          "events"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Envoie les alertes. Exige `user` et `pass`."
+          },
+          "user": {
+            "type": "string",
+            "description": "Identifiant Free Mobile.",
+            "pattern": "^([0-9]{6,12})?$",
+            "examples": [
+              "12345678"
+            ]
+          },
+          "pass": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Clé d'identification, masquée. Vide s'il n'y en a pas.",
+            "examples": [
+              "********"
+            ]
+          },
+          "events": {
+            "type": "string",
+            "description": "`urgent` : les alertes urgentes, celles que Discord mentionne. `all` : aussi l'armement, le désarmement et les démarrages.",
+            "enum": [
+              "urgent",
+              "all"
+            ],
+            "default": "urgent"
+          },
+          "error": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Pourquoi le dernier SMS n'est pas parti, absent si tout va bien.",
+            "examples": [
+              "trop de SMS envoyés en trop peu de temps"
+            ]
+          }
+        }
+      },
+      "SMSConfigUpdate": {
+        "type": "object",
+        "description": "Réglages des SMS à écrire. Les champs absents restent inchangés.",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Envoie les alertes. Exige `user` et `pass`."
+          },
+          "user": {
+            "type": "string",
+            "description": "Identifiant Free Mobile.",
+            "pattern": "^([0-9]{6,12})?$",
+            "examples": [
+              "12345678"
+            ]
+          },
+          "pass": {
+            "type": "string",
+            "writeOnly": true,
+            "description": "Clé d'identification, ou `********` pour ne pas y toucher."
+          },
+          "events": {
+            "type": "string",
+            "description": "`urgent` : les alertes urgentes, celles que Discord mentionne. `all` : aussi l'armement, le désarmement et les démarrages.",
+            "enum": [
+              "urgent",
+              "all"
+            ],
+            "default": "urgent"
           }
         }
       },
@@ -3215,6 +3434,7 @@
           "mqtt",
           "homekit",
           "discord",
+          "sms",
           "admin",
           "web",
           "alarm",
@@ -3229,6 +3449,9 @@
           },
           "discord": {
             "$ref": "#/components/schemas/DiscordConfig"
+          },
+          "sms": {
+            "$ref": "#/components/schemas/SMSConfig"
           },
           "admin": {
             "$ref": "#/components/schemas/AdminConfig"
