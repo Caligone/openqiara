@@ -127,8 +127,8 @@ func startSatelliteHomeKit(ctx context.Context, hk config.HomeKitConfig, hub *me
 
 // satelliteShutter moves this camera's privacy shutter. Only Linux can: the
 // MCU closes it when it starts, and passes the hub's orders on to Linux
-// rather than obey them (RE 2026-12-27). It tells
-// the hub each time the shutter moves.
+// rather than obey them (RE 2026-12-27). It tells the hub each time the
+// shutter moves.
 type satelliteShutter struct {
 	store *config.Store
 	log   *slog.Logger
