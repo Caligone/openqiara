@@ -294,6 +294,30 @@ Rien ne s'affiche ? Vérifie que Home Assistant et OpenQiara parlent au même br
 - **Autonome** (par défaut) : OpenQiara gère l'alarme. Le clavier arme avec un délai de sortie (60 s par défaut). Depuis Home Assistant, HomeKit ou la web UI, l'armement est immédiat
 - **Alarmo** : l'intégration [Alarmo](https://github.com/nielsfaber/alarmo) de Home Assistant décide, OpenQiara lui transmet le clavier et recopie son état sur la sirène. Les délais se règlent alors dans Alarmo
 
+### Ajouter une caméra
+
+Une deuxième caméra Qiara se raccorde à la première : elle s'appaire à sa radio comme un capteur, sert sa vidéo elle-même et suit ses mises à jour. L'alarme et les capteurs restent sur la première, qui doit être en rc.36 au moins.
+
+> Sa carte SD doit venir d'une caméra qui a déjà servi avec Qiara. Celle d'une caméra jamais activée est vide : pars d'une copie de la carte de la première.
+
+1. Prépare sa carte comme à l'étape 4, avec `--satellite` en plus (scripts publiés après la rc.36 ; avec ceux de la rc.36, installe normalement puis passe par la commande SSH plus bas) :
+   ```bash
+   ./sd_setup.sh --satellite --disk disk4 \
+       --wifi-ssid "MonReseau" --wifi-pass "MonMotDePasse" \
+       --daemon openqiarad-linux-arm7 \
+       --ssh-pubkey ~/.ssh/id_ed25519.pub
+   ```
+   Avec l'installateur graphique (0.3.0 au moins), choisis « Une caméra en plus »
+2. Dans la web UI de la première : **Ajouter**, type **Caméra en plus**, puis **Démarrer l'appairage**
+3. Allume la nouvelle caméra. Elle démarre deux fois et s'appaire seule en 3 à 4 minutes, sans bouton à presser
+4. Pour HomeKit, ajoute-la dans Maison comme un nouvel accessoire, avec le même code
+
+Une caméra qui a déjà OpenQiara le devient sans refaire sa carte, en SSH. À ne pas lancer sur la première : la caméra y perd ses capteurs et son accessoire HomeKit.
+
+```bash
+touch /data/satellite && sync && reboot
+```
+
 ### Après l'installation
 
 - **Mises à jour** : un bandeau en haut de la web UI propose la nouvelle version, en un clic

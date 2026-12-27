@@ -15,6 +15,7 @@
 #   --wifi-pass    WiFi password — REQUIRED
 #   --daemon       Path to openqiarad binary (default: bin/openqiarad)
 #   --ssh-pubkey   Path to SSH public key to authorize (optional)
+#   --satellite    One more camera, paired to the first (default: the first, or only, one)
 #   --dry-run      Show what would be done without writing
 
 set -euo pipefail
@@ -26,6 +27,7 @@ WIFI_SSID=""
 WIFI_PASS=""
 DAEMON_BIN="${REPO_ROOT}/bin/openqiarad"
 SSH_PUBKEY=""
+SATELLITE=false
 DRY_RUN=false
 
 # e2fsprogs tools (Homebrew puts them in sbin, not in PATH)
@@ -42,6 +44,7 @@ while [[ $# -gt 0 ]]; do
         --wifi-pass)  WIFI_PASS="$2"; shift 2;;
         --daemon)     DAEMON_BIN="$2"; shift 2;;
         --ssh-pubkey) SSH_PUBKEY="$2"; shift 2;;
+        --satellite)  SATELLITE=true; shift;;
         --dry-run)    DRY_RUN=true; shift;;
         *) echo "Unknown option: $1"; exit 1;;
     esac
@@ -162,6 +165,7 @@ echo "Disk:       /dev/$DISK"
 echo "WiFi SSID:  $WIFI_SSID"
 echo "Daemon:     $DAEMON_BIN ($(du -h "$DAEMON_BIN" | cut -f1))"
 [ -n "$SSH_PUBKEY" ] && echo "SSH key:    $SSH_PUBKEY"
+[ "$SATELLITE" = true ] && echo "Role:       one more camera, to pair to the first"
 echo ""
 
 if [ "$DRY_RUN" = true ]; then
@@ -264,6 +268,12 @@ printf '%s' "$WIFI_PASS" > "$TMPDIR/wifi_pass"
 
 # Write bridge marker
 touch "$TMPDIR/bridge"
+# A satellite keeps the bridge: it starts once as a hub, to wipe the radio
+# network the vendor's software made up, then turns itself into a satellite
+# (cmd/openqiarad/satellite.go).
+if [ "$SATELLITE" = true ]; then
+    touch "$TMPDIR/satellite"
+fi
 
 # Write boot.sh from scripts/camera_boot.sh (single source of truth).
 write_boot_sh "$TMPDIR/boot.sh"
@@ -278,6 +288,9 @@ DEBUGFS_CMDS+="set_inode_field boot.sh mode 0100755\n"
 DEBUGFS_CMDS+="write $TMPDIR/wifi_ssid wifi_ssid\n"
 DEBUGFS_CMDS+="write $TMPDIR/wifi_pass wifi_pass\n"
 DEBUGFS_CMDS+="write $TMPDIR/bridge bridge\n"
+if [ "$SATELLITE" = true ]; then
+    DEBUGFS_CMDS+="write $TMPDIR/satellite satellite\n"
+fi
 
 # SSH public key
 if [ -n "$SSH_PUBKEY" ]; then
@@ -290,6 +303,7 @@ echo "  boot.sh ✓"
 echo "  wifi_ssid ✓"
 echo "  wifi_pass ✓"
 echo "  bridge ✓"
+[ "$SATELLITE" = true ] && echo "  satellite ✓"
 [ -n "$SSH_PUBKEY" ] && echo "  ssh_authorized_keys ✓"
 
 # --- Step 3: Verify ---
@@ -298,7 +312,9 @@ echo "[3/3] Verifying..."
 
 # Verify files exist on data partition
 VERIFY=$($DEBUGFS -R "ls -l" "$PART_DATA" 2>/dev/null)
-for f in openqiarad boot.sh wifi_ssid wifi_pass bridge; do
+FILES="openqiarad boot.sh wifi_ssid wifi_pass bridge"
+[ "$SATELLITE" = true ] && FILES="$FILES satellite"
+for f in $FILES; do
     if echo "$VERIFY" | grep -q "$f"; then
         echo "  /data/$f ✓"
     else
@@ -315,4 +331,8 @@ echo "  2. Insert the SD card in the camera"
 echo "  3. Power on the camera"
 echo "  4. Wait ~60s for boot + WiFi connection"
 echo "  5. Find the camera:  arp -a | grep lwip"
-echo "  6. Open http://<camera-ip>:80"
+if [ "$SATELLITE" = true ]; then
+    echo "  6. On the first camera's web UI: Ajouter > Caméra en plus (it pairs in 3 to 4 min)"
+else
+    echo "  6. Open http://<camera-ip>:80"
+fi
