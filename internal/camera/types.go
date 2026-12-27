@@ -3,7 +3,7 @@ package camera
 // Sensor represents a paired DomusRF sensor.
 type Sensor struct {
 	ID       int    `json:"id"`
-	Type     string `json:"type"`      // "DWS", "PIR", "SRN", "KPD"
+	Type     string `json:"type"`      // "DWS", "PIR", "SRN", "KPD", "CAM"
 	TypeName string `json:"type_name"` // e.g. "Node.DomusNode.HlDws"
 	ItemID   string `json:"item_id"`   // hardware identifier
 	Battery  int    `json:"battery"`   // percent, as fbxhome showed it
@@ -22,8 +22,10 @@ type Sensor struct {
 	// SirenState is what the siren reports: off, test, exit_delay, armed,
 	// entry_delay, alert, alert_over (alert ended, still set off).
 	SirenState string `json:"siren_state,omitempty"`
-	LastSeen   int64  `json:"last_seen"`
-	Label      string `json:"label,omitempty"` // user-defined name
+	// ShutterOpen (CAM): a satellite camera's shutter, nil until it tells.
+	ShutterOpen *bool  `json:"shutter_open,omitempty"`
+	LastSeen    int64  `json:"last_seen"`
+	Label       string `json:"label,omitempty"` // user-defined name
 }
 
 // lowBatteryPercent is where a siren's battery is low (#99).
@@ -68,4 +70,5 @@ var NodeType = map[string]string{
 	"PIR": "HOMELABPIR",
 	"SRN": "HOMELABSRN",
 	"KPD": "HOMELABKPD",
+	"CAM": "HOMELABCAM", // a satellite camera (#96)
 }

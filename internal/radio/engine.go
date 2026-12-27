@@ -35,6 +35,8 @@ import (
 // flag bits (0x40, 0x80, 0x100, 0x400) is unknown, they are copied as is.
 const (
 	wfApp          byte = 0x01 // application port: events, config, commands, codes
+	wfShutter      byte = 0x02 // satellite camera: its shutter moved
+	wfShutterStart byte = 0x04 // satellite camera: its shutter as it starts
 	wfManageAnswer byte = 0x81 // sensor: read_status answer, bytecode ack
 	wfStatus       byte = 0x82 // sensor: status heartbeat
 	wfTime         byte = 0xc8 // gateway: current time
@@ -167,7 +169,7 @@ func (e *Engine) SetAlarmSiren(addr uint32) {
 	}
 	e.alarmSiren = addr
 	for _, n := range e.nodes {
-		if n.Model != SRN {
+		if n.Model != SRN && n.Model != CAM {
 			n.configSent = false
 		}
 	}
@@ -247,6 +249,11 @@ func (e *Engine) Lost(counter uint32) Result {
 func (e *Engine) answer(n *node, rx charmux.ManagedFrame, now time.Time, res *Result) {
 	var f charmux.ManagedFrame
 	switch {
+	case n.Model == CAM:
+		// Nothing to provision. Its heartbeat probes its route to the hub:
+		// unanswered, its MCU holds back all it has to say.
+		f = e.reply(n, rx, flagsAck, 0, nil)
+
 	case rx.WFlags == wfStatus:
 		// A heartbeat: read the sensor's status, whose answer carries its
 		// firmware hash and what it needs.

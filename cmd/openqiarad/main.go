@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -92,7 +91,7 @@ func main() {
 	defer cancel()
 
 	if isSatellite() {
-		runSatellite(ctx, *webAddr, logger)
+		runSatellite(ctx, store, *webAddr, logger)
 		return
 	}
 
@@ -406,14 +405,10 @@ func main() {
 			}
 		}
 	}
-	// The camera's HomeKit motion sensor (HomeKit Secure Video's trigger)
-	// is on while anyone, person or pet, is in sight.
-	var hkCam *publisher.HomeKitCamera
-	if hkPub != nil {
-		hkCam = hkPub.Camera()
+	var hkMotion *inSight
+	if hkPub != nil && hkPub.Camera() != nil {
+		hkMotion = &inSight{set: hkPub.Camera().SetMotion}
 	}
-	var inSightMu sync.Mutex
-	inSight := map[string]bool{}
 	ivDispatcher := hlevents.NewDispatcher(logger, func(det hlevents.Detection) {
 		kind := "human"
 		if det.Class == hlevents.IVClassPet {
@@ -428,17 +423,8 @@ func main() {
 					"kind", kind, "present", det.Present, "error", err)
 			}
 		}
-		if hkCam != nil {
-			inSightMu.Lock()
-			if det.Present {
-				inSight[det.ObjectID] = true
-			} else {
-				delete(inSight, det.ObjectID)
-			}
-			// Under the lock: sinks run in their own goroutines, and a
-			// late SetMotion(true) would leave the sensor stuck.
-			hkCam.SetMotion(len(inSight) > 0)
-			inSightMu.Unlock()
+		if hkMotion != nil {
+			hkMotion.handle(det)
 		}
 	}, 30*time.Second)
 	go serveEventCollector(ctx, ivDispatcher, logger)

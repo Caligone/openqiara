@@ -171,6 +171,14 @@ fi
 # HomeKit and most browsers don't play. Stop the vendor's video services
 # first (exact service names); hlsystem supervises hls-*, so it goes first
 # to prevent respawn.
+# fbxupstart starts hlcamd once charmux runs, which waits for the MCU: late
+# when its firmware is being written (new card, new role). Stopped before
+# that, hlcamd would come back and keep the video input from ours.
+for i in $(seq 1 60); do
+    pidof charmux >/dev/null && break
+    sleep 1
+done
+sleep 1
 fbxupstartctl stop hlsystem 2>/dev/null
 fbxupstartctl stop hls-720p 2>/dev/null
 fbxupstartctl stop hls-360p 2>/dev/null

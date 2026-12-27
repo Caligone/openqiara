@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -15,8 +16,11 @@ import (
 
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/charmux"
+	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/hlevents"
 	"github.com/caligone/openqiara/internal/hlsserver"
 	"github.com/caligone/openqiara/internal/mediahub"
+	"github.com/caligone/openqiara/internal/publisher"
 )
 
 // satelliteMarker makes this camera a satellite of a hub camera (#96): its
@@ -41,10 +45,9 @@ const (
 )
 
 // runSatellite is openqiarad on a satellite: it keeps the camera up (the
-// MCU's watchdog fed while hlcamd runs), serves its video, and logs what
-// the hub sends over the radio. The rest (announcing itself to the hub,
-// obeying its orders) comes next.
-func runSatellite(ctx context.Context, webAddr string, logger *slog.Logger) {
+// MCU's watchdog fed while hlcamd runs), serves its video, itself in HomeKit
+// too, and moves its shutter when the hub asks.
+func runSatellite(ctx context.Context, store *config.Store, webAddr string, logger *slog.Logger) {
 	logger.Info("satellite: starting", "marker", satelliteMarker)
 	if _, err := os.Stat("/data/bridge"); err == nil {
 		becomeSatellite(ctx, logger)
@@ -55,16 +58,18 @@ func runSatellite(ctx context.Context, webAddr string, logger *slog.Logger) {
 	var hub *mediahub.Hub
 	resumer := camera.NewHlcamdResumer(func() time.Time { return hub.LastSample() }, 10*time.Second, 5*time.Second, logger)
 	hub = mediahub.New("multicast 1080p + audio", mediahub.Multicast(camera.MulticastVideoMain, camera.MulticastAudio, logger), resumer, logger)
-	go func() {
-		select {
-		case <-time.After(10 * time.Second): // hlcamd registers on fbxbus
-			resumer.Shutter(ctx, true)
-		case <-ctx.Done():
-		}
-	}()
 
 	go newMCUWatchdog(hlcamdRunning, logger).run(ctx)
-	go logHubData(ctx, logger)
+	shutter := &satelliteShutter{store: store, log: logger, moved: func(ctx context.Context, open bool) {
+		resumer.Shutter(ctx, open)
+		if err := camera.FollowShutter(ctx, open); err != nil {
+			logger.Warn("satellite: following the shutter failed", "error", err)
+		}
+	}}
+	go shutter.run(ctx)
+	if hk := store.Get().HomeKit; hk.Enabled && hk.Camera.Enabled {
+		startSatelliteHomeKit(ctx, hk, hub, logger)
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /stream/", hlsserver.New(hub, true, logger))
@@ -87,11 +92,50 @@ func runSatellite(ctx context.Context, webAddr string, logger *slog.Logger) {
 	}
 }
 
-// logHubData logs every datagram of channel 1: what the hub sends, before
-// openqiarad knows what to do with it. A few bytes now and then, never the
-// radio's own traffic. The port is free once boot.sh's loop has stopped
-// fbxhome, which held it.
-func logHubData(ctx context.Context, logger *slog.Logger) {
+// startSatelliteHomeKit publishes this camera in HomeKit, as the hub does
+// its own: a standalone accessory, the only kind HomeKit Secure Video
+// records, with its video and detections straight from here.
+func startSatelliteHomeKit(ctx context.Context, hk config.HomeKitConfig, hub *mediahub.Hub, logger *slog.Logger) {
+	pub := publisher.NewHomeKitPublisher(publisher.HomeKitConfig{
+		Pin:    hk.Pin,
+		Camera: publisher.CameraConfig{Enabled: true, Name: hk.Camera.Name},
+	}, logger)
+	if err := pub.StartCamera(ctx); err != nil {
+		logger.Error("satellite: HomeKit failed to start", "error", err)
+		return
+	}
+	pub.Camera().SetMediaHub(hub)
+	motion := &inSight{set: pub.Camera().SetMotion}
+	go serveEventCollector(ctx, hlevents.NewDispatcher(logger, func(det hlevents.Detection) {
+		if det.Class == hlevents.IVClassHuman || det.Class == hlevents.IVClassPet {
+			motion.handle(det)
+		}
+	}, 30*time.Second), logger)
+}
+
+// satelliteShutter moves this camera's privacy shutter. Only Linux can: the
+// MCU closes it when it starts, and passes the hub's orders on to Linux
+// rather than obey them (RE 2026-12-27, hub_satellite_link.md). It tells the
+// hub each time the shutter moves.
+type satelliteShutter struct {
+	store *config.Store
+	log   *slog.Logger
+	// moved follows the shutter: hlcamd's streams, its night mode.
+	moved func(ctx context.Context, open bool)
+}
+
+// shutterOrder decodes what the MCU writes on channel 1: "06 v" is the hub's
+// order, repeated every 10 s until Linux answers it.
+func shutterOrder(data []byte) (open, ok bool) {
+	if len(data) != 2 || data[0] != 0x06 {
+		return false, false
+	}
+	return data[1] != 0, true
+}
+
+// run puts the shutter where it was last left, then obeys the hub. The port
+// is free once boot.sh's loop has stopped fbxhome, which held it.
+func (s *satelliteShutter) run(ctx context.Context) {
 	laddr, _ := net.ResolveUDPAddr("udp4", satelliteDataLocal)
 	raddr, _ := net.ResolveUDPAddr("udp4", satelliteDataMCU)
 	var conn *net.UDPConn
@@ -111,7 +155,7 @@ func logHubData(ctx context.Context, logger *slog.Logger) {
 		<-ctx.Done()
 		_ = conn.Close()
 	}()
-	logger.Info("satellite: listening to the hub", "local", satelliteDataLocal)
+	s.set(ctx, conn, !s.store.Get().ShutterClosed)
 	buf := make([]byte, 2048)
 	for {
 		n, err := conn.Read(buf)
@@ -119,12 +163,32 @@ func logHubData(ctx context.Context, logger *slog.Logger) {
 			if ctx.Err() != nil {
 				return
 			}
-			logger.Warn("satellite: reading the hub failed", "error", err)
+			s.log.Warn("satellite: reading the MCU failed", "error", err)
 			time.Sleep(time.Second) // a refused port answers at once
 			continue
 		}
-		logger.Info("satellite: from the hub", "data", hex.EncodeToString(buf[:n]))
+		if open, ok := shutterOrder(buf[:n]); ok {
+			s.set(ctx, conn, open)
+			continue
+		}
+		s.log.Info("satellite: from the hub", "data", hex.EncodeToString(buf[:n]))
 	}
+}
+
+func (s *satelliteShutter) set(ctx context.Context, conn io.Writer, open bool) {
+	b := byte(0)
+	if open {
+		b = 1
+	}
+	if _, err := conn.Write([]byte{b}); err != nil {
+		s.log.Error("satellite: moving the shutter failed", "open", open, "error", err)
+		return
+	}
+	s.log.Info("satellite: shutter moved", "open", open)
+	if err := s.store.Update(func(c *config.Config) { c.ShutterClosed = !open }); err != nil {
+		s.log.Warn("shutter state not saved", "error", err)
+	}
+	go s.moved(ctx, open) // hlcamd may take a while to answer
 }
 
 // opStopNetwork stops the MCU's network (the vendor's fbxhome starts it at
