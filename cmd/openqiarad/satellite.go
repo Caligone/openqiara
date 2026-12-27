@@ -114,6 +114,9 @@ func startSatelliteHomeKit(ctx context.Context, hk config.HomeKitConfig, hub *me
 		Pin:    hk.Pin,
 		Camera: publisher.CameraConfig{Enabled: true, Name: hk.Camera.Name},
 	}, logger)
+	if err := ownHomeKit(homeKitDir, ownMAC()); err != nil {
+		logger.Warn("satellite: HomeKit identity not marked as this camera's", "error", err)
+	}
 	if err := pub.StartCamera(ctx); err != nil {
 		logger.Error("satellite: HomeKit failed to start", "error", err)
 		return nil
@@ -232,6 +235,7 @@ func becomeSatellite(ctx context.Context, logger *slog.Logger) {
 		<-ctx.Done()
 		return
 	}
+	dropForeignHomeKit(homeKitDir, ownMAC(), logger)
 	if err := os.Remove("/data/bridge"); err != nil {
 		logger.Error("satellite: removing /data/bridge failed", "error", err)
 		<-ctx.Done()

@@ -104,6 +104,10 @@ type pairing struct {
 // charmux client.
 const pairingWindow = 2 * time.Minute
 
+// satelliteWindow is the same for a satellite camera: switched on for the
+// first time, it starts twice before it listens.
+const satelliteWindow = 6 * time.Minute
+
 // maxFailedPairings caps the pairings that may fail in a row: past ~8 the
 // MCU stops answering on CTRL until the camera is power-cycled (memory
 // feedback_pairing_protocol, docs/re-bypass/09).
@@ -619,7 +623,11 @@ func (c *RadioClient) StartPairing(_ context.Context, sensorType string) (int, e
 	if err != nil {
 		return 0, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), pairingWindow)
+	window := pairingWindow
+	if sensorType == "CAM" {
+		window = satelliteWindow
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), window)
 	p := &pairing{frames: make(chan []byte, 16), cancel: cancel, done: make(chan struct{})}
 	c.pairing = p
 	go func() {
