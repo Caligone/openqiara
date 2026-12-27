@@ -235,6 +235,7 @@ func main() {
 	// when the hub's samples stop.
 	var mediaHub *mediahub.Hub
 	hlcamdResumer := camera.NewHlcamdResumer(func() time.Time { return mediaHub.LastSample() }, 10*time.Second, 5*time.Second, logger)
+	hlcamdResumer.OnDead = rebootForVideo(logger)
 	mediaHub = mediahub.New("multicast 1080p + audio", mediahub.Multicast(camera.MulticastVideoMain, camera.MulticastAudio, logger), hlcamdResumer, logger)
 	hlsSrv := hlsserver.New(mediaHub, true, logger)
 

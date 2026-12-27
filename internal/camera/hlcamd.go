@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -31,9 +32,32 @@ type HlcamdResumer struct {
 	lastCall atomic.Int64 // unix nanos
 	cooldown time.Duration
 
+	// timeout bounds a call to hlcamd: frozen, it never answers, and the
+	// call would hold the media hub's loop, the checks with it (#139).
+	timeout time.Duration
+
 	// closed is the privacy shutter: closed, the streams stay paused.
 	closed atomic.Bool
+
+	// OnDead is called when resuming does not bring the picture back: after
+	// deadAfter without any, and again after as long.
+	OnDead func()
+
+	mu        sync.Mutex
+	lastCheck time.Time     // the last ResumeIfStale
+	without   time.Duration // how long checks found no picture, in a row
+	now       func() time.Time
 }
+
+const (
+	// deadAfter leaves room for some 60 resumes: the usual freeze ends with
+	// the first, within 5 s.
+	deadAfter = 5 * time.Minute
+	// checkGap is the longest time between two checks of a stream someone
+	// watches (the media hub's come every 5 s). Longer, nobody watched: that
+	// time says nothing of the stream.
+	checkGap = 30 * time.Second
+)
 
 // NewHlcamdResumer returns a resumer judging the stream by lastFrame.
 // maxAge is the staleness threshold (e.g. 10*time.Second). cooldown
@@ -47,7 +71,32 @@ func NewHlcamdResumer(lastFrame func() time.Time, maxAge, cooldown time.Duration
 		lastFrame: lastFrame,
 		maxAge:    maxAge,
 		cooldown:  cooldown,
+		timeout:   10 * time.Second,
 		log:       logger,
+		now:       time.Now,
+	}
+}
+
+// watch adds up the time without a picture, over several viewers if need be:
+// a live view closed after 30 s of black counts for 30 s.
+func (r *HlcamdResumer) watch(stale bool) {
+	r.mu.Lock()
+	now := r.now()
+	gap := now.Sub(r.lastCheck)
+	r.lastCheck = now
+	dead := false
+	switch {
+	case !stale:
+		r.without = 0
+	case gap <= checkGap:
+		r.without += gap
+		if dead = r.without >= deadAfter; dead {
+			r.without = 0
+		}
+	}
+	r.mu.Unlock()
+	if dead && r.OnDead != nil {
+		r.OnDead()
 	}
 }
 
@@ -59,13 +108,15 @@ func NewHlcamdResumer(lastFrame func() time.Time, maxAge, cooldown time.Duration
 // par le chemin normal.
 func (r *HlcamdResumer) ResumeIfStale(ctx context.Context) bool {
 	if r.closed.Load() {
+		r.watch(false)
 		return false // paused on purpose: shutter closed
 	}
 	last := r.lastFrame()
+	r.watch(last.IsZero() || r.now().Sub(last) >= r.maxAge)
 	if last.IsZero() {
 		return r.callResume(ctx, "no frame yet")
 	}
-	age := time.Since(last)
+	age := r.now().Sub(last)
 	if age < r.maxAge {
 		return false
 	}
@@ -99,13 +150,19 @@ func (r *HlcamdResumer) callResume(ctx context.Context, reason string) bool {
 	defer r.inflight.Store(false)
 	r.lastCall.Store(now)
 
-	cmd := exec.CommandContext(ctx, "fbxbusctl", "call", "hlcamd", "resume_streams")
-	if err := cmd.Run(); err != nil {
+	if _, err := r.call(ctx, "resume_streams"); err != nil {
 		r.log.Warn("hlcamd resume_streams failed", "reason", reason, "error", err)
 		return true
 	}
 	r.log.Info("hlcamd resume_streams issued", "reason", reason)
 	return true
+}
+
+// call asks hlcamd for method, and gives up after r.timeout.
+func (r *HlcamdResumer) call(ctx context.Context, method string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	return exec.CommandContext(ctx, "fbxbusctl", "call", "hlcamd", method).CombinedOutput()
 }
 
 // Shutter follows the privacy shutter: closed, hlcamd's streams are paused,
@@ -120,7 +177,7 @@ func (r *HlcamdResumer) Shutter(ctx context.Context, open bool) {
 		method = "pause_streams"
 	}
 	for try := 1; ; try++ {
-		out, err := exec.CommandContext(ctx, "fbxbusctl", "call", "hlcamd", method).CombinedOutput()
+		out, err := r.call(ctx, method)
 		if err == nil {
 			r.log.Info("hlcamd "+method+" issued", "reason", "shutter")
 			return
