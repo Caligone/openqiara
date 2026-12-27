@@ -156,6 +156,12 @@ type AlarmConfig struct {
 	// pause with it. Only those changes move it, a shutter moved by hand
 	// stays so until the next one. "none" (default) leaves it alone.
 	ShutterFollows string `json:"shutter_follows,omitempty"`
+
+	// ShutterAtStart is what a start (a power cut, a reboot) does to the
+	// privacy shutter: "closed" closes it, unless the alarm was not
+	// disarmed: the camera then goes on watching, the shutter as it was.
+	// "keep" (default) leaves it alone.
+	ShutterAtStart string `json:"shutter_at_start,omitempty"`
 }
 
 // Defaults for alarm timings, exposed so other packages don't redeclare them.
@@ -225,6 +231,24 @@ func (c Config) ShutterFollowsMode() string {
 	default:
 		return "none"
 	}
+}
+
+// ShutterAtStartMode returns alarm.shutter_at_start with its default: "keep"
+// for an empty or unknown value.
+func (c Config) ShutterAtStartMode() string {
+	if c.Alarm.ShutterAtStart == "closed" {
+		return "closed"
+	}
+	return "keep"
+}
+
+// ShutterAtStart tells where to put the shutter at a start that finds the
+// alarm in state; ok is false to leave it alone.
+func (c Config) ShutterAtStart(state string) (open, ok bool) {
+	if c.ShutterAtStartMode() != "closed" {
+		return false, false
+	}
+	return state != "disarmed" && !c.ShutterClosed, true
 }
 
 // AlarmoTopics returns the command and state topics with defaults applied.

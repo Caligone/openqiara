@@ -207,6 +207,14 @@
         </select>
         <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Ouvert quand l'alarme est armée, fermé quand elle est désarmée. « En mode absence » : ouvert seulement en absence (et vacances d'Alarmo), fermé en nuit et home. Dans les deux cas, il s'ouvre si l'alarme se déclenche. Cache fermé, la caméra se met en pause : plus d'image ni de détection de personnes. Un cache ouvert ou fermé à la main reste ainsi jusqu'au prochain changement.</small>
       </div>
+      <div class="form-group">
+        <label for="cfg-shutter-start">Cache au démarrage</label>
+        <select id="cfg-shutter-start">
+          <option value="keep">Ne pas y toucher</option>
+          <option value="closed">Fermé, sauf si l'alarme était armée</option>
+        </select>
+        <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Après une coupure de courant ou un redémarrage. L'alarme reprend toujours son état d'avant ; si elle était armée, le cache aussi.</small>
+      </div>
       </details>
 
         <!-- MQTT -->
@@ -1162,6 +1170,7 @@ async function loadConfig() {
       document.getElementById('cfg-pending-delay').value = d.alarm.pending_delay_seconds ?? 60;
       document.getElementById('cfg-wail-duration').value = d.alarm.wail_duration_seconds ?? 300;
       document.getElementById('cfg-shutter-follows').value = d.alarm.shutter_follows || 'none';
+      document.getElementById('cfg-shutter-start').value = d.alarm.shutter_at_start || 'keep';
       window.currentAlarmMode = mode;
     }
     const alarmMode = (d.alarm && d.alarm.mode) || 'standalone';
@@ -1307,6 +1316,7 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
       pending_delay_seconds: parseInt(document.getElementById('cfg-pending-delay').value, 10),
       wail_duration_seconds: parseInt(document.getElementById('cfg-wail-duration').value, 10),
       shutter_follows: document.getElementById('cfg-shutter-follows').value,
+      shutter_at_start: document.getElementById('cfg-shutter-start').value,
     })
   }));
 

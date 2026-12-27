@@ -128,7 +128,11 @@ surveillance : cache fermé, il passe d'environ 68 % d'un cœur à 5 %
 - Fermé au désarmement, y compris après un déclenchement.
 - Seuls ces changements bougent le cache : ouvert ou fermé à la main (web,
   HA, HomeKit), il reste ainsi jusqu'au prochain.
-- Au démarrage, rien ne bouge : le cache garde son dernier état.
+- Au démarrage, rien ne bouge : le cache garde son dernier état. Avec
+  `alarm.shutter_at_start: "closed"` (« Cache au démarrage »), il se ferme si
+  l'alarme est désarmée, et reprend sa position d'avant si elle était armée,
+  en délai d'entrée ou déclenchée : la caméra continue de surveiller après une
+  coupure de courant.
 - Fonctionne en mode autonome comme en mode Alarmo, appliqué sans
   redémarrage.
 
