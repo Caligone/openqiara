@@ -22,6 +22,7 @@ func TestAnnounceSatellite(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	s.SetSatelliteUpdate(func() (string, bool) { return "v2", true })
 	h := s.handler(mux)
 	for _, tc := range []struct {
 		method, path, auth string
@@ -45,7 +46,7 @@ func TestAnnounceSatellite(t *testing.T) {
 			continue
 		}
 		var got satellite.Settings
-		want := satellite.Settings{Name: "Caméra 30", HomeKitEnabled: true, HomeKitPin: "11122333", AdminPasswordHash: "$2a$hash"}
+		want := satellite.Settings{Name: "Caméra 30", HomeKitEnabled: true, HomeKitPin: "11122333", AdminPasswordHash: "$2a$hash", Release: "v2", MayReboot: true}
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got != want {
 			t.Errorf("settings %+v %v, want %+v", got, err, want)
 		}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/hlevents"
 	"github.com/caligone/openqiara/internal/satellite"
 )
 
@@ -53,5 +54,56 @@ func TestAnnouncer(t *testing.T) {
 	}
 	if err := a.announce(ctx, link); err != nil || len(restarted) != 0 {
 		t.Errorf("same settings again: %v, %d restart", err, len(restarted))
+	}
+}
+
+// TestAnnouncerDetections: only a change of who is in sight wakes the
+// announcer, and HomeKit's motion stays on while either is.
+func TestAnnouncerDetections(t *testing.T) {
+	a := &announcer{changed: make(chan struct{}, 1)}
+	var motion bool
+	sink := a.detections(func(on bool) { motion = on })
+	woken := func() bool {
+		select {
+		case <-a.changed:
+			return true
+		default:
+			return false
+		}
+	}
+	for i, st := range []struct {
+		det                       hlevents.Detection
+		human, pet, motion, woken bool
+	}{
+		{hlevents.Detection{Class: hlevents.IVClassHuman, ObjectID: "1", Present: true}, true, false, true, true},
+		{hlevents.Detection{Class: hlevents.IVClassHuman, ObjectID: "2", Present: true}, true, false, true, false},
+		{hlevents.Detection{Class: hlevents.IVClassPet, ObjectID: "3", Present: true}, true, true, true, true},
+		{hlevents.Detection{Class: hlevents.IVClassHuman, ObjectID: "1"}, true, true, true, false},
+		{hlevents.Detection{Class: hlevents.IVClassHuman, ObjectID: "2"}, false, true, true, true},
+		{hlevents.Detection{Class: "other", ObjectID: "4", Present: true}, false, true, true, false},
+		{hlevents.Detection{Class: hlevents.IVClassPet, ObjectID: "3"}, false, false, false, true},
+	} {
+		sink(st.det)
+		if a.human.Load() != st.human || a.pet.Load() != st.pet || motion != st.motion || woken() != st.woken {
+			t.Errorf("step %d: human %v pet %v motion %v", i, a.human.Load(), a.pet.Load(), motion)
+		}
+	}
+}
+
+// TestAnnouncerFollow: a failed install is not tried again at every announce.
+func TestAnnouncerFollow(t *testing.T) {
+	defer func(v string) { version = v }(version)
+	version = "v1"
+	var installed []string
+	a := &announcer{log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		install: func(tag string) error { installed = append(installed, tag); return nil }}
+	a.follow("")
+	a.follow("v1")
+	a.follow("v2")
+	a.follow("v2")
+	a.lastTry = time.Now().Add(-2 * installEvery)
+	a.follow("v2")
+	if len(installed) != 2 || installed[0] != "v2" {
+		t.Errorf("installed %v", installed)
 	}
 }

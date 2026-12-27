@@ -24,6 +24,9 @@ type Sensor struct {
 	SirenState string `json:"siren_state,omitempty"`
 	// ShutterOpen (CAM): a satellite camera's shutter, nil until it tells.
 	ShutterOpen *bool `json:"shutter_open,omitempty"`
+	// Human and Pet (CAM): one is in sight; nil until it announces itself.
+	Human *bool `json:"human,omitempty"`
+	Pet   *bool `json:"pet,omitempty"`
 	// Host and Version (CAM): where it serves its video, while it announces
 	// itself, and what it runs.
 	Host     string `json:"host,omitempty"`

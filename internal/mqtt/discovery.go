@@ -96,6 +96,9 @@ func sensorDisplayName(sensor camera.Sensor) string {
 	if sensor.Label != "" {
 		return sensor.Label
 	}
+	if sensor.Type == "CAM" {
+		return displayName(fmt.Sprintf("OpenQiara Caméra %d", sensor.ID))
+	}
 	return displayName(fmt.Sprintf("OpenQiara %s %d", sensor.Type, sensor.ID))
 }
 
@@ -185,31 +188,57 @@ func BuildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []ExtraDisco
 	return result
 }
 
-// buildExtraDiscoveryTopics returns additional HA discovery configs (battery, temperature).
-func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
+// extraEntity is one more entity of a sensor's device.
+type extraEntity struct {
 	Topic   string
 	Payload discoveryPayload
-} {
+}
+
+// satelliteEntities are a satellite camera's: its shutter, and who is in
+// sight. The hub speaks for it (#96).
+func satelliteEntities(prefix string, sensor camera.Sensor) []extraEntity {
+	entity := func(domain, field, name, class, on, off string) extraEntity {
+		id := objectID("cam_%d_%s", sensor.ID, field)
+		return extraEntity{
+			Topic: "homeassistant/" + domain + "/" + id + "/config",
+			Payload: discoveryPayload{
+				Name:          name,
+				UniqueID:      id,
+				DeviceClass:   class,
+				StateTopic:    stateTopic(prefix, sensor.ID),
+				ValueTemplate: fmt.Sprintf("{{ value_json.%[1]s | lower if value_json.%[1]s is defined else '' }}", field),
+				PayloadOn:     on,
+				PayloadOff:    off,
+				Availability:  sensorAvailability(prefix, sensor.ID),
+				Device:        sensorDevice(sensor),
+			},
+		}
+	}
+	shutter := entity("switch", "shutter", "Cache", "", "open", "closed")
+	shutter.Payload.CommandTopic = fmt.Sprintf("%s/camera/%d/shutter/set", prefix, sensor.ID)
+	return []extraEntity{
+		shutter,
+		entity("binary_sensor", "human", "Humain détecté", "motion", "true", "false"),
+		entity("binary_sensor", "pet", "Animal détecté", "occupancy", "true", "false"),
+	}
+}
+
+// buildExtraDiscoveryTopics returns additional HA discovery configs (battery, temperature).
+func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []extraEntity {
 	if sensor.Type == "CAM" {
-		return nil // no battery, no entity of its own yet (#96)
+		return satelliteEntities(prefix, sensor)
 	}
 	st := stateTopic(prefix, sensor.ID)
 	device := sensorDevice(sensor)
 	typeLower := strings.ToLower(sensor.Type)
 
-	var extras []struct {
-		Topic   string
-		Payload discoveryPayload
-	}
+	var extras []extraEntity
 
 	// Named by what they are only: Home Assistant puts the device name in
 	// front, with the sensor's name in the entity name too it came twice.
 
 	// Battery sensor
-	extras = append(extras, struct {
-		Topic   string
-		Payload discoveryPayload
-	}{
+	extras = append(extras, extraEntity{
 		Topic: batteryTopic(sensor.ID),
 		Payload: discoveryPayload{
 			Name:                "Batterie",
@@ -228,10 +257,7 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 	// The form Home Assistant expects for an alert (badges, battery
 	// dashboards), the threshold being the server's (#99).
 	if sensor.Type == "SRN" {
-		extras = append(extras, struct {
-			Topic   string
-			Payload discoveryPayload
-		}{
+		extras = append(extras, extraEntity{
 			Topic: batteryLowTopic(sensor.ID),
 			Payload: discoveryPayload{
 				Name:          "Pile faible",
@@ -252,10 +278,7 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 	// good is noise: PublishState creates it with the first reading.
 	if sensor.Temperature != nil {
 		topic, payload := temperatureDiscovery(prefix, sensor)
-		extras = append(extras, struct {
-			Topic   string
-			Payload discoveryPayload
-		}{Topic: topic, Payload: payload})
+		extras = append(extras, extraEntity{Topic: topic, Payload: payload})
 	}
 
 	return extras
@@ -295,6 +318,7 @@ func modelForType(sensorType string) string {
 		"PIR": "HOMELABPIR",
 		"SRN": "HOMELABSRN",
 		"KPD": "HOMELABKPD",
+		"CAM": "HOMELABCAM",
 	}
 	if m, ok := models[sensorType]; ok {
 		return m

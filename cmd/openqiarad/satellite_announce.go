@@ -12,10 +12,13 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"sync/atomic"
 	"time"
 
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/hlevents"
+	"github.com/caligone/openqiara/internal/ota"
 	"github.com/caligone/openqiara/internal/satellite"
 )
 
@@ -29,6 +32,44 @@ type announcer struct {
 	links   <-chan satellite.Link
 	client  *http.Client
 	restart func() // ends openqiarad, which boot.sh's loop starts again
+
+	human, pet atomic.Bool
+	changed    chan struct{} // one of them did: announce it now
+
+	install   func(tag string) error
+	lastTry   time.Time
+	mayReboot atomic.Bool // the hub's alarm is disarmed, as of the last announce
+}
+
+// installEvery spaces out the tries of an install that fails.
+const installEvery = time.Hour
+
+// detections tells the hub when a person or a pet comes in sight or leaves,
+// and motion (HomeKit) for either.
+func (a *announcer) detections(motion func(bool)) hlevents.DetectionSink {
+	tell := func(b *atomic.Bool) func(bool) {
+		return func(on bool) {
+			if b.Swap(on) == on {
+				return
+			}
+			select {
+			case a.changed <- struct{}{}:
+			default: // the announce to come will tell
+			}
+		}
+	}
+	human, pet, either := &inSight{set: tell(&a.human)}, &inSight{set: tell(&a.pet)}, &inSight{set: motion}
+	return func(det hlevents.Detection) {
+		switch det.Class {
+		case hlevents.IVClassHuman:
+			human.handle(det)
+		case hlevents.IVClassPet:
+			pet.handle(det)
+		default:
+			return
+		}
+		either.handle(det)
+	}
 }
 
 func (a *announcer) run(ctx context.Context) {
@@ -45,11 +86,15 @@ func (a *announcer) run(ctx context.Context) {
 				a.log.Info("satellite: the hub answers again", "hub", link.Hub)
 			}
 			failing = err != nil
+			if failing {
+				a.mayReboot.Store(false) // the alarm's state is not known
+			}
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		case <-a.changed:
 		case l := <-a.links:
 			if known && l == link {
 				continue
@@ -87,7 +132,8 @@ func (a *announcer) save(l satellite.Link) error {
 }
 
 func (a *announcer) announce(ctx context.Context, l satellite.Link) error {
-	body, err := json.Marshal(satellite.Announce{Version: BuildInfo(), ShutterOpen: !a.store.Get().ShutterClosed})
+	body, err := json.Marshal(satellite.Announce{Version: BuildInfo(), ShutterOpen: !a.store.Get().ShutterClosed,
+		Human: a.human.Load(), Pet: a.pet.Load()})
 	if err != nil {
 		return err
 	}
@@ -109,7 +155,25 @@ func (a *announcer) announce(ctx context.Context, l satellite.Link) error {
 	if err := json.NewDecoder(resp.Body).Decode(&s); err != nil {
 		return err
 	}
+	a.mayReboot.Store(s.MayReboot)
+	a.follow(s.Release)
 	return a.apply(s)
+}
+
+// follow installs the hub's release. Downloading it does not wait for the
+// alarm to be disarmed, rebooting on it does (newUpdater).
+func (a *announcer) follow(release string) {
+	if a.install == nil || !ota.ShouldFollow(BuildInfo(), release) || time.Since(a.lastTry) < installEvery {
+		return
+	}
+	a.lastTry = time.Now()
+	switch err := a.install(release); {
+	case errors.Is(err, ota.ErrBusy), errors.Is(err, ota.ErrAlreadyRunning):
+	case err != nil:
+		a.log.Warn("satellite: installing the hub's release failed", "release", release, "error", err)
+	default:
+		a.log.Info("satellite: installing the hub's release", "from", BuildInfo(), "to", release)
+	}
 }
 
 // apply saves the hub's settings. HomeKit reads its own at start only: a

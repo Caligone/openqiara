@@ -1372,6 +1372,7 @@ function renderSensors(sensors) {
     const meta = [];
     if (sensor.temperature != null) meta.push(escapeHTML(sensor.temperature) + ' °C');
     if (sensor.type === 'CAM') meta.push(sensor.host ? 'Adresse ' + escapeHTML(sensor.host) : 'Pas encore sur le réseau');
+    if (sensor.version) meta.push(escapeHTML(sensor.version));
     return `
       <details class="sensor" data-id="${id}" ${opened.has(String(sensor.id)) ? 'open' : ''}>
         <summary data-action="expand">

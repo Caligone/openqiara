@@ -42,10 +42,14 @@ func (s *Server) handleAnnounceSatellite(w http.ResponseWriter, r *http.Request)
 	if i := slices.IndexFunc(cfg.Sensors, func(se config.SensorEntry) bool { return se.ID == id }); i >= 0 {
 		label = cfg.Sensors[i].Label
 	}
-	writeJSON(w, http.StatusOK, satellite.Settings{
+	set := satellite.Settings{
 		Name:              cmp.Or(label, fmt.Sprintf("Caméra %d", id)),
 		HomeKitEnabled:    cfg.HomeKit.Enabled && cfg.HomeKit.Camera.Enabled,
 		HomeKitPin:        cfg.HomeKit.Pin,
 		AdminPasswordHash: cfg.Admin.PasswordHash,
-	})
+	}
+	if s.satelliteUpdate != nil {
+		set.Release, set.MayReboot = s.satelliteUpdate()
+	}
+	writeJSON(w, http.StatusOK, set)
 }

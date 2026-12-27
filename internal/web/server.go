@@ -108,6 +108,9 @@ type Server struct {
 	// 503 (pas configuré en build local sans -ldflags).
 	otaClient    *ota.Client
 	otaInstaller *ota.Installer
+
+	// satelliteUpdate: SetSatelliteUpdate.
+	satelliteUpdate func() (release string, mayReboot bool)
 }
 
 // listSensors returns the paired sensors with their live state.
@@ -172,6 +175,12 @@ func (s *Server) SetVersion(v string) {
 func (s *Server) SetOTA(client *ota.Client, installer *ota.Installer) {
 	s.otaClient = client
 	s.otaInstaller = installer
+}
+
+// SetSatelliteUpdate tells what satellite cameras install: this camera's
+// release, "" for none yet, and whether they may reboot now.
+func (s *Server) SetSatelliteUpdate(fn func() (release string, mayReboot bool)) {
+	s.satelliteUpdate = fn
 }
 
 // SetAlarmState updates the alarm state from an external source (e.g. KPD event).

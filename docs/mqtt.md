@@ -237,6 +237,24 @@ leur température d'eux-mêmes, rarement : l'entité n'existe pas avant le
 premier envoi, puis la dernière valeur est gardée même après un
 redémarrage.
 
+### Caméra en plus
+
+Le hub publie pour elle, elle ne parle pas au broker. Son device (`OpenQiara
+Caméra <id>`, ou le nom donné dans l'UI) porte trois entités, créées à
+l'appairage :
+
+| Entité | Domaine | Commande |
+|---|---|---|
+| Cache | `switch` | `{prefix}/camera/{id}/shutter/set` : `open` ou `closed` |
+| Humain détecté | `binary_sensor` (`motion`) | |
+| Animal détecté | `binary_sensor` (`occupancy`) | |
+
+Leur état est dans `{prefix}/sensor/{id}/state`, comme pour un capteur :
+
+```json
+{"shutter": "open", "human": false, "pet": false, "reachable": true, "host": "192.168.1.21", "version": "v0.1.0"}
+```
+
 ## Sync bidirectionnelle
 
 - **Capteur → HA** : openqiarad publie l'état sur le state topic à chaque event
