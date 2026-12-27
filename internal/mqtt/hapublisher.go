@@ -404,6 +404,9 @@ func (p *HAPublisher) SetupShutterCommandHandler(callback func(open bool), logge
 
 // PublishState sends a sensor state update to MQTT.
 func (p *HAPublisher) PublishState(ctx context.Context, sensor camera.Sensor) error {
+	if sensor.Type == "CAM" {
+		return nil // a satellite camera has no entity yet (#96)
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 

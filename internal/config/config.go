@@ -316,6 +316,9 @@ type SensorEntry struct {
 	// Temperature is the last one the sensor reported, in °C; nil before
 	// the first. Kept across restarts, sensors send it rarely.
 	Temperature *int `json:"temperature,omitempty"`
+	// SatelliteKey authenticates a satellite camera when it announces itself
+	// (internal/satellite), hex. A secret: never in an API answer.
+	SatelliteKey string `json:"satellite_key,omitempty"`
 }
 
 // KPDCode is a code a keypad accepts.

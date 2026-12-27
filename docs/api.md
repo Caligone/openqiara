@@ -129,6 +129,11 @@ tient l'alarme. `siren_state` (sirène) : l'état qu'elle rapporte.
 Absent pour les autres capteurs, dont on ne sait pas si ce seuil leur
 convient, et pour une sirène qui n'a pas encore envoyé de niveau.
 
+Une caméra en plus est un capteur de type `CAM` : `shutter_open` (clapet),
+`host` (l'adresse où elle sert elle-même sa vidéo, sur
+`/stream/index.m3u8`) et `version`. `host` est absent tant qu'elle ne s'est
+pas annoncée sur le réseau.
+
 ### Appairage
 
 | Méthode | Chemin | Corps | Réponse |
@@ -137,7 +142,7 @@ convient, et pour une sirène qui n'a pas encore envoyé de niveau.
 | `GET` | `/api/v1/sensors/pair/{session}` | — | `{done, sensor?}` |
 | `DELETE` | `/api/v1/sensors/pair/{session}` | — | `{ok:true}` |
 
-`type` ∈ `DWS`, `PIR`, `SRN`, `KPD` : le premier capteur de ce type qui se
+`type` ∈ `DWS`, `PIR`, `SRN`, `KPD`, `CAM` : le premier capteur de ce type qui se
 met en mode appairage est retenu. Après 3 appairages ratés d'affilée, la
 route répond `500` jusqu'au redémarrage de la caméra (au-delà, le MCU
 radio cesse de répondre).
@@ -145,6 +150,11 @@ radio cesse de répondre).
 `DELETE /sensors/{id}` arrête de servir le capteur mais ne le retire pas
 du MCU, qui n'a aucun moyen d'oublier un capteur : le réinitialiser pour
 qu'il se taise.
+
+Une caméra en plus n'a pas de bouton d'appairage : installée comme telle,
+elle attend un hub dès qu'elle est allumée. Une fois appairée, elle reçoit
+par radio l'adresse du hub et une clé, puis s'annonce chaque minute sur
+`POST /api/v1/satellites/announce`, réservé aux caméras.
 
 Boucler sur `GET` jusqu'à `done:true`, puis `DELETE` pour libérer la session
 si l'utilisateur abandonne.
@@ -255,7 +265,7 @@ l'essai.
 |---|---|---|---|
 | `POST` | `/api/v1/commands/alarm` | `{action}` | `arm_away`, `arm_night` ou `disarm` |
 | `POST` | `/api/v1/commands/reboot` | — | redémarre la caméra |
-| `POST` | `/api/v1/commands/shutter` | `{open}` | ouvre/ferme le cache objectif |
+| `POST` | `/api/v1/commands/shutter` | `{open, sensor_id?}` | ouvre/ferme le cache objectif ; `sensor_id` : celui d'une caméra en plus |
 | `POST` | `/api/v1/commands/siren/test` | — | son de test discret (sirène désarmée) |
 | `POST` | `/api/v1/commands/siren/alarm_test` | — | son de test à pleine puissance, 63 s au plus (sirène désarmée) |
 | `POST` | `/api/v1/commands/stream/start` | — | ouvre le cache **et** relance HLS |

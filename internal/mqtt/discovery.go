@@ -190,6 +190,9 @@ func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []struct {
 	Topic   string
 	Payload discoveryPayload
 } {
+	if sensor.Type == "CAM" {
+		return nil // no battery, no entity of its own yet (#96)
+	}
 	st := stateTopic(prefix, sensor.ID)
 	device := sensorDevice(sensor)
 	typeLower := strings.ToLower(sensor.Type)

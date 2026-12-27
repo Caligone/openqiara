@@ -51,6 +51,9 @@ type Install struct {
 	WifiSSID  string
 	WifiPass  string
 	SSHPubKey []byte // without it, nobody can log into the camera
+	// Satellite makes the camera one more camera of a hub camera (#96),
+	// paired to it over the radio, instead of the hub.
+	Satellite bool
 }
 
 func (in Install) validate() error {
@@ -315,7 +318,7 @@ type dataFile struct {
 }
 
 func (in Install) files() []dataFile {
-	return []dataFile{
+	files := []dataFile{
 		{"openqiarad", in.Daemon, 0o755},
 		{"boot.sh", in.BootSh, 0o755},
 		{"wifi_ssid", []byte(in.WifiSSID), 0o644},
@@ -325,6 +328,13 @@ func (in Install) files() []dataFile {
 		{"bridge", nil, 0o644},
 		{"ssh_authorized_keys", in.SSHPubKey, 0o644},
 	}
+	if in.Satellite {
+		// It keeps the bridge: it starts once as a hub, to wipe the
+		// network the vendor's software made up, then turns itself into a
+		// satellite (cmd/openqiarad/satellite.go).
+		files = append(files, dataFile{"satellite", nil, 0o644})
+	}
+	return files
 }
 
 // buildData builds /data in f, as sd_setup.sh does with mke2fs: 4 KiB

@@ -172,6 +172,9 @@ button.link { border: none; color: var(--text-muted); text-decoration: underline
     <input type="password" id="pass" autocomplete="off" oninput="checkSettings()" onkeyup="capsLock(event)" onkeydown="capsLock(event)">
     <p class="note" id="caps" hidden>Les majuscules sont verrouillées.</p>
     <label class="check"><input type="checkbox" onchange="pass.type = this.checked ? 'text' : 'password'"> Afficher le mot de passe</label>
+    <label>Cette caméra est</label>
+    <label class="check"><input type="radio" name="role" id="role-hub" checked> La première, ou la seule</label>
+    <label class="check"><input type="radio" name="role" id="role-sat"> Une caméra en plus : à raccorder ensuite avec le bouton « Ajouter » de la première</label>
     <details>
       <summary>Avancé : clé de dépannage</summary>
       <p class="muted" style="margin-top:8px">Une clé de dépannage est créée et rangée avec la copie de la carte. Pour utiliser votre propre clé SSH, collez ici sa clé publique :</p>
@@ -430,7 +433,7 @@ async function install() {
   try {
     await api('/api/install', {
       card: selected, wifi_ssid: el('ssid').value, wifi_pass: el('pass').value, ssh_key: el('sshkey').value,
-      no_backup: noBackup,
+      no_backup: noBackup, satellite: el('role-sat').checked,
     });
     poll();
   } catch (e) {

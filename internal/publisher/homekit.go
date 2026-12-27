@@ -121,16 +121,32 @@ func NewHomeKitPublisher(cfg HomeKitConfig, logger *slog.Logger) *HomeKitPublish
 	}
 }
 
-func (p *HomeKitPublisher) Start(ctx context.Context, sensors []camera.Sensor, cmds *CommandHandler) error {
-	p.rootCtx = ctx
-	p.cmds = cmds
+// StartCamera publishes the camera alone, without the bridge: a satellite
+// camera has no sensors and no alarm (#96), and its video never goes through
+// the hub.
+func (p *HomeKitPublisher) StartCamera(ctx context.Context) error {
+	if err := p.startResponder(ctx); err != nil {
+		return err
+	}
+	return p.startCamera()
+}
 
+func (p *HomeKitPublisher) startResponder(ctx context.Context) error {
+	p.rootCtx = ctx
 	resp, err := dnssd.NewResponder()
 	if err != nil {
 		return fmt.Errorf("homekit: mdns: %w", err)
 	}
 	p.responder = resp
 	go func() { _ = resp.Respond(ctx) }()
+	return nil
+}
+
+func (p *HomeKitPublisher) Start(ctx context.Context, sensors []camera.Sensor, cmds *CommandHandler) error {
+	p.cmds = cmds
+	if err := p.startResponder(ctx); err != nil {
+		return err
+	}
 
 	if p.cfg.Camera.Enabled {
 		if err := p.startCamera(); err != nil {

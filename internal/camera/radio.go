@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"os/exec"
 	"slices"
 	"strings"
@@ -48,6 +49,10 @@ type RadioClient struct {
 	// follows it).
 	OnShutter func(ctx context.Context, open bool)
 
+	// HubAddr is where satellite cameras reach this one's web server; nil,
+	// they are not told.
+	HubAddr func() (netip.AddrPort, error)
+
 	keys    []domus.VendorKey // set by Connect
 	gateway uint32            // set by Connect
 	events  chan SensorEvent
@@ -65,9 +70,10 @@ type RadioClient struct {
 	// sirenCounter is the counter of the siren's last frame, to drop its
 	// answers that arrive out of order.
 	sirenCounter map[int]uint32
-	lastFrame    time.Time // last frame from the MCU: a sensor's, or its report on one
-	lastProbe    time.Time // when RadioHealth last asked the siren for its state
-	started      time.Time // when Connect took the radio
+	announced    map[int]announced // satellite cameras heard over HTTP, by id
+	lastFrame    time.Time         // last frame from the MCU: a sensor's, or its report on one
+	lastProbe    time.Time         // when RadioHealth last asked the siren for its state
+	started      time.Time         // when Connect took the radio
 	pairing      *pairing
 	failed       int // pairings that failed since the last success
 }
@@ -110,8 +116,11 @@ const maxFailedPairings = 3
 // sign of life: a frame the MCU could not deliver says nothing, a
 // sleeping sensor misses them all the time.
 func silenceLimit(m radio.Model) time.Duration {
-	if m == radio.SRN {
+	switch m {
+	case radio.SRN:
 		return 30 * time.Minute
+	case radio.CAM: // announces itself every minute (internal/satellite)
+		return 10 * time.Minute
 	}
 	return 26 * time.Hour
 }
@@ -130,6 +139,7 @@ func NewRadioClient(mcu radioMCU, store *config.Store, log *slog.Logger) *RadioC
 		events:       make(chan SensorEvent, 64),
 		done:         make(chan struct{}),
 		heard:        make(map[int]time.Time),
+		announced:    make(map[int]announced),
 		sirenCounter: make(map[int]uint32),
 	}
 }
@@ -207,7 +217,7 @@ func (c *RadioClient) bytecodeSource() func(fwHash []byte) ([][]byte, error) {
 	return func(fwHash []byte) ([][]byte, error) { return m.Frames(c.BytecodeDir, fwHash) }
 }
 
-var radioModels = map[string]radio.Model{"DWS": radio.DWS, "PIR": radio.PIR, "KPD": radio.KPD, "SRN": radio.SRN}
+var radioModels = map[string]radio.Model{"DWS": radio.DWS, "PIR": radio.PIR, "KPD": radio.KPD, "SRN": radio.SRN, "CAM": radio.CAM}
 
 // Reload applies the config's sensors and keypad codes to the engine;
 // codes go out at the keypad's next wake.
@@ -303,6 +313,7 @@ func (c *RadioClient) run() {
 			c.mu.Lock()
 			c.markSilent(now)
 			c.probeSiren(now)
+			c.linkSatellites(now)
 			c.mu.Unlock()
 		case ev, ok := <-events:
 			if !ok {
@@ -485,6 +496,10 @@ func (c *RadioClient) publish(ev radio.Event) {
 			s.Temperature = &t
 			c.save(id, func(se *config.SensorEntry) { se.Temperature = &t })
 		}
+	case radio.ShutterOpen, radio.ShutterClosed:
+		open := ev.Kind == radio.ShutterOpen
+		c.log.Info("radio: satellite camera's shutter", "id", id, "open", open)
+		s.ShutterOpen, report = &open, true
 	case radio.DeliveryFailed:
 		// Not a sign the sensor is gone (silenceLimit).
 		c.log.Warn("radio: frame not delivered", "id", id, "counter", ev.Value)
@@ -1058,6 +1073,20 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// FollowShutter sets hlcamd's day/night mode for a shutter that moved: day
+// behind a closed one, or the dark it films makes the IR filter click.
+func FollowShutter(ctx context.Context, open bool) error {
+	mode := nightDayModeForceDay
+	if open {
+		mode = nightDayModeAuto
+	}
+	settings := fmt.Sprintf(`{"parameters":{"config.sensor.night_day_mode":{"val":%d}}}`, mode)
+	if out, err := exec.CommandContext(ctx, "fbxbusctl", "set", "hlcamd", "video_settings", settings).CombinedOutput(); err != nil {
+		return fmt.Errorf("hlcamd night mode: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // Values of hlcamd's config.sensor.night_day_mode (the app's "night
 // vision" setting).
 const (
@@ -1072,13 +1101,8 @@ func (c *RadioClient) SetShutter(ctx context.Context, open bool) error {
 	if err := c.mcu.SendShutter(open); err != nil {
 		return fmt.Errorf("radio: shutter: %w", err)
 	}
-	mode := nightDayModeForceDay
-	if open {
-		mode = nightDayModeAuto
-	}
-	settings := fmt.Sprintf(`{"parameters":{"config.sensor.night_day_mode":{"val":%d}}}`, mode)
-	if out, err := exec.CommandContext(ctx, "fbxbusctl", "set", "hlcamd", "video_settings", settings).CombinedOutput(); err != nil {
-		return fmt.Errorf("radio: hlcamd night mode: %w: %s", err, strings.TrimSpace(string(out)))
+	if err := FollowShutter(ctx, open); err != nil {
+		return err
 	}
 	if c.OnShutter != nil {
 		c.OnShutter(ctx, open)

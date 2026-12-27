@@ -15,6 +15,7 @@ const (
 	PIR                  // motion
 	KPD                  // keypad
 	SRN                  // siren
+	CAM                  // satellite camera, mains powered (#96)
 )
 
 // Event is something a sensor reported, or went wrong with it.
@@ -45,6 +46,8 @@ const (
 	NoBytecode  // no bytecode for the firmware of a sensor that needs one
 
 	DeliveryFailed // a frame for this sensor never arrived
+	ShutterOpen    // a satellite camera opened its shutter
+	ShutterClosed  // or closed it
 	Unhandled      // a frame or state value outside what is understood
 	UnknownSensor  // a frame from a radio address that is not paired
 )
@@ -63,6 +66,17 @@ var stateKinds = map[Model][]EventKind{
 // answer.
 func (n *node) events(rx charmux.ManagedFrame) []Event {
 	p := rx.Payload
+	if n.Model == CAM {
+		// Its MCU tells where it put the shutter; its heartbeat says
+		// nothing but that it is there (no battery).
+		if (rx.WFlags == wfShutter || rx.WFlags == wfShutterStart) && len(p) == 1 {
+			if p[0] == 0 {
+				return []Event{{Addr: n.Addr, Kind: ShutterClosed}}
+			}
+			return []Event{{Addr: n.Addr, Kind: ShutterOpen}}
+		}
+		return nil
+	}
 	switch {
 	case rx.WFlags == wfStatus && len(p) >= 2:
 		// Heartbeat: status bits, battery, then the parent address (0x20).

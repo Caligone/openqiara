@@ -119,6 +119,7 @@
           <option value="PIR">PIR - Détecteur de mouvement</option>
           <option value="SRN">SRN - Sirène</option>
           <option value="KPD">KPD - Clavier</option>
+          <option value="CAM">Caméra en plus</option>
         </select>
       </div>
       <button class="btn btn-primary" id="pair-start">Démarrer l'appairage</button>
@@ -418,7 +419,8 @@ const sensorTypes = {
   DWS: ['door', 'Détecteur d’ouverture'],
   PIR: ['motion', 'Détecteur de mouvement'],
   SRN: ['siren', 'Sirène'],
-  KPD: ['keypad', 'Clavier']
+  KPD: ['keypad', 'Clavier'],
+  CAM: ['camera', 'Caméra']
 };
 
 function sensorStateLabel(sensor) {
@@ -429,6 +431,7 @@ function sensorStateLabel(sensor) {
     const labels = {off:'Au repos', test:'En test', exit_delay:'Délai de sortie', armed:'Armée', entry_delay:'Délai d’entrée', alert:'Sirène active', alert_over:'Alerte terminée'};
     if (labels[sensor.siren_state]) return labels[sensor.siren_state];
   }
+  if (sensor.type === 'CAM' && sensor.shutter_open != null) return sensor.shutter_open ? 'Clapet ouvert' : 'Clapet fermé';
   if (sensor.type === 'KPD' && alarmLabels[sensor.kpd_state]) return alarmLabels[sensor.kpd_state];
   return sensor.reachable ? 'En ligne' : '';
 }
@@ -513,6 +516,20 @@ async function testSiren() {
   }
 }
 
+async function setSatelliteShutter(id, open) {
+  try {
+    const r = await fetch(V1 + '/commands/shutter', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({open, sensor_id: id})
+    });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+  } catch (e) {
+    alert('Erreur: ' + e.message);
+  }
+}
+
 // --- Pairing ---
 let pairingSession = null;
 let pairingTimer = null;
@@ -532,7 +549,7 @@ document.getElementById('pair-start').addEventListener('click', async () => {
     const d = await r.json();
     if (d.error) throw new Error(d.error);
     pairingSession = d.session;
-    msg.textContent = 'Appairage en cours... Appuyez sur le bouton de reset du capteur.';
+    msg.textContent = 'Appairage en cours... ' + (type === 'CAM' ? 'Allumez la caméra en plus, elle se raccorde seule.' : 'Appuyez sur le bouton de reset du capteur.');
     document.getElementById('pair-start').style.display = 'none';
     document.getElementById('pair-cancel').style.display = 'inline-block';
     pairingTimer = setInterval(pollPairing, 2000);
@@ -553,7 +570,7 @@ async function pollPairing() {
       pairingTimer = null;
       pairingSession = null;
       msg.className = 'msg success';
-      msg.textContent = 'Capteur appairé avec succès !';
+      msg.textContent = d.sensor?.type === 'CAM' ? 'Caméra appairée. Elle apparaît sur le réseau dans une à deux minutes.' : 'Capteur appairé avec succès !';
       document.getElementById('pair-start').style.display = 'inline-block';
       document.getElementById('pair-cancel').style.display = 'none';
       fetchSensors();
@@ -1354,6 +1371,7 @@ function renderSensors(sensors) {
     const battery = sensor.battery > 0 && sensor.battery <= 100 ? sensor.battery + ' %' : '';
     const meta = [];
     if (sensor.temperature != null) meta.push(escapeHTML(sensor.temperature) + ' °C');
+    if (sensor.type === 'CAM') meta.push(sensor.host ? 'Adresse ' + escapeHTML(sensor.host) : 'Pas encore sur le réseau');
     return `
       <details class="sensor" data-id="${id}" ${opened.has(String(sensor.id)) ? 'open' : ''}>
         <summary data-action="expand">
@@ -1368,12 +1386,13 @@ function renderSensors(sensors) {
         </summary>
         <div class="sensor-options">
           ${meta.length ? '<p class="sensor-kind">' + meta.join(' · ') + '</p>' : ''}
-          ${sensor.type !== 'KPD' && sensor.type !== 'SRN' ? `
+          ${sensor.type === 'DWS' || sensor.type === 'PIR' ? `
             <div>
               <label><input type="checkbox" data-action="night" ${sensor.night_allowed ? 'checked' : ''}><span>Autoriser en mode nuit<small class="sensor-kind">Ne déclenche pas l’alarme en mode nuit</small></span></label>
               <label><input type="checkbox" data-action="instant" ${sensor.instant ? 'checked' : ''}><span>Déclenchement instantané<small class="sensor-kind">Sonne sans délai d’entrée, pour une fenêtre par exemple</small></span></label>
             </div>` : ''}
           ${sensor.type === 'SRN' ? '<button class="option-action" data-action="test">Tester la sirène</button>' : ''}
+          ${sensor.type === 'CAM' ? `<button class="option-action" data-action="shutter">${sensor.shutter_open ? 'Fermer le clapet' : 'Ouvrir le clapet'}</button>` : ''}
           <button class="option-action" data-action="rename">Renommer</button>
           <button class="option-action danger" data-action="delete">Supprimer</button>
         </div>
@@ -1399,6 +1418,7 @@ sensorList.addEventListener('click', event => {
     case 'rename': renameSensor(sensor.id, sensor.label || ''); break;
     case 'delete': deleteSensor(sensor.id, sensor.label || sensor.type + ' #' + sensor.id); break;
     case 'test': testSiren(); break;
+    case 'shutter': setSatelliteShutter(sensor.id, !sensor.shutter_open); break;
   }
 });
 sensorList.addEventListener('change', event => {

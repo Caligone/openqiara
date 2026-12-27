@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -170,6 +171,20 @@ func TestPrepare(t *testing.T) {
 		st, serr := data.Stat(df.name)
 		if err != nil || serr != nil || !bytes.Equal(got, df.data) || st.Mode().Perm() != df.mode {
 			t.Errorf("/data/%s: %q %v %v mode %v", df.name, got, err, serr, st.Mode())
+		}
+	}
+}
+
+func TestFilesSatellite(t *testing.T) {
+	for _, sat := range []bool{false, true} {
+		in := install()
+		in.Satellite = sat
+		var names []string
+		for _, df := range in.files() {
+			names = append(names, df.name)
+		}
+		if !slices.Contains(names, "bridge") || slices.Contains(names, "satellite") != sat {
+			t.Errorf("satellite %v: %v", sat, names)
 		}
 	}
 }

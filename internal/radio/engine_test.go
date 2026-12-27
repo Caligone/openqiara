@@ -304,3 +304,27 @@ func TestObservability(t *testing.T) {
 		t.Errorf("sensor needing bytecode with none available: %+v", res)
 	}
 }
+
+// A satellite camera's heartbeat is acked and nothing else: no status read,
+// no time, no config (its MCU holds everything back until the ack).
+func TestSatelliteCamera(t *testing.T) {
+	e, err := New(Options{Gateway: 1, Nodes: []Node{{Addr: 12, Model: CAM}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As received on the hardware, 2026-12-27.
+	res := e.Receive(time.Now(), charmux.ManagedFrame{Src: 12, Counter: 7, Flags: 0x0083, WFlags: 0x82, Payload: []byte{0x30, 0, 1}})
+	if len(res.Events) != 0 || len(res.Send) != 1 {
+		t.Fatalf("heartbeat: %+v", res)
+	}
+	if f := res.Send[0]; f.Flags != flagsAck || f.WFlags != 0 || f.Payload != nil || f.GWDst != 12 || f.AckDst != 12 || f.AckCnt != 7 {
+		t.Errorf("ack: %+v", f)
+	}
+	// What its shutter did comes without Z: no answer.
+	for v, want := range map[byte]EventKind{0: ShutterClosed, 1: ShutterOpen} {
+		res = e.Receive(time.Now(), charmux.ManagedFrame{Src: 12, Flags: 0x01c2, WFlags: 0x02, Payload: []byte{v}})
+		if len(res.Send) != 0 || len(res.Events) != 1 || res.Events[0].Kind != want {
+			t.Errorf("shutter %d: %+v", v, res)
+		}
+	}
+}

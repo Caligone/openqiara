@@ -15,6 +15,7 @@ import (
 
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/satellite"
 )
 
 // stubCamera satisfait camera.Client sans aucune I/O MCU. Les tests de
@@ -49,8 +50,17 @@ func (c *stubCamera) SirenEntryDelay(context.Context, int) error              { 
 func (c *stubCamera) SirenAlert(context.Context, int) error                   { return nil }
 func (c *stubCamera) RequestSirenState(context.Context, int) error            { return nil }
 func (c *stubCamera) SetShutter(context.Context, bool) error                  { return nil }
-func (c *stubCamera) SetUpsideDown(_ context.Context, on bool) error          { c.upsideDown = on; return nil }
-func (c *stubCamera) UpsideDown() (bool, error)                               { return c.upsideDown, nil }
+func (c *stubCamera) SetSatelliteShutter(_ context.Context, id int, _ bool) error {
+	if id != 30 {
+		return camera.ErrNotSatellite
+	}
+	return nil
+}
+func (c *stubCamera) AnnounceSatellite(key, _ string, _ satellite.Announce) (int, bool) {
+	return 30, key == "good"
+}
+func (c *stubCamera) SetUpsideDown(_ context.Context, on bool) error { c.upsideDown = on; return nil }
+func (c *stubCamera) UpsideDown() (bool, error)                      { return c.upsideDown, nil }
 func (c *stubCamera) SetPicture(_ context.Context, p camera.Picture) error {
 	c.picture = &p
 	return nil

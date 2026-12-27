@@ -22,6 +22,7 @@ import (
 	"github.com/caligone/openqiara/internal/config"
 	"github.com/caligone/openqiara/internal/mqtt"
 	"github.com/caligone/openqiara/internal/ota"
+	"github.com/caligone/openqiara/internal/satellite"
 )
 
 // MQTTCallbacks allows the web server to trigger publisher updates on sensor changes.
@@ -241,6 +242,9 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("DELETE /api/v1/sensors/{id}", s.limitBody(s.handleDeleteSensor))
 	mux.HandleFunc("PUT /api/v1/sensors/{id}", s.limitBody(s.handleUpdateSensor))
 
+	// Caméras satellites : elles s'annoncent ici avec leur propre clé.
+	mux.HandleFunc("POST "+satellite.AnnouncePath, s.limitBody(s.handleAnnounceSatellite))
+
 	// Ressources — codes d'un clavier, désigné par ?sensor_id= ; sans lui,
 	// le seul clavier appairé, 409 s'il y en a plusieurs (cf. resolveKPD).
 	mux.HandleFunc("GET /api/v1/kpd/codes", s.limitBody(s.handleGetKPDCodes))
@@ -425,8 +429,25 @@ func (s *Server) limitBody(next http.HandlerFunc) http.HandlerFunc {
 // password is configured. If the password is empty, it is a no-op.
 // Username is fixed to "admin".
 func (s *Server) basicAuth(next http.Handler) http.Handler {
+	auth := adminAuth(s.store, &s.auth, next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		cfg := s.store.Get()
+		if r.URL.Path == satellite.AnnouncePath {
+			next.ServeHTTP(w, r) // checks the satellite's own key
+			return
+		}
+		auth.ServeHTTP(w, r)
+	})
+}
+
+// AdminAuth asks for the admin password of store's config, if there is one:
+// a satellite camera guards its video as its hub does.
+func AdminAuth(store *config.Store, next http.Handler) http.Handler {
+	return adminAuth(store, &authCache{}, next)
+}
+
+func adminAuth(store *config.Store, cache *authCache, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cfg := store.Get()
 
 		// Pas d'auth configurée → accès ouvert.
 		if !cfg.Admin.AuthEnabled() {
@@ -435,7 +456,7 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 		}
 
 		user, pass, ok := r.BasicAuth()
-		if !ok || user != "admin" || !s.auth.check(cfg.Admin.PasswordHash, pass, cfg.Admin.CheckPassword) {
+		if !ok || user != "admin" || !cache.check(cfg.Admin.PasswordHash, pass, cfg.Admin.CheckPassword) {
 			w.Header().Set("WWW-Authenticate", `Basic realm="OpenQiara"`)
 			http.Error(w, "Authentification requise", http.StatusUnauthorized)
 			return
@@ -497,7 +518,7 @@ func (s *Server) handleStartPairing(w http.ResponseWriter, r *http.Request) {
 	}
 	body.Type = strings.ToUpper(strings.TrimSpace(body.Type))
 	if body.Type == "" {
-		writeErr(w, http.StatusBadRequest, "champ 'type' requis (DWS, PIR, SRN, KPD)")
+		writeErr(w, http.StatusBadRequest, "champ 'type' requis (DWS, PIR, SRN, KPD, CAM)")
 		return
 	}
 	session, err := s.cam.StartPairing(r.Context(), body.Type)
@@ -1350,9 +1371,24 @@ func (s *Server) handlePutKPDCodes(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleShutter(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Open bool `json:"open"`
+		// SensorID is a satellite camera; without it, this camera's own.
+		SensorID *int `json:"sensor_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "JSON invalide")
+		return
+	}
+	if body.SensorID != nil {
+		err := s.cam.SetSatelliteShutter(r.Context(), *body.SensorID, body.Open)
+		switch {
+		case errors.Is(err, camera.ErrNotSatellite):
+			writeErr(w, http.StatusNotFound, "aucune caméra avec cet identifiant")
+		case err != nil:
+			writeErr(w, http.StatusInternalServerError, "échec shutter: "+err.Error())
+		default:
+			s.log.Info("satellite shutter asked", "id", *body.SensorID, "open", body.Open)
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "open": body.Open})
+		}
 		return
 	}
 	if err := s.cam.SetShutter(r.Context(), body.Open); err != nil {

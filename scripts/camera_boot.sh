@@ -1,15 +1,21 @@
 #!/bin/bash
 # OpenQiara boot script — placed on camera at /data/boot.sh
 
-# Ensure /data/bridge exists. The vendor fbxupstart for uartboot, charmux
-# and fbxhome all branch on this file: when present, uartboot flashes the
-# MCU with hlcam02_ctrl.bin (radio exposed) and charmux opens the radio
-# CTRL/PKT channels (8000-8003). When absent, the camera boots in router
-# mode and openqiara cannot reach the MCU (charmux: PKT read error:
-# connection refused). This touch is idempotent and only matters across
-# reboots — the first cycle after this script is installed must reboot
-# manually so uartboot picks up the correct firmware.
-touch /data/bridge
+# Keep /data/bridge in step with the camera's role. The vendor fbxupstart
+# for uartboot, charmux and fbxhome all branch on this file: when present,
+# uartboot flashes the MCU with hlcam02_ctrl.bin (radio exposed) and charmux
+# opens the radio CTRL/PKT channels (8000-8003): the hub. When absent, the
+# MCU runs the router firmware, which pairs to a hub's radio by itself: a
+# satellite (#96), marked by /data/satellite.
+#
+# uartboot has already read it when this runs. A hub missing its bridge (an
+# old install, a wiped /data) is rebooted once, so that the MCU gets the hub
+# firmware. A satellite still on the hub firmware is left to openqiarad: its
+# MCU must forget the hub's network first, which only that firmware can do.
+if [ ! -f /data/satellite ] && [ ! -f /data/bridge ] && touch /data/bridge; then
+    echo "[boot] hub booted as a satellite, rebooting at $(date -Iseconds)" >> /data/openqiarad.log
+    sync; reboot; exit 0
+fi
 
 # Capture the WiFi association of this boot into /data/boot_wifi.log.
 # Overwritten each boot (last-boot-only) so install issues are easy to
@@ -165,6 +171,14 @@ fi
 # HomeKit and most browsers don't play. Stop the vendor's video services
 # first (exact service names); hlsystem supervises hls-*, so it goes first
 # to prevent respawn.
+# fbxupstart starts hlcamd once charmux runs, which waits for the MCU: late
+# when its firmware is being written (new card, new role). Stopped before
+# that, hlcamd would come back and keep the video input from ours.
+for i in $(seq 1 60); do
+    pidof charmux >/dev/null && break
+    sleep 1
+done
+sleep 1
 fbxupstartctl stop hlsystem 2>/dev/null
 fbxupstartctl stop hls-720p 2>/dev/null
 fbxupstartctl stop hls-360p 2>/dev/null

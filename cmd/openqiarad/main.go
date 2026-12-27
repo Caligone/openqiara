@@ -5,10 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -91,8 +91,13 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	if isSatellite() {
+		runSatellite(ctx, store, *webAddr, logger)
+		return
+	}
+
 	// openqiarad is the radio gateway: it takes the radio over from the MCU.
-	cam := createCamera(ctx, store, logger)
+	cam := createCamera(ctx, store, *webAddr, logger)
 	if cam == nil {
 		logger.Error("no camera backend available")
 		os.Exit(1)
@@ -401,14 +406,10 @@ func main() {
 			}
 		}
 	}
-	// The camera's HomeKit motion sensor (HomeKit Secure Video's trigger)
-	// is on while anyone, person or pet, is in sight.
-	var hkCam *publisher.HomeKitCamera
-	if hkPub != nil {
-		hkCam = hkPub.Camera()
+	var hkMotion *inSight
+	if hkPub != nil && hkPub.Camera() != nil {
+		hkMotion = &inSight{set: hkPub.Camera().SetMotion}
 	}
-	var inSightMu sync.Mutex
-	inSight := map[string]bool{}
 	ivDispatcher := hlevents.NewDispatcher(logger, func(det hlevents.Detection) {
 		kind := "human"
 		if det.Class == hlevents.IVClassPet {
@@ -423,17 +424,8 @@ func main() {
 					"kind", kind, "present", det.Present, "error", err)
 			}
 		}
-		if hkCam != nil {
-			inSightMu.Lock()
-			if det.Present {
-				inSight[det.ObjectID] = true
-			} else {
-				delete(inSight, det.ObjectID)
-			}
-			// Under the lock: sinks run in their own goroutines, and a
-			// late SetMotion(true) would leave the sensor stuck.
-			hkCam.SetMotion(len(inSight) > 0)
-			inSightMu.Unlock()
+		if hkMotion != nil {
+			hkMotion.handle(det)
 		}
 	}, 30*time.Second)
 	go serveEventCollector(ctx, ivDispatcher, logger)
@@ -525,7 +517,7 @@ func main() {
 	// (alarm.shutter_follows: away only, or every armed mode), in both
 	// modes; closed while disarmed. The option is read at each change, no
 	// restart needed.
-	shutterCtrl := newShutterController(ctx, cam.SetShutter, func() string { return store.Get().ShutterFollowsMode() }, logger)
+	shutterCtrl := newShutterController(ctx, allShutters(cam), func() string { return store.Get().ShutterFollowsMode() }, logger)
 
 	alarmStateCallback := func(snap alarm.Snapshot) {
 		logger.Info("alarm state", "state", snap.State, "prev", snap.PreviousState, "trigger", snap.TriggeredBy, "remaining", snap.TimerRemaining)
@@ -708,8 +700,11 @@ func main() {
 
 // createCamera makes openqiarad the radio gateway. It fails while
 // another process holds the charmux ports.
-func createCamera(ctx context.Context, store *config.Store, logger *slog.Logger) camera.Client {
+func createCamera(ctx context.Context, store *config.Store, webAddr string, logger *slog.Logger) camera.Client {
 	c := camera.NewRadioClient(charmux.New(charmux.WithLogger(logger)), store, logger)
+	if store.Get().WebEnabled() {
+		c.HubAddr = func() (netip.AddrPort, error) { return hubAddr(webAddr) }
+	}
 	if err := c.Connect(ctx); err != nil {
 		logger.Error("radio gateway unavailable", "error", err)
 		return nil

@@ -500,6 +500,63 @@
         }
       }
     },
+    "/api/v1/satellites/announce": {
+      "post": {
+        "tags": [
+          "Capteurs"
+        ],
+        "summary": "Annoncer une caméra satellite",
+        "operationId": "announceSatellite",
+        "description": "Réservé aux caméras satellites : chacune s'annonce chaque minute et reçoit les réglages qu'elle partage avec le hub.",
+        "security": [
+          {
+            "satelliteKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SatelliteAnnounce"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Réglages à appliquer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SatelliteSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON malformé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Clé absente ou inconnue.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/kpd/codes": {
       "get": {
         "tags": [
@@ -1601,7 +1658,7 @@
         ],
         "summary": "Ouvrir ou fermer le cache",
         "operationId": "commandShutter",
-        "description": "Pilote le cache mécanique de l'objectif.",
+        "description": "Pilote le cache mécanique de l'objectif. Avec `sensor_id`, l'ordre part par radio à une caméra satellite : `shutter_open` du capteur change une fois le cache bougé. `404` si aucune caméra n'a cet identifiant.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2235,6 +2292,11 @@
         "type": "http",
         "scheme": "basic",
         "description": "Authentification par mot de passe, utilisateur `admin`.\n\n**Elle n'est active que si un mot de passe a été configuré.** Tant que ce n'est pas le cas, l'API est ouverte à quiconque atteint la caméra, y compris les commandes qui pilotent l'alarme.\n\nPour savoir si elle est active sans tenter un appel : `GET /api/v1/config/admin` renvoie `password_set`."
+      },
+      "satelliteKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Clé d'une caméra satellite, reçue du hub par radio. Ne vaut que pour l'annonce."
       }
     },
     "schemas": {
@@ -2297,12 +2359,13 @@
       },
       "SensorType": {
         "type": "string",
-        "description": "Famille de capteur DomusRF.\n\n- `DWS` — ouvrant (porte, fenêtre)\n- `PIR` — détecteur de mouvement\n- `SRN` — sirène\n- `KPD` — clavier",
+        "description": "Famille de capteur DomusRF.\n\n- `DWS` — ouvrant (porte, fenêtre)\n- `PIR` — détecteur de mouvement\n- `SRN` — sirène\n- `KPD` — clavier\n- `CAM` — caméra en plus, satellite de celle-ci",
         "enum": [
           "DWS",
           "PIR",
           "SRN",
-          "KPD"
+          "KPD",
+          "CAM"
         ]
       },
       "AlarmState": {
@@ -2379,7 +2442,7 @@
           },
           "reachable": {
             "type": "boolean",
-            "description": "Le capteur a émis récemment : dans les 30 dernières minutes pour la sirène (keepalive toutes les 10 min), dans les 26 dernières heures pour les autres (heartbeat toutes les ~12 h)."
+            "description": "Le capteur a émis récemment : dans les 30 dernières minutes pour la sirène (keepalive toutes les 10 min), dans les 10 dernières minutes pour une caméra (annonce chaque minute), dans les 26 dernières heures pour les autres (heartbeat toutes les ~12 h)."
           },
           "open": {
             "type": "boolean",
@@ -2410,6 +2473,21 @@
               "alert",
               "alert_over"
             ]
+          },
+          "shutter_open": {
+            "type": "boolean",
+            "description": "CAM : clapet ouvert. Absent tant que la caméra ne l'a pas dit, et sur les autres types."
+          },
+          "host": {
+            "type": "string",
+            "description": "CAM : adresse à laquelle elle sert sa vidéo (`http://<host>/stream/index.m3u8`). Absente tant qu'elle ne s'est pas annoncée.",
+            "examples": [
+              "192.168.1.21"
+            ]
+          },
+          "version": {
+            "type": "string",
+            "description": "CAM : version d'OpenQiara qu'elle fait tourner."
           },
           "last_seen": {
             "type": "integer",
@@ -3229,6 +3307,13 @@
           "open": {
             "type": "boolean",
             "description": "`true` ouvre le cache de l'objectif, `false` le ferme."
+          },
+          "sensor_id": {
+            "type": "integer",
+            "description": "Caméra satellite à piloter. Sans lui, la caméra qui répond.",
+            "examples": [
+              30
+            ]
           }
         }
       },
@@ -3442,6 +3527,38 @@
           }
         },
         "minProperties": 1
+      },
+      "SatelliteAnnounce": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "shutter_open": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SatelliteSettings": {
+        "type": "object",
+        "required": [
+          "name",
+          "homekit_enabled"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "homekit_enabled": {
+            "type": "boolean"
+          },
+          "homekit_pin": {
+            "type": "string"
+          },
+          "admin_password_hash": {
+            "type": "string"
+          }
+        }
       }
     },
     "responses": {
