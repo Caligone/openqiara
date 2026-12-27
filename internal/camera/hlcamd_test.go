@@ -2,6 +2,8 @@ package camera
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -58,4 +60,24 @@ func TestResumerOnDead(t *testing.T) {
 	r.closed.Store(true)
 	check(time.Hour)
 	want("shutter closed", 1)
+}
+
+// TestResumerFrozenHlcamd: a frozen hlcamd never answers fbxbusctl; the call
+// ends all the same, or nothing would count the time without a picture
+// (seen on hardware, #139).
+func TestResumerFrozenHlcamd(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "fbxbusctl"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	r := NewHlcamdResumer(func() time.Time { return time.Time{} }, 0, 0, nil)
+	r.timeout = 100 * time.Millisecond
+	start := time.Now()
+	if !r.ResumeIfStale(context.Background()) {
+		t.Error("no resume issued")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("held for %s", d)
+	}
 }

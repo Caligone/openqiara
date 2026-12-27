@@ -32,6 +32,10 @@ type HlcamdResumer struct {
 	lastCall atomic.Int64 // unix nanos
 	cooldown time.Duration
 
+	// timeout bounds a call to hlcamd: frozen, it never answers, and the
+	// call would hold the media hub's loop, the checks with it (#139).
+	timeout time.Duration
+
 	// closed is the privacy shutter: closed, the streams stay paused.
 	closed atomic.Bool
 
@@ -67,6 +71,7 @@ func NewHlcamdResumer(lastFrame func() time.Time, maxAge, cooldown time.Duration
 		lastFrame: lastFrame,
 		maxAge:    maxAge,
 		cooldown:  cooldown,
+		timeout:   10 * time.Second,
 		log:       logger,
 		now:       time.Now,
 	}
@@ -145,13 +150,19 @@ func (r *HlcamdResumer) callResume(ctx context.Context, reason string) bool {
 	defer r.inflight.Store(false)
 	r.lastCall.Store(now)
 
-	cmd := exec.CommandContext(ctx, "fbxbusctl", "call", "hlcamd", "resume_streams")
-	if err := cmd.Run(); err != nil {
+	if _, err := r.call(ctx, "resume_streams"); err != nil {
 		r.log.Warn("hlcamd resume_streams failed", "reason", reason, "error", err)
 		return true
 	}
 	r.log.Info("hlcamd resume_streams issued", "reason", reason)
 	return true
+}
+
+// call asks hlcamd for method, and gives up after r.timeout.
+func (r *HlcamdResumer) call(ctx context.Context, method string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, r.timeout)
+	defer cancel()
+	return exec.CommandContext(ctx, "fbxbusctl", "call", "hlcamd", method).CombinedOutput()
 }
 
 // Shutter follows the privacy shutter: closed, hlcamd's streams are paused,
@@ -166,7 +177,7 @@ func (r *HlcamdResumer) Shutter(ctx context.Context, open bool) {
 		method = "pause_streams"
 	}
 	for try := 1; ; try++ {
-		out, err := exec.CommandContext(ctx, "fbxbusctl", "call", "hlcamd", method).CombinedOutput()
+		out, err := r.call(ctx, method)
 		if err == nil {
 			r.log.Info("hlcamd "+method+" issued", "reason", "shutter")
 			return
