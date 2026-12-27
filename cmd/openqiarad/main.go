@@ -501,6 +501,8 @@ func main() {
 	// modes; closed while disarmed. The option is read at each change, no
 	// restart needed.
 	shutterCtrl := newShutterController(ctx, allShutters(cam), func() string { return store.Get().ShutterFollowsMode() }, logger)
+	shutterCtrl.atStart = func(state string) (bool, bool) { return store.Get().ShutterAtStart(state) }
+	shutterCtrl.setAtStart = cam.SetShutter
 
 	alarmStateCallback := func(snap alarm.Snapshot) {
 		logger.Info("alarm state", "state", snap.State, "prev", snap.PreviousState, "trigger", snap.TriggeredBy, "remaining", snap.TimerRemaining)
@@ -543,7 +545,7 @@ func main() {
 		}
 		initSnap := alarmEngine.Snapshot()
 		setAlarmState(string(initSnap.State))
-		shutterCtrl.Handle(string(initSnap.State), string(initSnap.PreviousState)) // the restored state: moves nothing
+		shutterCtrl.Handle(string(initSnap.State), string(initSnap.PreviousState)) // the restored state: alarm.shutter_at_start
 		// Push the restored state to every publisher. Load() restores the
 		// state without firing onChange, and MQTT's Start() publishes a
 		// hard "disarmed" retained at discovery — so without this, HA/HomeKit

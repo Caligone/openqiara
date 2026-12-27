@@ -7,6 +7,9 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/caligone/openqiara/internal/config"
 )
 
 // fakeShutter records the shutter's moves.
@@ -205,5 +208,65 @@ func TestShutterFailureNotRetried(t *testing.T) {
 	c.Handle("disarmed", "")
 	if want := []string{"open", "close"}; !slices.Equal(shutter.calls, want) {
 		t.Errorf("shutter moves = %q, want %q", shutter.calls, want)
+	}
+}
+
+// TestShutterAtStart: closed at start if the alarm is disarmed; otherwise
+// where it was, the camera still watching. Then it follows as ever.
+func TestShutterAtStart(t *testing.T) {
+	for _, tc := range []struct {
+		mode, state string
+		saved       string // the shutter before the restart
+		want        []string
+	}{
+		{"closed", "disarmed", "open", []string{"close"}},
+		{"closed", "disarmed", "close", []string{"close"}},
+		{"closed", "armed_away", "open", []string{"open"}},
+		{"closed", "armed_night", "close", []string{"close"}}, // by hand
+		{"closed", "pending", "open", []string{"open"}},
+		{"closed", "triggered", "open", []string{"open"}},
+		{"keep", "disarmed", "open", nil},
+		{"", "armed_away", "open", nil},
+	} {
+		shutter, own := &fakeShutter{}, &fakeShutter{}
+		follows := "all"
+		cfg := config.Config{ShutterClosed: tc.saved == "close"}
+		cfg.Alarm.ShutterAtStart = tc.mode
+		c := newTestShutterController(shutter, &follows)
+		c.atStart, c.setAtStart = cfg.ShutterAtStart, own.set
+		c.Handle(tc.state, "")
+		c.Handle(tc.state, "") // retained again
+		if !slices.Equal(own.calls, tc.want) || len(shutter.calls) != 0 {
+			t.Errorf("%+v: moves %q, others %q", tc, own.calls, shutter.calls)
+		}
+	}
+}
+
+// TestShutterAtStartRetries: hlcamd is not there yet; and a state that comes
+// long after the start moves nothing.
+func TestShutterAtStartRetries(t *testing.T) {
+	follows := "none"
+	shutter := &fakeShutter{}
+	c := newTestShutterController(shutter, &follows)
+	c.retryEvery = 0
+	c.atStart = func(string) (bool, bool) { return false, true }
+	c.setAtStart = func(ctx context.Context, open bool) error {
+		_ = shutter.set(ctx, open)
+		if len(shutter.calls) < 3 {
+			return errors.New("no hlcamd yet")
+		}
+		return nil
+	}
+	c.Handle("disarmed", "")
+	if len(shutter.calls) != 3 {
+		t.Errorf("moves %q, want 3", shutter.calls)
+	}
+
+	late := newTestShutterController(shutter, &follows)
+	late.atStart, late.setAtStart = c.atStart, c.setAtStart
+	late.created = time.Now().Add(-time.Hour)
+	late.Handle("disarmed", "")
+	if len(shutter.calls) != 3 {
+		t.Errorf("moved by a late first state: %q", shutter.calls)
 	}
 }

@@ -3125,7 +3125,8 @@
           "arming_delay_seconds",
           "pending_delay_seconds",
           "wail_duration_seconds",
-          "shutter_follows"
+          "shutter_follows",
+          "shutter_at_start"
         ],
         "properties": {
           "mode": {
@@ -3189,6 +3190,15 @@
             ],
             "description": "Le cache objectif suit l'alarme. Fermé, il met `hlcamd` en pause : plus d'image ni de détection de personnes.\n\n- `none` — le cache ne suit pas l'alarme\n- `away` — ouvert seulement en mode absence (`armed_away`, et `armed_vacation` d'Alarmo), fermé en nuit, `armed_home` et `armed_custom_bypass`. Pendant le délai de sortie, ouvert si le moteur autonome arme l'absence ; Alarmo ne disant pas quel mode il arme, le cache attend alors l'état armé\n- `all` — ouvert dès le délai de sortie, dans tous les modes armés\n\nAvec `away` comme avec `all`, le cache s'ouvre si l'alarme se déclenche (délai d'entrée, alerte) et se ferme au désarmement. Seuls ces changements le bougent : un cache ouvert ou fermé à la main reste ainsi jusqu'au prochain.",
             "default": "none"
+          },
+          "shutter_at_start": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "closed"
+            ],
+            "description": "Le cache objectif au démarrage (coupure de courant, redémarrage).\n\n- `keep` — ne pas y toucher\n- `closed` — fermé si l'alarme est désarmée ; sinon remis où il était",
+            "default": "keep"
           }
         }
       },
@@ -3249,6 +3259,15 @@
             ],
             "description": "Le cache objectif suit l'alarme. Fermé, il met `hlcamd` en pause : plus d'image ni de détection de personnes.\n\n- `none` — le cache ne suit pas l'alarme\n- `away` — ouvert seulement en mode absence (`armed_away`, et `armed_vacation` d'Alarmo), fermé en nuit, `armed_home` et `armed_custom_bypass`. Pendant le délai de sortie, ouvert si le moteur autonome arme l'absence ; Alarmo ne disant pas quel mode il arme, le cache attend alors l'état armé\n- `all` — ouvert dès le délai de sortie, dans tous les modes armés\n\nAvec `away` comme avec `all`, le cache s'ouvre si l'alarme se déclenche (délai d'entrée, alerte) et se ferme au désarmement. Seuls ces changements le bougent : un cache ouvert ou fermé à la main reste ainsi jusqu'au prochain.",
             "default": "none"
+          },
+          "shutter_at_start": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "closed"
+            ],
+            "description": "Le cache objectif au démarrage (coupure de courant, redémarrage).\n\n- `keep` — ne pas y toucher\n- `closed` — fermé si l'alarme est désarmée ; sinon remis où il était",
+            "default": "keep"
           }
         }
       },
