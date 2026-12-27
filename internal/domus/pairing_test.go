@@ -93,3 +93,65 @@ func TestPairCancelStopsTheMCU(t *testing.T) {
 		t.Errorf("CTRL sent %x, want a final stop", ops)
 	}
 }
+
+// answeringMCU answers a stop as the MCU does: with the same opcode.
+type answeringMCU struct {
+	fakeMCU
+	frames chan []byte
+}
+
+func (m *answeringMCU) SendRawCTRL(b []byte) error {
+	if b[0] == opStopPairing {
+		m.frames <- []byte{opStopPairing}
+	}
+	return m.fakeMCU.SendRawCTRL(b)
+}
+
+func setCall(t *testing.T, call, shortest time.Duration) {
+	oldCall, oldMin := callFor, minCall
+	callFor, minCall = call, shortest
+	t.Cleanup(func() { callFor, minCall = oldCall, oldMin })
+}
+
+// TestPairCallsAgain: a long wait stops the MCU and starts it again, before
+// it stops by itself.
+func TestPairCallsAgain(t *testing.T) {
+	setCall(t, 40*time.Millisecond, 0)
+	mcu := &answeringMCU{frames: make(chan []byte, 8)}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if _, err := Pair(ctx, mcu, mcu.frames, []VendorKey{testKey}, 7, "HOMELABDWS", log); err == nil {
+		t.Fatal("paired with nothing")
+	}
+	want := []byte{opStartPairing, opStopPairing, opStartPairing, opStopPairing, opStartPairing, opStopPairing}
+	if got := mcu.ops(); !bytes.Equal(got, want) {
+		t.Errorf("CTRL sent %x, want %x", got, want)
+	}
+}
+
+// TestPairStoppedByTheMCU: once the MCU stopped by itself, it is started
+// again, or left alone: a stop then would block it until a reboot.
+func TestPairStoppedByTheMCU(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for _, tc := range []struct {
+		shortest time.Duration
+		want     []byte
+	}{
+		{0, []byte{opStartPairing, opStartPairing, opStopPairing}},
+		{time.Hour, []byte{opStartPairing}},
+	} {
+		setCall(t, time.Hour, tc.shortest)
+		mcu := &fakeMCU{}
+		frames := make(chan []byte, 1)
+		frames <- []byte{opStopPairing}
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		if _, err := Pair(ctx, mcu, frames, []VendorKey{testKey}, 7, "HOMELABDWS", log); err == nil {
+			t.Fatal("paired with nothing")
+		}
+		cancel()
+		if got := mcu.ops(); !bytes.Equal(got, tc.want) {
+			t.Errorf("CTRL sent %x, want %x", got, tc.want)
+		}
+	}
+}

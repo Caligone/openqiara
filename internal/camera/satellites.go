@@ -27,6 +27,9 @@ type announced struct {
 // announce itself: just paired, or the hub's address changed. It also drops
 // the address of those gone quiet. Called with mu held.
 func (c *RadioClient) linkSatellites(now time.Time) {
+	if c.pairing != nil && !isClosed(c.pairing.done) {
+		return // the MCU is on the pairing channel
+	}
 	for _, id := range slices.Sorted(maps.Keys(c.nodes)) {
 		n := c.nodes[id]
 		if n.Model != radio.CAM {
