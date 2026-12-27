@@ -330,6 +330,8 @@ func (s *server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		// The user chose to go on without a copy, a card already copied
 		// say: installing again on it to change the Wi-Fi.
 		NoBackup bool `json:"no_backup"`
+		// One more camera, paired to the one installed first (#96).
+		Satellite bool `json:"satellite"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "requête invalide", http.StatusBadRequest)
@@ -378,6 +380,7 @@ func (s *server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		err = sdcard.Prepare(f, sdcard.Install{
 			Daemon: daemon, BootSh: bootSh,
 			WifiSSID: body.WifiSSID, WifiPass: body.WifiPass, SSHPubKey: pub,
+			Satellite: body.Satellite,
 		})
 		if err != nil {
 			return err

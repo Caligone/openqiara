@@ -119,6 +119,7 @@
           <option value="PIR">PIR - Détecteur de mouvement</option>
           <option value="SRN">SRN - Sirène</option>
           <option value="KPD">KPD - Clavier</option>
+          <option value="CAM">Caméra en plus</option>
         </select>
       </div>
       <button class="btn btn-primary" id="pair-start">Démarrer l'appairage</button>
@@ -418,7 +419,8 @@ const sensorTypes = {
   DWS: ['door', 'Détecteur d’ouverture'],
   PIR: ['motion', 'Détecteur de mouvement'],
   SRN: ['siren', 'Sirène'],
-  KPD: ['keypad', 'Clavier']
+  KPD: ['keypad', 'Clavier'],
+  CAM: ['camera', 'Caméra']
 };
 
 function sensorStateLabel(sensor) {
