@@ -35,8 +35,8 @@ func isSatellite() bool {
 	return err == nil
 }
 
-// The router firmware's charmux has two channels only (RE 2026-12-27,
-// re_reports/20261227/slave_pairing.md): 0 is the MCU's watchdog, on the
+// The router firmware's charmux has two channels only (RE 2026-12-27):
+// 0 is the MCU's watchdog, on the
 // same ports as the hub's channel 3, and 1 carries what the hub sends over
 // the radio (shutter, recording, Wi-Fi), on 8007→8006. No CTRL channel: the
 // router pairs to the hub by itself, Linux takes no part.
@@ -121,7 +121,7 @@ func startSatelliteHomeKit(ctx context.Context, hk config.HomeKitConfig, hub *me
 
 // satelliteShutter moves this camera's privacy shutter. Only Linux can: the
 // MCU closes it when it starts, and passes the hub's orders on to Linux
-// rather than obey them (RE 2026-12-27, hub_satellite_link.md). It tells the
+// rather than obey them (RE 2026-12-27). It tells the
 // hub each time the shutter moves.
 type satelliteShutter struct {
 	store *config.Store
@@ -207,8 +207,7 @@ func (s *satelliteShutter) set(ctx context.Context, conn io.Writer, open bool) {
 
 // opStopNetwork stops the MCU's network (the vendor's fbxhome starts it at
 // boot, 0x05), and opLeaveNetwork, refused while it runs, makes the MCU
-// forget it: address 0, its flash page wiped (RE 2026-12-27,
-// re_reports/20261227/ctrl_pairing_open.md). On a hub they would drop
+// forget it: address 0, its flash page wiped (RE 2026-12-27). On a hub they would drop
 // every sensor: only a camera marked as a satellite ever sends them.
 const (
 	opStopNetwork  = 0x06
