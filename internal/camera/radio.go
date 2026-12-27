@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"os/exec"
 	"slices"
 	"strings"
@@ -48,6 +49,10 @@ type RadioClient struct {
 	// follows it).
 	OnShutter func(ctx context.Context, open bool)
 
+	// HubAddr is where satellite cameras reach this one's web server; nil,
+	// they are not told.
+	HubAddr func() (netip.AddrPort, error)
+
 	keys    []domus.VendorKey // set by Connect
 	gateway uint32            // set by Connect
 	events  chan SensorEvent
@@ -65,9 +70,10 @@ type RadioClient struct {
 	// sirenCounter is the counter of the siren's last frame, to drop its
 	// answers that arrive out of order.
 	sirenCounter map[int]uint32
-	lastFrame    time.Time // last frame from the MCU: a sensor's, or its report on one
-	lastProbe    time.Time // when RadioHealth last asked the siren for its state
-	started      time.Time // when Connect took the radio
+	announced    map[int]announced // satellite cameras heard over HTTP, by id
+	lastFrame    time.Time         // last frame from the MCU: a sensor's, or its report on one
+	lastProbe    time.Time         // when RadioHealth last asked the siren for its state
+	started      time.Time         // when Connect took the radio
 	pairing      *pairing
 	failed       int // pairings that failed since the last success
 }
@@ -110,8 +116,11 @@ const maxFailedPairings = 3
 // sign of life: a frame the MCU could not deliver says nothing, a
 // sleeping sensor misses them all the time.
 func silenceLimit(m radio.Model) time.Duration {
-	if m == radio.SRN {
+	switch m {
+	case radio.SRN:
 		return 30 * time.Minute
+	case radio.CAM: // announces itself every minute (internal/satellite)
+		return 10 * time.Minute
 	}
 	return 26 * time.Hour
 }
@@ -130,6 +139,7 @@ func NewRadioClient(mcu radioMCU, store *config.Store, log *slog.Logger) *RadioC
 		events:       make(chan SensorEvent, 64),
 		done:         make(chan struct{}),
 		heard:        make(map[int]time.Time),
+		announced:    make(map[int]announced),
 		sirenCounter: make(map[int]uint32),
 	}
 }
@@ -303,6 +313,7 @@ func (c *RadioClient) run() {
 			c.mu.Lock()
 			c.markSilent(now)
 			c.probeSiren(now)
+			c.linkSatellites(now)
 			c.mu.Unlock()
 		case ev, ok := <-events:
 			if !ok {

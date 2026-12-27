@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -96,7 +97,7 @@ func main() {
 	}
 
 	// openqiarad is the radio gateway: it takes the radio over from the MCU.
-	cam := createCamera(ctx, store, logger)
+	cam := createCamera(ctx, store, *webAddr, logger)
 	if cam == nil {
 		logger.Error("no camera backend available")
 		os.Exit(1)
@@ -516,7 +517,7 @@ func main() {
 	// (alarm.shutter_follows: away only, or every armed mode), in both
 	// modes; closed while disarmed. The option is read at each change, no
 	// restart needed.
-	shutterCtrl := newShutterController(ctx, cam.SetShutter, func() string { return store.Get().ShutterFollowsMode() }, logger)
+	shutterCtrl := newShutterController(ctx, allShutters(cam), func() string { return store.Get().ShutterFollowsMode() }, logger)
 
 	alarmStateCallback := func(snap alarm.Snapshot) {
 		logger.Info("alarm state", "state", snap.State, "prev", snap.PreviousState, "trigger", snap.TriggeredBy, "remaining", snap.TimerRemaining)
@@ -699,8 +700,11 @@ func main() {
 
 // createCamera makes openqiarad the radio gateway. It fails while
 // another process holds the charmux ports.
-func createCamera(ctx context.Context, store *config.Store, logger *slog.Logger) camera.Client {
+func createCamera(ctx context.Context, store *config.Store, webAddr string, logger *slog.Logger) camera.Client {
 	c := camera.NewRadioClient(charmux.New(charmux.WithLogger(logger)), store, logger)
+	if store.Get().WebEnabled() {
+		c.HubAddr = func() (netip.AddrPort, error) { return hubAddr(webAddr) }
+	}
 	if err := c.Connect(ctx); err != nil {
 		logger.Error("radio gateway unavailable", "error", err)
 		return nil

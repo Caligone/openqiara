@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +20,8 @@ import (
 	"github.com/caligone/openqiara/internal/hlsserver"
 	"github.com/caligone/openqiara/internal/mediahub"
 	"github.com/caligone/openqiara/internal/publisher"
+	"github.com/caligone/openqiara/internal/satellite"
+	"github.com/caligone/openqiara/internal/web"
 )
 
 // satelliteMarker makes this camera a satellite of a hub camera (#96): its
@@ -60,7 +61,7 @@ func runSatellite(ctx context.Context, store *config.Store, webAddr string, logg
 	hub = mediahub.New("multicast 1080p + audio", mediahub.Multicast(camera.MulticastVideoMain, camera.MulticastAudio, logger), resumer, logger)
 
 	go newMCUWatchdog(hlcamdRunning, logger).run(ctx)
-	shutter := &satelliteShutter{store: store, log: logger, moved: func(ctx context.Context, open bool) {
+	shutter := &satelliteShutter{store: store, log: logger, links: make(chan satellite.Link, 1), moved: func(ctx context.Context, open bool) {
 		resumer.Shutter(ctx, open)
 		if err := camera.FollowShutter(ctx, open); err != nil {
 			logger.Warn("satellite: following the shutter failed", "error", err)
@@ -70,6 +71,11 @@ func runSatellite(ctx context.Context, store *config.Store, webAddr string, logg
 	if hk := store.Get().HomeKit; hk.Enabled && hk.Camera.Enabled {
 		startSatelliteHomeKit(ctx, hk, hub, logger)
 	}
+	ctx, restart := context.WithCancel(ctx)
+	defer restart()
+	announcer := &announcer{path: satelliteMarker, store: store, log: logger, links: shutter.links,
+		client: &http.Client{Timeout: 10 * time.Second}, restart: restart}
+	go announcer.run(ctx)
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /stream/", hlsserver.New(hub, true, logger))
@@ -81,7 +87,7 @@ func runSatellite(ctx context.Context, store *config.Store, webAddr string, logg
 			"uptime":  int(time.Since(started).Seconds()),
 		})
 	})
-	srv := &http.Server{Addr: webAddr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: webAddr, Handler: web.AdminAuth(store, mux), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		_ = srv.Close()
@@ -122,6 +128,7 @@ type satelliteShutter struct {
 	log   *slog.Logger
 	// moved follows the shutter: hlcamd's streams, its night mode.
 	moved func(ctx context.Context, open bool)
+	links chan satellite.Link // the hub's address and key, as they come
 }
 
 // shutterOrder decodes what the MCU writes on channel 1: "06 v" is the hub's
@@ -171,7 +178,14 @@ func (s *satelliteShutter) run(ctx context.Context) {
 			s.set(ctx, conn, open)
 			continue
 		}
-		s.log.Info("satellite: from the hub", "data", hex.EncodeToString(buf[:n]))
+		if link, err := satellite.ParseLink(buf[:n]); err == nil {
+			select {
+			case s.links <- link:
+			default: // one waits already, the hub repeats itself
+			}
+			continue
+		}
+		s.log.Info("satellite: from the hub, not understood", "len", n)
 	}
 }
 

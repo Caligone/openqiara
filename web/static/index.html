@@ -431,6 +431,7 @@ function sensorStateLabel(sensor) {
     const labels = {off:'Au repos', test:'En test', exit_delay:'Délai de sortie', armed:'Armée', entry_delay:'Délai d’entrée', alert:'Sirène active', alert_over:'Alerte terminée'};
     if (labels[sensor.siren_state]) return labels[sensor.siren_state];
   }
+  if (sensor.type === 'CAM' && sensor.shutter_open != null) return sensor.shutter_open ? 'Clapet ouvert' : 'Clapet fermé';
   if (sensor.type === 'KPD' && alarmLabels[sensor.kpd_state]) return alarmLabels[sensor.kpd_state];
   return sensor.reachable ? 'En ligne' : '';
 }
@@ -508,6 +509,20 @@ async function testSiren() {
   if (!confirm('Tester la sirène ?')) return;
   try {
     const r = await fetch(V1 + '/commands/siren/test', {method: 'POST'});
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+  } catch (e) {
+    alert('Erreur: ' + e.message);
+  }
+}
+
+async function setSatelliteShutter(id, open) {
+  try {
+    const r = await fetch(V1 + '/commands/shutter', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({open, sensor_id: id})
+    });
     const d = await r.json();
     if (d.error) throw new Error(d.error);
   } catch (e) {
@@ -1356,6 +1371,7 @@ function renderSensors(sensors) {
     const battery = sensor.battery > 0 && sensor.battery <= 100 ? sensor.battery + ' %' : '';
     const meta = [];
     if (sensor.temperature != null) meta.push(escapeHTML(sensor.temperature) + ' °C');
+    if (sensor.type === 'CAM') meta.push(sensor.host ? 'Adresse ' + escapeHTML(sensor.host) : 'Pas encore sur le réseau');
     return `
       <details class="sensor" data-id="${id}" ${opened.has(String(sensor.id)) ? 'open' : ''}>
         <summary data-action="expand">
@@ -1370,12 +1386,13 @@ function renderSensors(sensors) {
         </summary>
         <div class="sensor-options">
           ${meta.length ? '<p class="sensor-kind">' + meta.join(' · ') + '</p>' : ''}
-          ${sensor.type !== 'KPD' && sensor.type !== 'SRN' ? `
+          ${sensor.type === 'DWS' || sensor.type === 'PIR' ? `
             <div>
               <label><input type="checkbox" data-action="night" ${sensor.night_allowed ? 'checked' : ''}><span>Autoriser en mode nuit<small class="sensor-kind">Ne déclenche pas l’alarme en mode nuit</small></span></label>
               <label><input type="checkbox" data-action="instant" ${sensor.instant ? 'checked' : ''}><span>Déclenchement instantané<small class="sensor-kind">Sonne sans délai d’entrée, pour une fenêtre par exemple</small></span></label>
             </div>` : ''}
           ${sensor.type === 'SRN' ? '<button class="option-action" data-action="test">Tester la sirène</button>' : ''}
+          ${sensor.type === 'CAM' ? `<button class="option-action" data-action="shutter">${sensor.shutter_open ? 'Fermer le clapet' : 'Ouvrir le clapet'}</button>` : ''}
           <button class="option-action" data-action="rename">Renommer</button>
           <button class="option-action danger" data-action="delete">Supprimer</button>
         </div>
@@ -1401,6 +1418,7 @@ sensorList.addEventListener('click', event => {
     case 'rename': renameSensor(sensor.id, sensor.label || ''); break;
     case 'delete': deleteSensor(sensor.id, sensor.label || sensor.type + ' #' + sensor.id); break;
     case 'test': testSiren(); break;
+    case 'shutter': setSatelliteShutter(sensor.id, !sensor.shutter_open); break;
   }
 });
 sensorList.addEventListener('change', event => {

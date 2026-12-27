@@ -6,6 +6,8 @@ package camera
 import (
 	"context"
 	"time"
+
+	"github.com/caligone/openqiara/internal/satellite"
 )
 
 // Client drives the camera's sensors and actuators.
@@ -60,6 +62,13 @@ type Client interface {
 
 	// SetShutter opens or closes the camera shutter.
 	SetShutter(ctx context.Context, open bool) error
+
+	// SetSatelliteShutter does it for a satellite camera (#96).
+	SetSatelliteShutter(ctx context.Context, sensorID int, open bool) error
+
+	// AnnounceSatellite records a satellite camera heard from host: its
+	// sensor id, or false when none has that key.
+	AnnounceSatellite(key, host string, a satellite.Announce) (id int, ok bool)
 
 	// SetUpsideDown turns the picture by 180°, UpsideDown reads it back.
 	SetUpsideDown(ctx context.Context, on bool) error

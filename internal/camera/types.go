@@ -23,9 +23,13 @@ type Sensor struct {
 	// entry_delay, alert, alert_over (alert ended, still set off).
 	SirenState string `json:"siren_state,omitempty"`
 	// ShutterOpen (CAM): a satellite camera's shutter, nil until it tells.
-	ShutterOpen *bool  `json:"shutter_open,omitempty"`
-	LastSeen    int64  `json:"last_seen"`
-	Label       string `json:"label,omitempty"` // user-defined name
+	ShutterOpen *bool `json:"shutter_open,omitempty"`
+	// Host and Version (CAM): where it serves its video, while it announces
+	// itself, and what it runs.
+	Host     string `json:"host,omitempty"`
+	Version  string `json:"version,omitempty"`
+	LastSeen int64  `json:"last_seen"`
+	Label    string `json:"label,omitempty"` // user-defined name
 }
 
 // lowBatteryPercent is where a siren's battery is low (#99).
