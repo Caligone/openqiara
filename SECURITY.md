@@ -40,7 +40,7 @@ listées ici pour référence :
   pilote l'alarme. Les ordres venant d'un autre site web sont refusés, avec ou
   sans mot de passe (`internal/web/cross_site.go`)
 - HTTP Basic Auth sans HTTPS : le mot de passe circule en clair sur le réseau
-- Pas de rate limiting sur l'auth
+- Essais de mot de passe ralentis (30 s au plus entre deux), jamais bloqués
 - Web UI : certains points d'injection HTML non échappés systématiquement
 - Endpoints `/api/v1/commands/debug/pkt` et `/api/v1/commands/debug/siren/sequence` activables
   via `-debug` — peuvent brick le MCU (opcodes `0x03`, `0x08`)
