@@ -172,6 +172,8 @@
           <option value="standalone">Autonome</option>
           <option value="alarmo">Alarmo (via Home Assistant)</option>
         </select>
+        <p style="color:var(--text-muted);font-size:12px;margin-top:4px">Changer de mode demande un redémarrage. D'ici là, l'ancien mode continue de garder la maison.</p>
+        <p id="cfg-alarm-mode-pending" class="msg error" style="display:none">Le nouveau mode attend un redémarrage de la caméra.</p>
       </div>
       <div class="form-group">
         <label for="cfg-siren-sounds">Sons sirène</label>
@@ -996,10 +998,11 @@ async function loadConfig() {
       document.getElementById('cfg-pending-delay').value = d.alarm.pending_delay_seconds ?? 60;
       document.getElementById('cfg-wail-duration').value = d.alarm.wail_duration_seconds ?? 300;
       document.getElementById('cfg-shutter-follows').value = d.alarm.shutter_follows || 'none';
-      window.currentAlarmMode = mode;
     }
-    const alarmMode = (d.alarm && d.alarm.mode) || 'standalone';
-    window.currentAlarmMode = alarmMode;
+    // Le mode en service, pas celui enregistré : lui attend le redémarrage.
+    window.currentAlarmMode = (d.alarm && d.alarm.mode_in_service) || 'standalone';
+    document.getElementById('cfg-alarm-mode-pending').style.display =
+      d.alarm && d.alarm.mode !== d.alarm.mode_in_service ? '' : 'none';
     // Web
     if (d.web) {
       document.getElementById('cfg-web-enabled').value = d.web.enabled ? 'true' : 'false';
@@ -1010,22 +1013,14 @@ async function loadConfig() {
   } catch (e) { /* ignore */ }
 }
 
-// Toggle Alarmo topics + timings blocs + sensor cards en fonction du
-// mode d'alarme choisi. En mode alarmo, HA Alarmo est la source de
-// vérité — les délais et flags par capteur n'ont aucun effet.
+// Les topics Alarmo suivent le mode choisi. Les cartes des capteurs, elles,
+// suivent le mode en service.
 document.addEventListener('DOMContentLoaded', () => {
   const modeSel = document.getElementById('cfg-alarm-mode');
   if (modeSel) {
     modeSel.addEventListener('change', () => {
       const m = modeSel.value;
       document.getElementById('cfg-alarmo-topics').style.display = m === 'alarmo' ? '' : 'none';
-      window.currentAlarmMode = m;
-      const showLocal = m === 'standalone';
-      const cTim = document.getElementById('cfg-charmux-timings');
-      if (cTim) cTim.style.display = showLocal ? '' : 'none';
-      // Re-render la liste des capteurs si elle est déjà affichée
-      // (les flags par capteur dépendent du mode).
-      if (window.lastSensors) renderSensors(window.lastSensors);
     });
   }
 
@@ -1122,17 +1117,21 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
 
   try {
     const results = await Promise.all(calls);
-    const reboot = [];
+    const reboot = [], errors = [];
     for (const r of results) {
       const d = await r.json();
-      if (d.error) throw new Error(d.error);
-      if (d.reboot_required) reboot.push('bitrate' in d ? 'le débit vidéo' : 'le broker MQTT');
+      if (d.error) { errors.push(d.error); continue; }
+      if (r.url.endsWith('/config/alarm')) {
+        document.getElementById('cfg-alarm-mode-pending').style.display = d.reboot_required ? '' : 'none';
+      }
+      if (d.reboot_required) reboot.push(r.url.endsWith('/config/alarm') ? 'le mode d\'alarme' : 'bitrate' in d ? 'le débit vidéo' : 'le broker MQTT');
     }
+    if (errors.length) throw new Error(errors.join(' ; ') + '. Les autres réglages sont enregistrés'
+      + (reboot.length ? ', redémarrez pour appliquer ' + reboot.join(', ') : '') + '.');
     msg.className = 'msg success';
     msg.textContent = reboot.length
-      ? 'Configuration sauvegardée. Redémarrez pour appliquer ' + reboot.join(' et ') + '.'
+      ? 'Configuration sauvegardée. Redémarrez pour appliquer ' + reboot.join(', ') + '.'
       : 'Configuration sauvegardée.';
-    window.currentAlarmMode = document.getElementById('cfg-alarm-mode').value;
     upsideDownSaved = upsideDown.checked;
     for (const p of PICTURE) pictureSaved[p.key] = parseInt(document.getElementById('picture-' + p.key).value, 10);
     pictureSaved.day_night = dayNight.value;

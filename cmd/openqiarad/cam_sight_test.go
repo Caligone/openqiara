@@ -96,3 +96,27 @@ func TestCameraSetsAlarmOff(t *testing.T) {
 		})
 	}
 }
+
+// TestModeChangeKeepsWatching: Alarmo chosen on the web page while the
+// standalone alarm is armed, the house stays watched until the reboot.
+func TestModeChangeKeepsWatching(t *testing.T) {
+	store := config.NewStore(filepath.Join(t.TempDir(), "config.json"))
+	log := slog.New(slog.DiscardHandler)
+	engine := alarm.New(filepath.Join(t.TempDir(), "alarm.json"), noSiren{}, func(int) alarm.SensorConfig {
+		return alarm.SensorConfig{Instant: true}
+	}, nil, log)
+	defer engine.Close()
+	engine.HandleCommand("arm_away", alarm.SourceRemote)
+	if err := store.Update(func(c *config.Config) { c.Alarm.Mode = "alarmo" }); err != nil {
+		t.Fatal(err)
+	}
+
+	open := true
+	cam := eventsOnly{events: make(chan camera.SensorEvent, 1)}
+	cam.events <- camera.SensorEvent{SensorID: 5, Sensor: camera.Sensor{ID: 5, Type: "DWS", Open: &open}}
+	close(cam.events)
+	forwardEvents(context.Background(), cam, nil, nil, engine, store, nil, nil, log)
+	if got := engine.Snapshot().State; got != alarm.StateTriggered {
+		t.Errorf("a door opened: %s, want %s", got, alarm.StateTriggered)
+	}
+}

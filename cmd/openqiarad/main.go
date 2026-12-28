@@ -131,6 +131,12 @@ func main() {
 	// "disarmed" default here was republished by OnConnect before the real
 	// state loaded, a phantom disarm in HA at every boot (#58).
 
+	// The alarm mode is the one the camera started with: changed from the web
+	// page, it waits for a reboot. The engine, the subscription to Alarmo and
+	// the HA and HomeKit panels are all set up for one mode; following the
+	// setting live left an armed house unwatched until the reboot.
+	standalone := cfg.AlarmMode() == "standalone"
+
 	// Command handler shared by all publishers
 	cmds := &publisher.CommandHandler{
 		OnAlarmCommand: func(state string) {
@@ -185,7 +191,7 @@ func main() {
 		mqttPub = publisher.NewMQTTPublisher(mqttCfg, logger)
 		// In alarmo mode, don't publish our own alarm_control_panel entity —
 		// Alarmo is the source of truth for the alarm state in HA.
-		mqttPub.PublishAlarmEntity = cfg.AlarmMode() == "standalone"
+		mqttPub.PublishAlarmEntity = standalone
 
 		// Re-pushed on every (re)connect so HA recovers after a broker/HA
 		// restart without a daemon reboot.
@@ -198,7 +204,7 @@ func main() {
 			// state after a broker/HA restart that dropped the retained value.
 			// Standalone only — in alarmo mode HA Alarmo owns the panel and we
 			// don't publish a standalone alarm entity. See #29.
-			if store.Get().AlarmMode() == "standalone" {
+			if standalone {
 				if st := getAlarmState(); st != "" {
 					if err := mqttPub.PublishAlarmState(ctx, st); err != nil {
 						logger.Warn("republish alarm state on connect failed", "error", err)
@@ -258,7 +264,7 @@ func main() {
 			Name: cfg.HomeKit.Name,
 			// Don't expose our SecuritySystem when Alarmo already exposes one
 			// via HA's HomeKit integration — avoids showing 2 alarm panels.
-			ExposeAlarm: cfg.AlarmMode() != "alarmo",
+			ExposeAlarm: standalone,
 			Camera: publisher.CameraConfig{
 				Enabled: cfg.HomeKit.Camera.Enabled,
 				Name:    cfg.HomeKit.Camera.Name,
@@ -522,8 +528,8 @@ func main() {
 	// mode HA Alarmo is the source of truth and the engine would just
 	// shadow its state, causing drift and useless persistence churn.
 	var alarmEngine *alarm.Engine
-	if store.Get().AlarmMode() == "standalone" {
-		alarmEngine = alarm.New("/data/openqiara_alarm.json", siren, alarmConfigFor, alarmStateCallback, logger)
+	if standalone {
+		alarmEngine = alarm.New(alarmStateFile, siren, alarmConfigFor, alarmStateCallback, logger)
 		cfg := store.Get()
 		alarmEngine.SetTimings(cfg.ArmingDelay(), cfg.PendingDelay())
 		if err := alarmEngine.Load(); err != nil {
@@ -548,17 +554,21 @@ func main() {
 		}
 		logger.Info("alarm engine started", "state", initSnap.State)
 	} else {
+		// Left armed by the standalone mode, it would arm the house when that
+		// mode is chosen again, weeks later.
+		if err := os.Remove(alarmStateFile); err != nil && !os.IsNotExist(err) {
+			logger.Warn("alarm: old standalone state not removed", "error", err)
+		}
 		logger.Info("alarm engine skipped (alarmo mode — HA Alarmo is the source of truth)")
 	}
 
 	// dispatchAlarmCommand routes a user alarm command (from web, HomeKit, MQTT or KPD)
-	// according to the current config:
+	// according to the mode in service:
 	//   - mode "standalone": feed the local alarm.Engine
 	//   - mode "alarmo":     forward to alarmo/command MQTT topic (no local engine)
 	// `source` qualifie l'origine : SourceLocal (KPD physique = délai armement
 	// appliqué) vs SourceRemote (HK/web/MQTT = armement immédiat, sinon un intrus
 	// aurait 60s pour fuir après alerte distante).
-	// Config is re-read on every call so mode switches take effect at runtime.
 	dispatchAlarmCommand := func(cmd string, source alarm.Source) error {
 		// Normalise "ARM_AWAY"/"armed_away" → "arm_away" etc.
 		switch cmd {
@@ -573,9 +583,8 @@ func main() {
 			return nil
 		}
 
-		cfg := store.Get()
-		if cfg.AlarmMode() == "alarmo" {
-			topic, _ := cfg.AlarmoTopics()
+		if !standalone {
+			topic, _ := store.Get().AlarmoTopics()
 			var payload string
 			switch cmd {
 			case "arm_away":
@@ -601,9 +610,7 @@ func main() {
 		}
 		// standalone: feed the local engine.
 		logger.Info("alarm command → engine", "cmd", cmd, "source", source)
-		if alarmEngine != nil {
-			alarmEngine.HandleCommand(cmd, source)
-		}
+		alarmEngine.HandleCommand(cmd, source)
 		return nil
 	}
 
@@ -615,14 +622,10 @@ func main() {
 	}
 
 	// Subscribe to alarmo/state to reflect Alarmo's state in our UI when in
-	// alarmo mode. We subscribe unconditionally so mode can be switched at
-	// runtime. The handler only acts if current mode is "alarmo".
-	if mqttPub != nil {
+	// alarmo mode.
+	if mqttPub != nil && !standalone {
 		_, alarmoStateTopic := store.Get().AlarmoTopics()
 		mqttPub.HAPublisher().Subscribe(alarmoStateTopic, func(topic string, payload []byte) {
-			if store.Get().AlarmMode() != "alarmo" {
-				return
-			}
 			state := string(payload)
 			prev := getAlarmState()
 			logger.Info("alarmo state received", "state", state, "prev", prev)
@@ -650,7 +653,7 @@ func main() {
 	// wanted, and in standalone mode they move the alarm on.
 	onSirenState := func(state string) {
 		siren.HandleReport(alarm.SirenState(state))
-		if alarmEngine != nil && store.Get().AlarmMode() == "standalone" {
+		if alarmEngine != nil {
 			alarmEngine.HandleSirenState(alarm.SirenState(state))
 		}
 	}
@@ -677,7 +680,7 @@ func main() {
 	// loop that carries the siren's reports. The engine takes its own at once.
 	toAlarmo := newCommandQueue(ctx)
 	keypadCommand := func(cmd string, source alarm.Source) {
-		if store.Get().AlarmMode() == "alarmo" {
+		if !standalone {
 			toAlarmo.run(func() { _ = dispatchAlarmCommand(cmd, source) })
 			return
 		}
@@ -685,6 +688,9 @@ func main() {
 	}
 	forwardEvents(ctx, cam, pubs, webSrv, alarmEngine, store, keypadCommand, onSirenState, logger)
 }
+
+// alarmStateFile keeps the standalone alarm's state across reboots.
+const alarmStateFile = "/data/openqiara_alarm.json"
 
 // createCamera makes openqiarad the radio gateway. It fails while
 // another process holds the charmux ports.
@@ -800,9 +806,9 @@ func forwardEvents(
 				if evt.SirenReport {
 					onSirenState(evt.Sensor.SirenState)
 				}
-				// Only feed the local alarm engine in standalone mode.
-				// In alarmo mode, Alarmo has its own trigger logic via HA.
-				if alarmEngine != nil && store.Get().AlarmMode() == "standalone" {
+				// No local engine in alarmo mode: Alarmo has its own trigger
+				// logic via HA.
+				if alarmEngine != nil {
 					inAlarm := sensorInAlarm(evt.Sensor)
 					if evt.Sensor.Type == "CAM" {
 						inAlarm = cameras.entered(evt.Sensor, detectOf(store.Get(), evt.SensorID))

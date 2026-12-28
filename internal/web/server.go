@@ -86,6 +86,7 @@ type Server struct {
 
 	alarmMu    sync.RWMutex
 	alarmState string // fallback when no alarm provider is attached
+	alarmMode  string // the mode in service: a change waits for a reboot
 
 	alarmProvider AlarmProvider
 
@@ -134,6 +135,7 @@ func NewServer(cam camera.Client, store *config.Store, mqttOK func() bool, mqttC
 		logger = slog.Default()
 	}
 	return &Server{
+		alarmMode:  store.Get().AlarmMode(),
 		cam:        cam,
 		store:      store,
 		mqttOK:     mqttOK,
@@ -840,6 +842,7 @@ func (s *Server) alarmConfigPayload() map[string]any {
 	alarmCommand, alarmState := cfg.AlarmoTopics()
 	return map[string]any{
 		"mode":                  cfg.AlarmMode(),
+		"mode_in_service":       s.alarmMode,
 		"alarmo_command_topic":  alarmCommand,
 		"alarmo_state_topic":    alarmState,
 		"siren_sounds":          cfg.SirenSoundsMode(),
@@ -946,7 +949,11 @@ func (s *Server) handleUpdateAlarm(w http.ResponseWriter, r *http.Request) {
 				"pending", cfg.PendingDelay())
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	resp := map[string]any{"ok": true}
+	if s.store.Get().AlarmMode() != s.alarmMode {
+		resp["reboot_required"] = true
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleUpdateWeb(w http.ResponseWriter, r *http.Request) {
@@ -1178,17 +1185,6 @@ func validateHomeKitPin(pin string) error {
 // --- Alarm & KPD codes ---
 
 func (s *Server) handleGetAlarm(w http.ResponseWriter, r *http.Request) {
-	// In alarmo mode, the engine snapshot is stale (Alarmo is the source of
-	// truth). Use s.alarmState which is kept in sync by the alarmo/state
-	// subscription in main.go.
-	if s.store != nil && s.store.Get().AlarmMode() == "alarmo" {
-		s.alarmMu.RLock()
-		state := s.alarmState
-		s.alarmMu.RUnlock()
-		writeJSON(w, http.StatusOK, AlarmSnapshot{State: state})
-		return
-	}
-
 	s.alarmMu.RLock()
 	provider := s.alarmProvider
 	s.alarmMu.RUnlock()
@@ -1197,7 +1193,8 @@ func (s *Server) handleGetAlarm(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, provider.Snapshot())
 		return
 	}
-	// Fallback to the legacy string state.
+	// No engine in alarmo mode: s.alarmState, kept in sync by the alarmo/state
+	// subscription in main.go.
 	s.alarmMu.RLock()
 	state := s.alarmState
 	s.alarmMu.RUnlock()
