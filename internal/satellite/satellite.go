@@ -90,4 +90,6 @@ type Settings struct {
 	// alarm is disarmed.
 	Release   string `json:"release,omitempty"`
 	MayReboot bool   `json:"may_reboot"`
+	// EraseRecordings: the user asked for the vendor app's videos to go.
+	EraseRecordings bool `json:"erase_recordings,omitempty"`
 }

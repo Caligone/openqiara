@@ -41,6 +41,7 @@ type announcer struct {
 	changed    chan struct{} // one of them did: announce it now
 
 	install   func(tag string) error
+	erase     func() error // the vendor app's recordings
 	lastTry   time.Time
 	mayReboot atomic.Bool // the hub's alarm is disarmed, as of the last announce
 }
@@ -148,6 +149,15 @@ func (a *announcer) announce(ctx context.Context, l satellite.Link) error {
 	}
 	a.mayReboot.Store(s.MayReboot)
 	a.follow(s.Release)
+	if s.EraseRecordings {
+		go func() { // thousands of files
+			if err := a.erase(); err != nil {
+				a.log.Error("satellite: old recordings not all erased", "error", err)
+				return
+			}
+			a.log.Info("satellite: old recordings erased")
+		}()
+	}
 	return a.apply(s)
 }
 

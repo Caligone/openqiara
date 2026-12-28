@@ -111,3 +111,34 @@ func TestAnnouncerFollow(t *testing.T) {
 		t.Errorf("installed %v", installed)
 	}
 }
+
+// TestAnnouncerErasesRecordings: when the hub asks for it, and only then.
+func TestAnnouncerErasesRecordings(t *testing.T) {
+	erased := make(chan struct{}, 5)
+	ask := false
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(satellite.Settings{EraseRecordings: ask})
+	}))
+	defer hub.Close()
+	a := &announcer{store: config.NewStore(filepath.Join(t.TempDir(), "config.json")), log: slog.New(slog.DiscardHandler),
+		client: hub.Client(), restart: func() {}, erase: func() error { erased <- struct{}{}; return nil }}
+	link := satellite.Link{Hub: netip.MustParseAddrPort(hub.Listener.Addr().String())}
+
+	if err := a.announce(context.Background(), link); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-erased:
+		t.Fatal("erased without being asked")
+	case <-time.After(50 * time.Millisecond):
+	}
+	ask = true
+	if err := a.announce(context.Background(), link); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-erased:
+	case <-time.After(5 * time.Second):
+		t.Fatal("not erased")
+	}
+}

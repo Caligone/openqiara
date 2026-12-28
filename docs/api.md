@@ -159,7 +159,8 @@ celle qui répond à cette API, porte `main: true` et ne se supprime pas.
 `poor`, `unhealthy`. `eco2` (ppm) est estimé d'après les composés
 organiques volatils (`tvoc`, ppb), ce n'est pas une mesure de CO₂.
 `health`, lu en même temps : `cpu_temp` (°C), `memory_mb` (disponible),
-`data_used` et `media_used` (% occupés), `booted_at`.
+`data_used` et `media_used` (% occupés), `booted_at`, `old_recordings_mb`
+(anciennes vidéos de l'application Qiara, absent s'il n'y en a pas).
 
 `detect` dit ce qui déclenche l'alarme autonome en entrant dans le champ
 d'une caméra : `["human"]`, `["pet"]`, les deux, ou `[]` (défaut) pour
@@ -312,6 +313,7 @@ l'essai.
 |---|---|---|---|
 | `POST` | `/api/v1/commands/alarm` | `{action}` | `arm_away`, `arm_night` ou `disarm` |
 | `POST` | `/api/v1/commands/reboot` | — | redémarre la caméra |
+| `POST` | `/api/v1/commands/recordings/erase` | `{sensor_id}` | efface **définitivement** les anciennes vidéos de l'application Qiara (`/media/720p`) de cette caméra, en arrière-plan |
 | `POST` | `/api/v1/commands/shutter` | `{open, sensor_id?}` | ouvre/ferme le cache objectif ; `sensor_id` : la caméra visée, la principale sans lui |
 | `POST` | `/api/v1/commands/siren/test` | — | son de test discret (sirène désarmée) |
 | `POST` | `/api/v1/commands/siren/alarm_test` | — | son de test à pleine puissance, 63 s au plus (sirène désarmée) |

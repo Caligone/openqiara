@@ -23,6 +23,7 @@ import (
 	"github.com/caligone/openqiara/internal/mediahub"
 	"github.com/caligone/openqiara/internal/ota"
 	"github.com/caligone/openqiara/internal/publisher"
+	"github.com/caligone/openqiara/internal/recordings"
 	"github.com/caligone/openqiara/internal/satellite"
 	"github.com/caligone/openqiara/internal/web"
 )
@@ -81,7 +82,7 @@ func runSatellite(ctx context.Context, store *config.Store, webAddr string, logg
 	ctx, restart := context.WithCancel(ctx)
 	defer restart()
 	announcer := &announcer{path: satelliteMarker, store: store, log: logger, links: shutter.links,
-		client: &http.Client{Timeout: 10 * time.Second}, restart: restart, changed: make(chan struct{}, 1)}
+		client: &http.Client{Timeout: 10 * time.Second}, restart: restart, erase: recordings.Card.Erase, changed: make(chan struct{}, 1)}
 	_, installer := newUpdater(func() bool { return !announcer.mayReboot.Load() }, logger)
 	announcer.install = func(tag string) error { return installer.Start(ctx, tag) }
 	go ota.ConfirmTrial(ctx, hlcamdRunning, logger)

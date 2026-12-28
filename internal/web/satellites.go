@@ -47,6 +47,7 @@ func (s *Server) handleAnnounceSatellite(w http.ResponseWriter, r *http.Request)
 		HomeKitEnabled:    cfg.HomeKit.Enabled && cfg.HomeKit.Camera.Enabled,
 		HomeKitPin:        cfg.HomeKit.Pin,
 		AdminPasswordHash: cfg.Admin.PasswordHash,
+		EraseRecordings:   s.takeErase(id),
 	}
 	if s.satelliteUpdate != nil {
 		set.Release, set.MayReboot = s.satelliteUpdate()
