@@ -222,9 +222,12 @@ done
 # microphone (9700). The 720p and 360p encodes fed the vendor's hls only:
 # off, about a quarter of a core and 14 MB saved (measured 2026-10-10),
 # person detection unaffected.
+# 1080p at hlcamd's own 1 Mbit/s, unless the web page asked for more (#124).
+BITRATE=""
+[ -f /data/video_high_bitrate ] && BITRATE="--1080p-bitrate 4000000"
 if [ -n "$EUPID" ] && [ -n "$MAC" ]; then
     /usr/bin/hlcamd -d 75 --iv-detection 1 \
-        --flip-flop-detect 1 --eupid "$EUPID" --mac "$MAC" --use-h264 --no-720p --no-360p \
+        --flip-flop-detect 1 --eupid "$EUPID" --mac "$MAC" --use-h264 --no-720p --no-360p $BITRATE \
         >> /data/hlcamd.log 2>&1 &
 else
     # In openqiarad's log, kept across reboots: without hlcamd, its health

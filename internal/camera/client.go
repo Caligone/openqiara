@@ -78,6 +78,11 @@ type Client interface {
 	SetPicture(ctx context.Context, p Picture) error
 	Picture() (Picture, error)
 
+	// SetHighBitrate chooses the video bitrate from the next boot on,
+	// HighBitrate reads the choice back.
+	SetHighBitrate(on bool) error
+	HighBitrate() (bool, error)
+
 	// Events returns a channel of sensor state changes.
 	// The channel is closed when Close is called.
 	Events() <-chan SensorEvent

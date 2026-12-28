@@ -10,11 +10,19 @@ import (
 
 // cameraConfig is the body of /api/v1/config/camera.
 type cameraConfig struct {
-	UpsideDown bool `json:"upside_down"`
+	UpsideDown bool   `json:"upside_down"`
+	Bitrate    string `json:"bitrate"` // bitrateNormal or bitrateHigh
 	camera.Picture
 }
 
-// The settings live in hlcamd, not in our config: read and written there.
+// Values of cameraConfig.Bitrate.
+const (
+	bitrateNormal = "normal"
+	bitrateHigh   = "high"
+)
+
+// The settings live in hlcamd, not in our config: read and written there,
+// but for the bitrate, which boot.sh gives it.
 func (s *Server) handleGetCameraConfig(w http.ResponseWriter, _ *http.Request) {
 	cfg, err := s.readCameraConfig()
 	if err != nil {
@@ -33,7 +41,15 @@ func (s *Server) readCameraConfig() (cameraConfig, error) {
 	if err != nil {
 		return cameraConfig{}, err
 	}
-	return cameraConfig{UpsideDown: on, Picture: p}, nil
+	high, err := s.cam.HighBitrate()
+	if err != nil {
+		return cameraConfig{}, err
+	}
+	bitrate := bitrateNormal
+	if high {
+		bitrate = bitrateHigh
+	}
+	return cameraConfig{UpsideDown: on, Bitrate: bitrate, Picture: p}, nil
 }
 
 // pictureLimits bounds each numeric picture setting. hlcamd bounds none of
@@ -50,6 +66,7 @@ var pictureLimits = map[string][2]int{
 func (s *Server) handleUpdateCameraConfig(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		UpsideDown         *bool   `json:"upside_down"`
+		Bitrate            *string `json:"bitrate"`
 		DayNight           *string `json:"day_night"`
 		Brightness         *int    `json:"brightness"`
 		Contrast           *int    `json:"contrast"`
@@ -89,7 +106,11 @@ func (s *Server) handleUpdateCameraConfig(w http.ResponseWriter, r *http.Request
 		}
 		changesPicture = true
 	}
-	if body.UpsideDown == nil && !changesPicture {
+	if body.Bitrate != nil && *body.Bitrate != bitrateNormal && *body.Bitrate != bitrateHigh {
+		writeErr(w, http.StatusBadRequest, "'bitrate' doit être normal ou high")
+		return
+	}
+	if body.UpsideDown == nil && body.Bitrate == nil && !changesPicture {
 		writeErr(w, http.StatusBadRequest, "aucun réglage à changer")
 		return
 	}
@@ -129,7 +150,19 @@ func (s *Server) handleUpdateCameraConfig(w http.ResponseWriter, r *http.Request
 			"lightness", p.Lightness, "saturation", p.Saturation, "night_max_shutter_us", p.NightMaxShutterUS,
 			"night_max_sensor_gain", p.NightMaxSensorGain, "night_max_isp_gain", p.NightMaxISPGain)
 	}
-	writeJSON(w, http.StatusOK, cfg)
+	reboot := body.Bitrate != nil && *body.Bitrate != cfg.Bitrate
+	if reboot {
+		if err := s.cam.SetHighBitrate(*body.Bitrate == bitrateHigh); err != nil {
+			writeErr(w, http.StatusInternalServerError, "échec réglage du débit: "+err.Error())
+			return
+		}
+		cfg.Bitrate = *body.Bitrate
+		s.log.Info("video bitrate set, for the next boot", "bitrate", cfg.Bitrate)
+	}
+	writeJSON(w, http.StatusOK, struct {
+		cameraConfig
+		RebootRequired bool `json:"reboot_required,omitempty"`
+	}{cfg, reboot})
 }
 
 // overlay sets *dst to *v when v was sent.
