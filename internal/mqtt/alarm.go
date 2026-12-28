@@ -75,7 +75,11 @@ func (p *HAPublisher) PublishAlarmState(ctx context.Context, _ int, action strin
 	defer p.mu.Unlock()
 
 	topic := fmt.Sprintf("%s/alarm/state", p.prefix)
-	if err := p.publish(ctx, topic, []byte(action)); err != nil {
+	set := ""
+	if action == "triggered" {
+		set = "Alarme déclenchée"
+	}
+	if err := p.publishHappening(ctx, topic, []byte(action), set); err != nil {
 		return err
 	}
 	// TODO: Alarmo integration — need to determine correct command format

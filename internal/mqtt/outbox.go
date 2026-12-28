@@ -39,26 +39,55 @@ type outbox struct {
 	last    map[string]*outMessage
 	topics  []string // of last, in the order of their first message: the camera's device before its sensors
 	pending []*outMessage
+	missedReport
 }
 
 type outMessage struct {
 	topic   string
 	payload []byte
+	episode *episode // what it tells that must not go unnoticed, nil for nothing
 }
 
-func (o *outbox) note(topic string, payload []byte, connected bool) {
+func (o *outbox) note(m *outMessage, connected bool) {
+	topic := m.topic
+	if before := o.last[topic]; before != nil && m.episode != nil && before.episode != nil && before.episode.what == m.episode.what {
+		m.episode = before.episode // still going on
+	}
 	if o.last == nil {
 		o.last = map[string]*outMessage{}
 	}
 	if o.last[topic] == nil {
 		o.topics = append(o.topics, topic)
 	}
-	m := &outMessage{topic, payload}
 	o.last[topic] = m
-	if !connected || len(o.pending) >= maxPending {
-		o.pending = slices.DeleteFunc(o.pending, func(p *outMessage) bool { return p.topic == topic })
-	}
 	o.pending = append(o.pending, m)
+	if !connected || len(o.pending) > maxPending {
+		o.keepLast(topic)
+	}
+}
+
+// keepLast skips the pending messages of topic that another one follows.
+func (o *outbox) keepLast(topic string) {
+	var before *outMessage
+	for _, m := range slices.Clone(o.pending) {
+		if m.topic != topic {
+			continue
+		}
+		if before != nil {
+			o.skip(before, m)
+		}
+		before = m
+	}
+}
+
+// skip gives m up for next, the one that follows it on its topic. What m told
+// is missed, unless next tells it too or the broker heard of it before.
+func (o *outbox) skip(m, next *outMessage) {
+	o.drop(m)
+	if e := m.episode; e != nil && e != next.episode && !e.told {
+		e.told = true
+		o.missed.add(m.topic, e.what, e.at)
+	}
 }
 
 func (o *outbox) drop(m *outMessage) {
@@ -69,6 +98,12 @@ func (o *outbox) drop(m *outMessage) {
 // the broker: nothing left to hold.
 func (o *outbox) sent(m *outMessage) {
 	o.drop(m)
+	if m.episode != nil {
+		m.episode.told = true
+	}
+	if m == o.report {
+		o.report, o.reported = nil, nil
+	}
 	if len(m.payload) == 0 && o.last[m.topic] == m {
 		delete(o.last, m.topic)
 		o.topics = slices.DeleteFunc(o.topics, func(t string) bool { return t == m.topic })
@@ -81,11 +116,21 @@ func (o *outbox) failed(m *outMessage) {
 	o.drop(m)
 	if o.last[m.topic] == m {
 		o.pending = append(o.pending, m)
+		return
+	}
+	for _, next := range o.pending {
+		if next.topic == m.topic {
+			o.skip(m, next)
+			return
+		}
 	}
 }
 
 func (o *outbox) resendAll() {
-	o.pending = o.pending[:0:0]
+	for _, topic := range o.topics {
+		o.keepLast(topic)
+	}
+	o.pending = nil
 	for _, topic := range o.topics {
 		o.pending = append(o.pending, o.last[topic])
 	}
@@ -94,9 +139,19 @@ func (o *outbox) resendAll() {
 // publish has the broker hold payload on topic, now or as soon as it can be
 // reached. It never waits, and so has no failure to tell: runOutbox logs
 // them.
-func (p *HAPublisher) publish(_ context.Context, topic string, payload []byte) error {
+func (p *HAPublisher) publish(ctx context.Context, topic string, payload []byte) error {
+	return p.publishHappening(ctx, topic, payload, "")
+}
+
+// publishHappening publishes a state that tells of something: reported if the
+// state is skipped.
+func (p *HAPublisher) publishHappening(_ context.Context, topic string, payload []byte, happening string) error {
+	m := &outMessage{topic: topic, payload: payload}
+	if happening != "" {
+		m.episode = &episode{what: happening, at: time.Now()}
+	}
 	p.outMu.Lock()
-	p.out.note(topic, payload, p.client != nil && p.client.IsConnectionOpen())
+	p.out.note(m, p.client != nil && p.client.IsConnectionOpen())
 	p.outMu.Unlock()
 	if p.synchronous {
 		for p.sendNext() == nil {
@@ -127,6 +182,7 @@ func (p *HAPublisher) runOutbox(ctx context.Context) {
 	for {
 		err := p.sendNext()
 		if err == nil {
+			p.reportMissed() // the broker is back
 			continue
 		}
 		var retry <-chan time.Time

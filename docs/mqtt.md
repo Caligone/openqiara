@@ -120,6 +120,33 @@ rendre indisponibles dans Alarmo.
   pendant l'absence de la caméra, et un ordre publié avec `retain` est ignoré
   quand le broker le redonne à la connexion. Publier les ordres sans `retain`.
 - **Sirène en mode autonome** : elle n'attend jamais le broker.
+- **Ce que Home Assistant a manqué** : au retour du broker, l'entité
+  « Manqué pendant une coupure » prend la date du moment. Son attribut `missed`
+  liste ce qui n'a pas pu être dit : une porte ouverte puis refermée, un
+  mouvement, une personne vue, une alarme déclenchée, un ordre non transmis.
+  Rien n'est rejoué, et la date ne change pas si rien n'a été manqué. La liste
+  est perdue si la caméra redémarre pendant la coupure. Une porte ouverte quand
+  la coupure commence et quand elle finit n'y est pas, même refermée entre-temps.
+
+Pour en faire une notification dans Home Assistant (l'identifiant de l'entité
+peut différer) :
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: sensor.openqiara_camera_manque_pendant_une_coupure
+    not_to: [unknown, unavailable]
+conditions:
+  # Home Assistant redonne l'ancienne date à chaque retour du broker.
+  - "{{ now() - as_datetime(trigger.to_state.state) < timedelta(minutes=10) }}"
+actions:
+  - action: notify.notify
+    data:
+      title: "Pendant la coupure"
+      message: >-
+        {{ state_attr('sensor.openqiara_camera_manque_pendant_une_coupure', 'missed')
+           | map(attribute='what') | join(', ') }}
+```
 
 ### Device
 
