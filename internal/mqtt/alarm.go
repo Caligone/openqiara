@@ -51,7 +51,7 @@ func (p *HAPublisher) PublishAlarmDiscovery(ctx context.Context, sensor camera.S
 		return fmt.Errorf("marshal alarm discovery: %w", err)
 	}
 
-	return p.publish(ctx, topic, payload, retained)
+	return p.publish(ctx, topic, payload)
 }
 
 // RemoveAlarmDiscovery publishes an empty retained payload on the alarm
@@ -61,7 +61,7 @@ func (p *HAPublisher) RemoveAlarmDiscovery(ctx context.Context, sensorID int) er
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	topic := alarmTopic(sensorID)
-	return p.publish(ctx, topic, []byte(""), retained)
+	return p.publish(ctx, topic, []byte(""))
 }
 
 func alarmTopic(sensorID int) string {
@@ -75,7 +75,7 @@ func (p *HAPublisher) PublishAlarmState(ctx context.Context, _ int, action strin
 	defer p.mu.Unlock()
 
 	topic := fmt.Sprintf("%s/alarm/state", p.prefix)
-	if err := p.publish(ctx, topic, []byte(action), retained); err != nil {
+	if err := p.publish(ctx, topic, []byte(action)); err != nil {
 		return err
 	}
 	// TODO: Alarmo integration — need to determine correct command format
@@ -95,5 +95,5 @@ func (p *HAPublisher) SetupAlarmCommandHandler(sensorID int, callback func(comma
 		}
 	}
 
-	p.subscribe(topic, qos, handler)
+	p.subscribeCommand(topic, handler)
 }

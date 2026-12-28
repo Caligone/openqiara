@@ -44,7 +44,9 @@ type MQTTCallbacks struct {
 	// OnAlarmCommand dispatches a UI alarm command (arm_away, arm_night, disarm)
 	// to the same handler that processes MQTT/HomeKit commands. In alarmo mode
 	// this forwards to alarmo/command; in standalone it feeds the local engine.
-	OnAlarmCommand func(ctx context.Context, cmd string)
+	// An error means that Home Assistant did not get it, or, with
+	// mqtt.ErrNoAnswer, may not have.
+	OnAlarmCommand func(ctx context.Context, cmd string) error
 }
 
 // AlarmSnapshot represents the current alarm state for the API.
@@ -728,6 +730,7 @@ func (s *Server) handleUpdateSensor(w http.ResponseWriter, r *http.Request) {
 					sensor.Type = cs.Type
 					sensor.TypeName = cs.TypeName
 					sensor.Main = cs.Main
+					sensor.Temperature = cs.Temperature // its entity takes the name too
 					break
 				}
 			}
@@ -1223,7 +1226,14 @@ func (s *Server) handleSetAlarm(w http.ResponseWriter, r *http.Request) {
 	// It knows whether to feed the local engine (standalone) or forward to
 	// alarmo/command (alarmo mode).
 	if s.mqttCB != nil && s.mqttCB.OnAlarmCommand != nil {
-		s.mqttCB.OnAlarmCommand(r.Context(), body.Action)
+		if err := s.mqttCB.OnAlarmCommand(r.Context(), body.Action); err != nil {
+			msg := "ordre non transmis : Home Assistant est injoignable"
+			if errors.Is(err, mqtt.ErrNoAnswer) {
+				msg = "Home Assistant ne répond pas : l'ordre a pu passer ou non, vérifie l'état de l'alarme"
+			}
+			writeErr(w, http.StatusBadGateway, msg)
+			return
+		}
 		// Optimistic SSE push so the UI reflects the change immediately. In
 		// alarmo mode the real state comes back a few hundred ms later via
 		// the alarmo/state subscription, which will correct any mismatch.

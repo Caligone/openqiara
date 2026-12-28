@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -431,13 +432,10 @@ func main() {
 			return
 		}
 		if mqttPub != nil {
-			// On its own: an unreachable broker must not hold up the alarm.
-			go func() {
-				if err := mqttPub.HAPublisher().PublishIVDetection(ctx, kind, det.Present, det.Confidence, det.ObjectID); err != nil {
-					logger.Warn("mqtt: publish IV detection failed",
-						"kind", kind, "present", det.Present, "error", err)
-				}
-			}()
+			if err := mqttPub.HAPublisher().PublishIVDetection(ctx, kind, det.Present, det.Confidence, det.ObjectID); err != nil {
+				logger.Warn("mqtt: publish IV detection failed",
+					"kind", kind, "present", det.Present, "error", err)
+			}
 		}
 	}, 30*time.Second)
 	go serveEventCollector(ctx, ivDispatcher, logger)
@@ -561,7 +559,7 @@ func main() {
 	// appliqué) vs SourceRemote (HK/web/MQTT = armement immédiat, sinon un intrus
 	// aurait 60s pour fuir après alerte distante).
 	// Config is re-read on every call so mode switches take effect at runtime.
-	dispatchAlarmCommand := func(cmd string, source alarm.Source) {
+	dispatchAlarmCommand := func(cmd string, source alarm.Source) error {
 		// Normalise "ARM_AWAY"/"armed_away" → "arm_away" etc.
 		switch cmd {
 		case "disarmed", "DISARM":
@@ -572,7 +570,7 @@ func main() {
 			cmd = "arm_night"
 		}
 		if cmd != "disarm" && cmd != "arm_away" && cmd != "arm_night" {
-			return
+			return nil
 		}
 
 		cfg := store.Get()
@@ -587,30 +585,33 @@ func main() {
 			case "disarm":
 				payload = "DISARM"
 			}
+			err := errors.New("no MQTT broker configured")
 			if mqttPub != nil {
 				// PublishCommand, not PublishRaw: a retained ARM_AWAY is
 				// replayed to Alarmo every time it reconnects, so it would
 				// re-arm from a stale command after each HA restart.
-				if err := mqttPub.HAPublisher().PublishCommand(ctx, topic, []byte(payload)); err != nil {
-					logger.Warn("alarmo command publish failed", "topic", topic, "error", err)
-				} else {
-					logger.Info("alarm command → alarmo", "topic", topic, "payload", payload, "source", source)
-				}
+				err = mqttPub.HAPublisher().PublishCommand(ctx, topic, []byte(payload))
 			}
-			return
+			if err != nil {
+				logger.Warn("alarmo command publish failed", "topic", topic, "payload", payload, "error", err)
+				return err
+			}
+			logger.Info("alarm command → alarmo", "topic", topic, "payload", payload, "source", source)
+			return nil
 		}
 		// standalone: feed the local engine.
 		logger.Info("alarm command → engine", "cmd", cmd, "source", source)
 		if alarmEngine != nil {
 			alarmEngine.HandleCommand(cmd, source)
 		}
+		return nil
 	}
 
 	// Wire up alarm commands from publishers (MQTT/HomeKit) to the dispatcher.
 	// MQTT et HomeKit = sources distantes (skip délai d'armement).
-	cmds.OnAlarmCommand = func(cmd string) { dispatchAlarmCommand(cmd, alarm.SourceRemote) }
-	mqttCB.OnAlarmCommand = func(_ context.Context, cmd string) {
-		dispatchAlarmCommand(cmd, alarm.SourceRemote)
+	cmds.OnAlarmCommand = func(cmd string) { _ = dispatchAlarmCommand(cmd, alarm.SourceRemote) }
+	mqttCB.OnAlarmCommand = func(_ context.Context, cmd string) error {
+		return dispatchAlarmCommand(cmd, alarm.SourceRemote)
 	}
 
 	// Subscribe to alarmo/state to reflect Alarmo's state in our UI when in
@@ -672,7 +673,17 @@ func main() {
 		go ota.ConfirmTrial(ctx, wd.health, logger)
 	}
 
-	forwardEvents(ctx, cam, pubs, webSrv, alarmEngine, store, dispatchAlarmCommand, onSirenState, logger)
+	// An order to Alarmo waits for the broker's answer: in order, but off the
+	// loop that carries the siren's reports. The engine takes its own at once.
+	toAlarmo := newCommandQueue(ctx)
+	keypadCommand := func(cmd string, source alarm.Source) {
+		if store.Get().AlarmMode() == "alarmo" {
+			toAlarmo.run(func() { _ = dispatchAlarmCommand(cmd, source) })
+			return
+		}
+		_ = dispatchAlarmCommand(cmd, source)
+	}
+	forwardEvents(ctx, cam, pubs, webSrv, alarmEngine, store, keypadCommand, onSirenState, logger)
 }
 
 // createCamera makes openqiarad the radio gateway. It fails while

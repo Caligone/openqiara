@@ -63,12 +63,11 @@ func cameraAvailability(prefix string) []availabilityItem {
 
 // HAPublisher implements Publisher for Home Assistant MQTT auto-discovery.
 type HAPublisher struct {
-	mu      sync.Mutex
-	client  mqtt.Client
-	prefix  string // topic prefix, default "openqiara"
-	log     *slog.Logger
-	sensors []camera.Sensor // remembered for re-publish on (re)connect
-	cfg     Config          // remembered so the watchdog can rebuild the client
+	mu     sync.Mutex
+	client mqtt.Client
+	prefix string // topic prefix, default "openqiara"
+	log    *slog.Logger
+	cfg    Config // remembered so the watchdog can rebuild the client
 
 	// satellites are the satellite cameras whose entities were created since
 	// the start.
@@ -80,11 +79,9 @@ type HAPublisher struct {
 	// connection, letting the caller refresh live state (sensor/alarm). May be nil.
 	onConnect func()
 
-	// tempEntities: sensors whose temperature entity exists (made with their
-	// first reading, see PublishState), kept to rediscover it on reconnect.
-	// Own lock: republishDiscovery may not take mu.
-	tempMu       sync.Mutex
-	tempEntities map[int]*int // last temperature seen
+	// tempEntities: sensors whose temperature entity exists, made with their
+	// first reading (see PublishState).
+	tempEntities map[int]bool
 
 	watchdogOnce sync.Once
 	disconnected time.Time // zero when connected; set on first observed disconnect
@@ -93,6 +90,12 @@ type HAPublisher struct {
 	// them while Connect may still hold mu.
 	subsMu sync.Mutex
 	subs   map[string]subscription
+
+	// Own lock, never held while waiting for the broker.
+	outMu       sync.Mutex
+	out         outbox
+	wake        chan struct{} // for runOutbox
+	synchronous bool          // tests only: publish sends at once
 }
 
 type subscription struct {
@@ -114,7 +117,7 @@ func NewHAPublisher(logger *slog.Logger) *HAPublisher {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &HAPublisher{log: logger}
+	return &HAPublisher{log: logger, wake: make(chan struct{}, 1)}
 }
 
 // Connect establishes the MQTT connection and publishes initial discovery configs.
@@ -127,14 +130,17 @@ func (p *HAPublisher) Connect(ctx context.Context, cfg Config, sensors []camera.
 		prefix = "openqiara"
 	}
 	p.prefix = prefix
-	p.sensors = sensors
 	p.cfg = cfg
 
 	opts := mqtt.NewClientOptions().
 		AddBroker(cfg.Broker).
 		SetClientID(clientID()).
 		SetWill(statusTopic(prefix), statusOffline, qos, retained).
-		SetCleanSession(false).
+		// Nothing is kept from one connection to the next, by the broker or
+		// by paho: an order given during an outage must not be carried out
+		// minutes later. resubscribe and the outbox bring back the rest.
+		SetCleanSession(true).
+		SetStore(noStore{}).
 		SetAutoReconnect(true).
 		// ConnectRetry rearms reconnection even when the very first Connect()
 		// fails (broker down at boot after a power cut). Without it, paho gives
@@ -150,23 +156,22 @@ func (p *HAPublisher) Connect(ctx context.Context, cfg Config, sensors []camera.
 		// paho's keepalive goroutine wedged with no lost-connection callback.
 		SetKeepAlive(keepAlive).
 		SetConnectTimeout(connectTimeout).
+		SetWriteTimeout(publishTimeout).
 		SetConnectionLostHandler(func(_ mqtt.Client, err error) {
 			p.log.Warn("mqtt connection lost", "error", err)
 		}).
-		// Discovery is (re)published on every connection — including the very
-		// first one even if the broker was down at boot, and on each reconnect.
+		// Everything is sent on every connection — including the very first
+		// one even if the broker was down at boot, and on each reconnect.
 		// Retained + idempotent, so HA always recovers without a daemon restart.
+		// The orders first: nothing keeps those given before that.
 		SetOnConnectHandler(func(_ mqtt.Client) {
 			p.log.Info("mqtt connected", "broker", cfg.Broker)
-			p.republishDiscovery(ctx)
 			p.resubscribe()
+			p.resendAll()
 			p.mu.Lock()
 			fn := p.onConnect
 			p.mu.Unlock()
 			if fn != nil {
-				// In a goroutine: the callback re-publishes state (acquiring
-				// p.mu), but OnConnectHandler may run while Connect still holds
-				// p.mu — calling fn() inline would deadlock.
 				go fn()
 			}
 		})
@@ -187,16 +192,22 @@ func (p *HAPublisher) Connect(ctx context.Context, cfg Config, sensors []camera.
 	}
 
 	p.client = mqtt.NewClient(opts)
-	// Non-blocking: don't fail Start if the broker is unreachable at boot.
-	// paho reconnects in the background and OnConnectHandler publishes discovery.
+	p.publishAllDiscovery(ctx, sensors)
+	// In the background: the alarm starts after this, and must not wait for a
+	// broker unreachable at boot. paho goes on trying by itself.
 	token := p.client.Connect()
-	if !token.WaitTimeout(connectTimeout) {
-		p.log.Warn("mqtt connect timeout, will retry in background", "broker", cfg.Broker)
-	} else if err := token.Error(); err != nil {
-		p.log.Warn("mqtt connect failed, will retry in background", "broker", cfg.Broker, "error", err)
-	}
+	go func() {
+		if !token.WaitTimeout(connectTimeout) {
+			p.log.Warn("mqtt connect timeout, will retry in background", "broker", cfg.Broker)
+		} else if err := token.Error(); err != nil {
+			p.log.Warn("mqtt connect failed, will retry in background", "broker", cfg.Broker, "error", err)
+		}
+	}()
 
-	p.watchdogOnce.Do(func() { go p.watchdog(ctx) })
+	p.watchdogOnce.Do(func() {
+		go p.watchdog(ctx)
+		go p.runOutbox(ctx)
+	})
 
 	return nil
 }
@@ -250,41 +261,32 @@ func (p *HAPublisher) watchdog(ctx context.Context) {
 	}
 }
 
-// republishDiscovery (re)publishes all retained discovery configs. Called from
-// OnConnectHandler, so it must NOT take p.mu (the lock may be held by Connect).
-func (p *HAPublisher) republishDiscovery(ctx context.Context) {
-	if err := p.publish(ctx, statusTopic(p.prefix), []byte(statusOnline), retained); err != nil {
+// publishAllDiscovery publishes the discovery configs known at the start
+// (caller must hold mu). The outbox sends them on each connection, as changed
+// since: a sensor renamed or removed stays so.
+func (p *HAPublisher) publishAllDiscovery(ctx context.Context, sensors []camera.Sensor) {
+	if err := p.publish(ctx, statusTopic(p.prefix), []byte(statusOnline)); err != nil {
 		p.log.Warn("status publish failed", "error", err)
 	}
 	// The camera first: the sensors point at its device (via_device).
 	shutterTopic, shutterPayload := ShutterDiscoveryPayload(p.prefix)
-	if err := p.publish(ctx, shutterTopic, shutterPayload, retained); err != nil {
+	if err := p.publish(ctx, shutterTopic, shutterPayload); err != nil {
 		p.log.Warn("shutter discovery failed", "error", err)
 	}
 
-	for _, s := range p.sensors {
+	for _, s := range sensors {
 		if err := p.publishDiscovery(ctx, s); err != nil {
 			p.log.Warn("discovery publish failed", "sensor_id", s.ID, "error", err)
 		}
-		// p.sensors is the list taken at the start: a temperature reported
-		// since would be forgotten on this connection.
-		p.tempMu.Lock()
-		if s.Temperature == nil {
-			s.Temperature = p.tempEntities[s.ID]
-		} else if p.tempEntities[s.ID] == nil {
-			// Created here: the first reading must not create it again.
-			if p.tempEntities == nil {
-				p.tempEntities = map[int]*int{}
-			}
-			p.tempEntities[s.ID] = s.Temperature
+		if s.Temperature != nil {
+			p.setTempEntity(s.ID) // created here: the first reading must not create it again
 		}
-		p.tempMu.Unlock()
 		for _, extra := range buildExtraDiscoveryTopics(p.prefix, s) {
 			payload, err := json.Marshal(extra.Payload)
 			if err != nil {
 				continue
 			}
-			if err := p.publish(ctx, extra.Topic, payload, retained); err != nil {
+			if err := p.publish(ctx, extra.Topic, payload); err != nil {
 				p.log.Warn("extra discovery publish failed", "topic", extra.Topic, "error", err)
 			}
 		}
@@ -294,7 +296,7 @@ func (p *HAPublisher) republishDiscovery(ctx context.Context) {
 // PublishShutterState publishes the shutter state to MQTT.
 func (p *HAPublisher) PublishShutterState(ctx context.Context, open bool) error {
 	payload, _ := json.Marshal(map[string]string{"state": shutterState(open)})
-	return p.publish(ctx, p.prefix+"/shutter/state", payload, true)
+	return p.publish(ctx, p.prefix+"/shutter/state", payload)
 }
 
 func shutterState(open bool) string {
@@ -309,7 +311,7 @@ func shutterState(open bool) string {
 func (p *HAPublisher) PublishIVDiscovery(ctx context.Context) error {
 	for _, kind := range []string{"human", "pet"} {
 		topic, payload := IVDetectionDiscoveryPayload(p.prefix, kind)
-		if err := p.publish(ctx, topic, payload, true); err != nil {
+		if err := p.publish(ctx, topic, payload); err != nil {
 			return err
 		}
 	}
@@ -325,7 +327,7 @@ func (p *HAPublisher) PublishIVDetection(ctx context.Context, kind string, detec
 		"confidence": confidence,
 		"object_id":  ivObjectID,
 	})
-	return p.publish(ctx, p.prefix+"/iv/"+kind+"/state", payload, true)
+	return p.publish(ctx, p.prefix+"/iv/"+kind+"/state", payload)
 }
 
 // Subscribe subscribes to a raw MQTT topic with the given handler.
@@ -338,8 +340,7 @@ func (p *HAPublisher) Subscribe(topic string, handler func(topic string, payload
 
 // subscribe registers a subscription, re-sent on every (re)connection, and
 // sends it right away if the connection is open. paho never re-sends a
-// SUBSCRIBE by itself: CleanSession=false counts on the broker keeping the
-// session, which a broker restarted without persistence doesn't (#59).
+// SUBSCRIBE by itself (#59).
 func (p *HAPublisher) subscribe(topic string, qos byte, handler mqtt.MessageHandler) {
 	if p.client == nil {
 		p.log.Warn("MQTT client nil, cannot subscribe", "topic", topic)
@@ -398,10 +399,22 @@ func (p *HAPublisher) Unsubscribe(topic string) {
 	p.client.Unsubscribe(topic)
 }
 
+// subscribeCommand subscribes to a topic of orders, leaving out the retained
+// ones: the broker gives those again on every connection, however old.
+func (p *HAPublisher) subscribeCommand(topic string, handler mqtt.MessageHandler) {
+	p.subscribe(topic, qos, func(c mqtt.Client, msg mqtt.Message) {
+		if msg.Retained() {
+			p.log.Warn("mqtt: retained order ignored, send it without retain", "topic", msg.Topic())
+			return
+		}
+		handler(c, msg)
+	})
+}
+
 // SetupShutterCommandHandler subscribes to shutter commands from HA.
 func (p *HAPublisher) SetupShutterCommandHandler(callback func(open bool), logger *slog.Logger) {
 	topic := p.prefix + "/shutter/set"
-	p.subscribe(topic, 1, func(_ mqtt.Client, msg mqtt.Message) {
+	p.subscribeCommand(topic, func(_ mqtt.Client, msg mqtt.Message) {
 		cmd := string(msg.Payload())
 		logger.Info("shutter command received", "command", cmd)
 		switch cmd {
@@ -416,7 +429,7 @@ func (p *HAPublisher) SetupShutterCommandHandler(callback func(open bool), logge
 // SetupSatelliteShutterHandler subscribes to the shutter commands of every
 // satellite camera, those paired later included.
 func (p *HAPublisher) SetupSatelliteShutterHandler(callback func(sensorID int, open bool)) {
-	p.subscribe(p.prefix+"/camera/+/shutter/set", 1, func(_ mqtt.Client, msg mqtt.Message) {
+	p.subscribeCommand(p.prefix+"/camera/+/shutter/set", func(_ mqtt.Client, msg mqtt.Message) {
 		if id, open, ok := satelliteShutterCommand(p.prefix, msg.Topic(), string(msg.Payload())); ok {
 			callback(id, open)
 		}
@@ -445,7 +458,7 @@ func (p *HAPublisher) PublishState(ctx context.Context, sensor camera.Sensor) er
 		}
 		payload, err := json.Marshal(read)
 		if err == nil {
-			err = p.publish(ctx, cameraTopic(p.prefix), payload, retained)
+			err = p.publish(ctx, cameraTopic(p.prefix), payload)
 		}
 		if err == nil {
 			p.mainRead = read
@@ -453,9 +466,9 @@ func (p *HAPublisher) PublishState(ctx context.Context, sensor camera.Sensor) er
 		return err
 	}
 	if sensor.Type == "CAM" && !p.satellites[sensor.ID] {
-		// Paired since the start: p.sensors does not have it.
+		// Paired since the start: publishAllDiscovery did not have it.
 		for _, extra := range BuildExtraDiscoveryTopics(p.prefix, sensor) {
-			if err := p.publish(ctx, extra.Topic, extra.Payload, retained); err != nil {
+			if err := p.publish(ctx, extra.Topic, extra.Payload); err != nil {
 				return err
 			}
 		}
@@ -472,25 +485,22 @@ func (p *HAPublisher) PublishState(ctx context.Context, sensor camera.Sensor) er
 
 	// First temperature of the sensor: its entity is created before the state
 	// that feeds it.
-	if sensor.Temperature != nil {
-		p.tempMu.Lock()
-		known := p.tempEntities[sensor.ID] != nil
-		p.tempMu.Unlock()
-		if !known {
-			topic, d := temperatureDiscovery(p.prefix, sensor)
-			if data, err := json.Marshal(d); err == nil && p.publish(ctx, topic, data, retained) == nil {
-				p.tempMu.Lock()
-				if p.tempEntities == nil {
-					p.tempEntities = map[int]*int{}
-				}
-				p.tempEntities[sensor.ID] = sensor.Temperature
-				p.tempMu.Unlock()
-			}
+	if sensor.Temperature != nil && !p.tempEntities[sensor.ID] {
+		topic, d := temperatureDiscovery(p.prefix, sensor)
+		if data, err := json.Marshal(d); err == nil && p.publish(ctx, topic, data) == nil {
+			p.setTempEntity(sensor.ID)
 		}
 	}
 
 	topic := stateTopic(p.prefix, sensor.ID)
-	return p.publish(ctx, topic, payload, retained)
+	return p.publish(ctx, topic, payload)
+}
+
+func (p *HAPublisher) setTempEntity(sensorID int) {
+	if p.tempEntities == nil {
+		p.tempEntities = map[int]bool{}
+	}
+	p.tempEntities[sensorID] = true
 }
 
 // PublishDiscovery sends HA auto-discovery config for a sensor.
@@ -514,7 +524,7 @@ func (p *HAPublisher) publishDiscovery(ctx context.Context, sensor camera.Sensor
 		return fmt.Errorf("marshal discovery: %w", err)
 	}
 
-	return p.publish(ctx, topic, payload, retained)
+	return p.publish(ctx, topic, payload)
 }
 
 // RemoveDiscovery removes a sensor from HA by publishing empty retained messages on all discovery topics.
@@ -525,17 +535,18 @@ func (p *HAPublisher) RemoveDiscovery(ctx context.Context, sensorID int) error {
 	// Remove main entity + battery + temperature for all possible domains.
 	for _, meta := range sensorTypeMap {
 		topic := fmt.Sprintf("homeassistant/%s/%s/config", meta.domain, objectID("%d", sensorID))
-		_ = p.publish(ctx, topic, []byte{}, retained)
+		_ = p.publish(ctx, topic, []byte{})
 	}
-	_ = p.publish(ctx, batteryTopic(sensorID), []byte{}, retained)
-	_ = p.publish(ctx, temperatureTopic(sensorID), []byte{}, retained)
-	_ = p.publish(ctx, batteryLowTopic(sensorID), []byte{}, retained)
+	_ = p.publish(ctx, batteryTopic(sensorID), []byte{})
+	_ = p.publish(ctx, temperatureTopic(sensorID), []byte{})
+	_ = p.publish(ctx, batteryLowTopic(sensorID), []byte{})
 	for _, e := range satelliteEntities(p.prefix, camera.Sensor{ID: sensorID, Type: "CAM"}) {
-		_ = p.publish(ctx, e.Topic, []byte{}, retained)
+		_ = p.publish(ctx, e.Topic, []byte{})
 	}
 	delete(p.satellites, sensorID)
+	delete(p.tempEntities, sensorID)
 	// Also clear the state topic
-	_ = p.publish(ctx, fmt.Sprintf("%s/sensor/%d/state", p.prefix, sensorID), []byte{}, retained)
+	_ = p.publish(ctx, fmt.Sprintf("%s/sensor/%d/state", p.prefix, sensorID), []byte{})
 	return nil
 }
 
@@ -548,7 +559,7 @@ func (p *HAPublisher) SetupSirenCommandHandler(sensors []camera.Sensor, callback
 		}
 		topic := fmt.Sprintf("%s/siren/%d/set", p.prefix, s.ID)
 		sensorID := s.ID
-		p.subscribe(topic, qos, func(_ mqtt.Client, msg mqtt.Message) {
+		p.subscribeCommand(topic, func(_ mqtt.Client, msg mqtt.Message) {
 			cmd := string(msg.Payload())
 			logger.Info("siren command from HA", "command", cmd, "sensor_id", sensorID)
 			if callback != nil {
@@ -564,11 +575,12 @@ func (p *HAPublisher) Prefix() string {
 }
 
 // IsConnected reports the live MQTT connection state (paho auto-reconnects in
-// the background, so this can flip after Connect succeeded).
+// the background, so this can flip after Connect succeeded). paho's own
+// IsConnected also says true while it is reconnecting.
 func (p *HAPublisher) IsConnected() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.client != nil && p.client.IsConnected()
+	return p.client != nil && p.client.IsConnectionOpen()
 }
 
 // PublishRaw publishes a raw payload with retain. Use it for discovery
@@ -578,19 +590,18 @@ func (p *HAPublisher) IsConnected() bool {
 func (p *HAPublisher) PublishRaw(ctx context.Context, topic string, payload []byte) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.publish(ctx, topic, payload, retained)
+	return p.publish(ctx, topic, payload)
 }
 
-// PublishCommand publishes a one-shot command, never retained.
+// PublishCommand publishes a one-shot command, never retained. It fails at
+// once while the broker is away, and is not sent later.
 //
 // A command is an action, not a state. The broker replays a retained
 // message to every subscriber that connects, so a retained ARM_AWAY makes
 // Alarmo re-arm itself from a stale value on each Home Assistant restart —
 // observed re-arming, and once triggering the siren.
-func (p *HAPublisher) PublishCommand(ctx context.Context, topic string, payload []byte) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.publish(ctx, topic, payload, notRetained)
+func (p *HAPublisher) PublishCommand(_ context.Context, topic string, payload []byte) error {
+	return p.send(topic, payload, notRetained)
 }
 
 // Close disconnects the MQTT client.
@@ -600,27 +611,10 @@ func (p *HAPublisher) Close() error {
 
 	if p.client != nil && p.client.IsConnected() {
 		// A clean DISCONNECT does not fire the last will: say it.
-		_ = p.publish(context.Background(), statusTopic(p.prefix), []byte(statusOffline), retained)
+		p.settle()
+		_ = p.send(statusTopic(p.prefix), []byte(statusOffline), retained)
 		p.client.Disconnect(250)
 	}
-	return nil
-}
-
-// publish sends a message and respects context cancellation.
-func (p *HAPublisher) publish(_ context.Context, topic string, payload []byte, retain bool) error {
-	if p.client == nil || !p.client.IsConnected() {
-		return fmt.Errorf("mqtt client not connected")
-	}
-
-	token := p.client.Publish(topic, qos, retain, payload)
-	if !token.WaitTimeout(publishTimeout) {
-		return fmt.Errorf("mqtt publish timeout on %s", topic)
-	}
-	if err := token.Error(); err != nil {
-		return fmt.Errorf("mqtt publish %s: %w", topic, err)
-	}
-
-	p.log.Info("mqtt published", "topic", topic, "size", len(payload))
 	return nil
 }
 

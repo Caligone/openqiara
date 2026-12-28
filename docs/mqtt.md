@@ -107,6 +107,20 @@ Les capteurs d'alarme (DWS, PIR, SRN et leurs batterie/température) **n'ont
 pas** de `availability`, volontairement : un broker qui tousse ne doit pas les
 rendre indisponibles dans Alarmo.
 
+### Broker injoignable
+
+- **États et configs** : seul le dernier message de chaque topic est publié au
+  retour du broker. Une porte ouverte puis refermée pendant la coupure n'est
+  donc pas vue par Alarmo.
+- **Ordre vers Alarmo** (clavier, page web) : il échoue tout de suite et n'est
+  pas envoyé au retour. Il faut le redonner. Tant que la coupure n'est pas
+  détectée (45 s au plus), il échoue après 5 s, et le réseau peut encore le
+  livrer s'il revient.
+- **Ordre vers la caméra** (alarme, sirène, volet) : le broker ne le garde pas
+  pendant l'absence de la caméra, et un ordre publié avec `retain` est ignoré
+  quand le broker le redonne à la connexion. Publier les ordres sans `retain`.
+- **Sirène en mode autonome** : elle n'attend jamais le broker.
+
 ### Device
 
 Les capteurs sont des devices reliés à la caméra (`via_device: openqiara_camera`),

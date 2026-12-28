@@ -1,7 +1,9 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -67,5 +69,28 @@ func TestUpdateAlarm_ShutterFollows(t *testing.T) {
 	}
 	if code := put(`{"shutter_follows":"none"}`); code != http.StatusOK || get() != "none" {
 		t.Fatalf("option non désactivée (%d, %q)", code, get())
+	}
+}
+
+// TestAlarmOrderNotSent: an order that Home Assistant did not get is told as
+// such, and the page keeps the state it had.
+func TestAlarmOrderNotSent(t *testing.T) {
+	s, h := newTestServerAndMux(t, nil)
+	s.SetAlarmState("disarmed")
+	var failure error
+	s.mqttCB = &MQTTCallbacks{OnAlarmCommand: func(context.Context, string) error { return failure }}
+	order := func() int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/commands/alarm", strings.NewReader(`{"action":"arm_away"}`)))
+		return rec.Code
+	}
+
+	failure = errors.New("not connected")
+	if code := order(); code != http.StatusBadGateway || s.alarmState != "disarmed" {
+		t.Errorf("order not sent: %d, page shows %q", code, s.alarmState)
+	}
+	failure = nil
+	if code := order(); code != http.StatusOK || s.alarmState != "armed_away" {
+		t.Errorf("order sent: %d, page shows %q", code, s.alarmState)
 	}
 }

@@ -16,7 +16,8 @@ import (
 type recordingClient struct {
 	published  []recordedPublish
 	subscribed []string
-	closed     bool // connection not open
+	closed     bool   // connection not open
+	refused    string // topic never acknowledged
 }
 
 type recordedPublish struct {
@@ -28,6 +29,9 @@ type recordedPublish struct {
 func (c *recordingClient) Publish(topic string, _ byte, retain bool, payload any) mqtt.Token {
 	b, _ := payload.([]byte)
 	c.published = append(c.published, recordedPublish{topic: topic, retain: retain, payload: string(b)})
+	if topic == c.refused {
+		return lostToken{}
+	}
 	return doneToken{}
 }
 
@@ -58,9 +62,16 @@ func (doneToken) Done() <-chan struct{} {
 	return ch
 }
 
+// lostToken is the token of a message nobody acknowledges.
+type lostToken struct{ doneToken }
+
+func (lostToken) WaitTimeout(time.Duration) bool { return false }
+
 func newRecordingPublisher() (*HAPublisher, *recordingClient) {
 	c := &recordingClient{}
 	return &HAPublisher{
+		synchronous: true,
+
 		client: c,
 		log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}, c
