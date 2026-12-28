@@ -138,6 +138,17 @@ sur la caméra, dans la liste des capteurs (`detect` dans l'API).
 - En mode Alarmo, `detect` est sans effet : ajouter l'entité « Humain
   détecté » aux capteurs d'Alarmo.
 
+## Détection de personnes
+
+`hlcamd` détecte les personnes et les animaux, mais ne dit ce qu'il a vu que
+s'il est sûr à 100 % de suivre l'objet : sur une vraie caméra, 7 entrées sur
+20 arrivaient sans détail, et ni Home Assistant ni HomeKit ne les voyaient
+(mesuré le 2026-12-28). `boot.sh` lance donc une copie de `hlcamd`, dans
+`/media/hlcamd/`, où ce seuil passe à 50 % : deux octets changés, vérifiés
+par somme de contrôle. Le `hlcamd` d'origine n'est pas modifié, et c'est lui
+qui tourne si sa version n'est pas celle attendue ou si la copie ne démarre
+pas.
+
 ## Limitations
 
 - **Latence HLS ~3-4 s** : inhérente au protocole ; RTSP et HomeKit sont bien plus réactifs

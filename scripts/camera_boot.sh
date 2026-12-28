@@ -225,10 +225,55 @@ done
 # 1080p at hlcamd's own 1 Mbit/s, unless the web page asked for more (#124).
 BITRATE=""
 [ -f /data/video_high_bitrate ] && BITRATE="--1080p-bitrate 4000000"
+# --- hlcamd begin (tested by internal/camera/bootsh_hlcamd_test.go)
+# hlcamd names who came in sight only when its tracking confidence is
+# exactly 1. Measured on 2026-12-28, 7 entries out of 20 were at 0.84 or
+# 0.96, people all of them: told as "something came in", they reached
+# neither Home Assistant nor HomeKit. Two bytes of a copy ask for 0.5 at
+# least instead (vmov.f32 s16, #1.0 → #0.5, then bne → blt). What hlcamd
+# glimpses without confirming it, at 0, stays out, and so does what it is
+# less than 90 % sure of. Any other hlcamd than the known one runs as it is.
+HLCAMD=${HLCAMD:-/usr/bin/hlcamd}
+HLCAMD_COPY=${HLCAMD_COPY:-/media/hlcamd/hlcamd} # same name: pidof, killall
+HLCAMD_MD5=${HLCAMD_MD5:-856797b75ab617ba70617b3f149b1278}
+HLCAMD_COPY_MD5=${HLCAMD_COPY_MD5:-448868f3bdec3a0eb5dce3f065eb3eaa}
+md5_is() { [ "$(md5sum "$1" 2>/dev/null | cut -d' ' -f1)" = "$2" ]; }
+# hlcamd_path prints the hlcamd to run: the copy, made or mended here, or the
+# original when anything is off, or when the copy just failed to start.
+hlcamd_path() {
+    if [ -f "$HLCAMD_COPY.failed" ]; then
+        rm -f "$HLCAMD_COPY.failed" # the next boot tries the copy again
+    elif md5_is "$HLCAMD_COPY" "$HLCAMD_COPY_MD5"; then
+        echo "$HLCAMD_COPY"
+        return
+    elif md5_is "$HLCAMD" "$HLCAMD_MD5"; then
+        new="$HLCAMD_COPY.new"
+        mkdir -p "${HLCAMD_COPY%/*}" && cp "$HLCAMD" "$new" &&
+            printf '\266' | dd of="$new" bs=1 seek=156002 conv=notrunc 2>/dev/null &&
+            printf '\272' | dd of="$new" bs=1 seek=156067 conv=notrunc 2>/dev/null &&
+            chmod 755 "$new" && md5_is "$new" "$HLCAMD_COPY_MD5" &&
+            mv "$new" "$HLCAMD_COPY" && echo "$HLCAMD_COPY" && return
+        rm -f "$new"
+    fi
+    echo "$HLCAMD"
+}
+# --- hlcamd end
+
 if [ -n "$EUPID" ] && [ -n "$MAC" ]; then
-    /usr/bin/hlcamd -d 75 --iv-detection 1 \
+    HLCAMD_RUN=$(hlcamd_path)
+    "$HLCAMD_RUN" -d 75 --iv-detection 1 \
         --flip-flop-detect 1 --eupid "$EUPID" --mac "$MAC" --use-h264 --no-720p --no-360p $BITRATE \
         >> /data/hlcamd.log 2>&1 &
+    if [ "$HLCAMD_RUN" = "$HLCAMD_COPY" ]; then
+        # Dead at its start: the MCU watchdog restarts the camera, on the
+        # original this time.
+        (
+            sleep 20
+            pidof hlcamd >/dev/null && exit
+            touch "$HLCAMD_COPY.failed"
+            echo "[boot] patched hlcamd did not start, back to the original at the next boot" >> /data/openqiarad.log
+        ) &
+    fi
 else
     # In openqiarad's log, kept across reboots: without hlcamd, its health
     # fails and the MCU watchdog restarts the camera.
