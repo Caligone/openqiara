@@ -301,9 +301,10 @@ func main() {
 			listen = ":8554"
 		}
 		rtspSrv := rtspserver.New(rtspserver.Config{
-			Listen: listen,
-			Path:   cfg.RTSP.Path,
-			Audio:  true,
+			AnyAddress: cfg.RemoteVideo,
+			Listen:     listen,
+			Path:       cfg.RTSP.Path,
+			Audio:      true,
 			// Next to the alarm state, on /data, so DESCRIBE has the
 			// parameter sets right after a reboot.
 			ParamsFile: "/data/openqiara_rtsp_h264_params",

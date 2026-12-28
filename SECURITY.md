@@ -39,6 +39,11 @@ listées ici pour référence :
 - Pas de mot de passe par défaut : sans lui, tout appareil du réseau local
   pilote l'alarme. Les ordres venant d'un autre site web sont refusés, avec ou
   sans mot de passe (`internal/web/cross_site.go`)
+- Hors du réseau de la maison, IPv6 compris, la page est refusée sans mot de
+  passe et la vidéo aussi, sauf réglage `remote_video` (`internal/homenet`).
+  C'est un garde-fou, pas une raison de l'exposer : un reverse proxy installé à
+  la maison compte comme la maison, et la plage `100.64.0.0/10` (Tailscale) est
+  aussi celle du CGNAT, donc des voisins d'opérateur si un port est ouvert
 - HTTP Basic Auth sans HTTPS : le mot de passe circule en clair sur le réseau
 - Essais de mot de passe ralentis (30 s au plus entre deux), jamais bloqués
 - Web UI : certains points d'injection HTML non échappés systématiquement

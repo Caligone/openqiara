@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -27,6 +28,7 @@ import (
 
 	"github.com/caligone/openqiara/internal/aacenc"
 	"github.com/caligone/openqiara/internal/camera"
+	"github.com/caligone/openqiara/internal/homenet"
 	"github.com/caligone/openqiara/internal/mediahub"
 )
 
@@ -62,6 +64,9 @@ type Config struct {
 	// clients (go2rtc → MSE players) guess the picture size and show it
 	// in 4:3.
 	ParamsFile string
+	// AnyAddress serves the video outside the home network too: there is no
+	// password.
+	AnyAddress bool
 }
 
 // The microphone as RTSP serves it: AAC-LC 16 kHz mono, one 64 ms access
@@ -119,6 +124,14 @@ func New(cfg Config, hub *mediahub.Hub, logger *slog.Logger) *Server {
 	return &Server{cfg: cfg, hub: hub, log: logger}
 }
 
+func (s *Server) listenFunc() func(network, address string) (net.Listener, error) {
+	if s.cfg.AnyAddress {
+		s.log.Warn("rtsp: video open to any address, without a password (remote_video)")
+		return net.Listen
+	}
+	return homenet.Listen(s.log)
+}
+
 // Start binds the RTSP listener and begins serving. It returns once the
 // listener is up; serving continues in the background until ctx is
 // cancelled.
@@ -167,6 +180,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.rsrv = &gortsplib.Server{
 		Handler:     s,
 		RTSPAddress: s.cfg.Listen,
+		Listen:      s.listenFunc(),
 		// Per-client write queue, in RTP packets (a power of two). The
 		// default 256 is ~0.6 s at 4 Mbit/s and overflows on any dip of the
 		// camera's 2.4 GHz Wi-Fi: packets are dropped and the picture stays
