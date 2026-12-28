@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/caligone/openqiara/internal/recordings"
 )
 
 // Health is a reading. A field that could not be read is left out.
@@ -18,12 +20,15 @@ type Health struct {
 	DataUsed  int       `json:"data_used,omitempty"`  // %, the config and openqiarad
 	MediaUsed int       `json:"media_used,omitempty"` // %, the rest of the card
 	BootedAt  time.Time `json:"booted_at,omitzero"`
+	// OldRecordingsMB is what the vendor app's videos take on the card.
+	OldRecordingsMB int `json:"old_recordings_mb,omitempty"`
 }
 
 // Read reads what it can; the error tells what it could not.
 func Read() (Health, error) {
 	var h Health
 	var errs [5]error
+	h.OldRecordingsMB = recordings.Card.SizeMB() // first: it waits for an erasing to end, the card's use changes then
 	h.CPUTemp, errs[0] = field("/sys/class/mstar/msys/TEMP_R", "Temperature")
 	h.MemoryMB, errs[1] = field("/proc/meminfo", "MemAvailable:")
 	h.MemoryMB /= 1024

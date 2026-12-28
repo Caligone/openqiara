@@ -262,6 +262,9 @@ Toutes les 5 minutes, la caméra lit son capteur d'air (ENS160) et son propre
  "health": {"cpu_temp": 61, "memory_mb": 64, "data_used": 59, "media_used": 2, "booted_at": "2026-12-28T13:03:10Z"}}
 ```
 
+`health` porte aussi `old_recordings_mb` si l'application Qiara a laissé des
+vidéos sur la carte.
+
 Huit entités `sensor` sur le device de la caméra :
 
 - `Qualité de l'air`, `CO₂ équivalent` (ppm), `Composés organiques volatils`

@@ -1729,6 +1729,70 @@
         }
       }
     },
+    "/api/v1/commands/recordings/erase": {
+      "post": {
+        "tags": [
+          "Commandes"
+        ],
+        "summary": "Effacer les anciens enregistrements Qiara",
+        "operationId": "commandEraseRecordings",
+        "description": "Efface **définitivement** les vidéos que l'application Qiara a laissées sur la carte SD (`/media/720p`), que plus rien ne lit. Une caméra en plus efface les siennes à sa prochaine annonce ; éteinte, elle ne le fait pas, il faut redemander. L'effacement se fait en arrière-plan : suivre `health.old_recordings_mb`, relu toutes les 5 minutes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sensor_id"
+                ],
+                "properties": {
+                  "sensor_id": {
+                    "type": "integer",
+                    "description": "Identifiant d'une caméra, la principale comprise."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Effacement lancé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON malformé ou `sensor_id` absent.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Aucune caméra avec cet identifiant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/commands/siren/test": {
       "post": {
         "tags": [
@@ -2473,6 +2537,10 @@
             "examples": [
               2
             ]
+          },
+          "old_recordings_mb": {
+            "type": "integer",
+            "description": "Taille des anciens enregistrements de l'application Qiara sur la carte SD, en Mo. Absent s'il n'y en a pas."
           },
           "booted_at": {
             "type": "string",

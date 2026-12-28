@@ -91,6 +91,9 @@ type Server struct {
 
 	alarmProvider AlarmProvider
 
+	eraseMu sync.Mutex
+	eraseOn map[int]time.Time // satellites to erase the old recordings of, and when it was asked
+
 	cachedSensorCount int
 
 	hub      *sseHub
@@ -292,6 +295,7 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	// Commandes — 200 = accepté, pas effectué.
 	mux.HandleFunc("POST /api/v1/commands/alarm", s.limitBody(s.handleSetAlarm))
 	mux.HandleFunc("POST /api/v1/commands/reboot", s.limitBody(s.handleReboot))
+	mux.HandleFunc("POST /api/v1/commands/recordings/erase", s.limitBody(s.handleEraseRecordings))
 	mux.HandleFunc("POST /api/v1/commands/shutter", s.limitBody(s.handleShutter))
 	mux.HandleFunc("POST /api/v1/commands/siren/test", s.limitBody(s.handleSirenTest))
 	mux.HandleFunc("POST /api/v1/commands/siren/alarm_test", s.limitBody(s.handleSirenAlarmTest))

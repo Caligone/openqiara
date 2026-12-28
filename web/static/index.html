@@ -1416,10 +1416,11 @@ function renderSensors(sensors) {
     if (sensor.version) meta.push(escapeHTML(sensor.version));
     if (sensor.air) meta.push(`Air ${airQualities[sensor.air.quality] || escapeHTML(sensor.air.quality)}, CO₂ équivalent ${Number(sensor.air.eco2)} ppm`);
     if (sensor.health) {
-      const {cpu_temp, memory_mb, data_used, media_used, booted_at} = sensor.health;
+      const {cpu_temp, memory_mb, data_used, media_used, booted_at, old_recordings_mb} = sensor.health;
       if (cpu_temp) meta.push(`Processeur ${Number(cpu_temp)} °C`);
       if (memory_mb) meta.push(`${Number(memory_mb)} Mo de mémoire libre`);
       if (data_used && media_used) meta.push(`Carte SD occupée : /data ${Number(data_used)} %, /media ${Number(media_used)} %`);
+      if (old_recordings_mb >= 50) meta.push(`Anciens enregistrements Qiara : ${Number(old_recordings_mb)} Mo`);
       if (booted_at) meta.push('Démarrée le ' + new Date(booted_at).toLocaleString('fr-FR', {dateStyle:'short', timeStyle:'short'}));
     }
     return `
@@ -1450,6 +1451,7 @@ function renderSensors(sensors) {
             </div>` : ''}
           ${sensor.type === 'SRN' ? '<button class="option-action" data-action="test">Tester la sirène</button>' : ''}
           ${sensor.type === 'CAM' ? `<button class="option-action" data-action="shutter">${sensor.shutter_open ? 'Fermer le clapet' : 'Ouvrir le clapet'}</button>` : ''}
+          ${sensor.health?.old_recordings_mb >= 50 ? '<button class="option-action danger" data-action="erase-recordings">Effacer les anciens enregistrements</button>' : ''}
           <button class="option-action" data-action="rename">Renommer</button>
           ${sensor.main ? '' : '<button class="option-action danger" data-action="delete">Supprimer</button>'}
         </div>
@@ -1458,6 +1460,23 @@ function renderSensors(sensors) {
   if (focusedId && focusedAction) {
     const card = Array.from(list.children).find(item => item.dataset.id === focusedId);
     card?.querySelector('[data-action="' + focusedAction + '"]')?.focus({preventScroll:true});
+  }
+}
+
+// eraseRecordings efface les vidéos de l'ancienne application Qiara, que plus
+// rien ne lit. La caméra ne relit la taille affichée que toutes les 5 min.
+async function eraseRecordings(sensor) {
+  if (!confirm(`Effacer définitivement les anciens enregistrements Qiara de « ${sensorName(sensor)} » (${Number(sensor.health.old_recordings_mb)} Mo) ?\n\nLes enregistrements de Maison (iCloud) ne sont pas concernés.`)) return;
+  try {
+    const r = await fetch(V1 + '/commands/recordings/erase', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({sensor_id: sensor.id})
+    });
+    const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || 'Commande refusée');
+    alert('Effacement lancé. La place libérée s\'affiche d\'ici une dizaine de minutes.');
+  } catch (e) {
+    alert('Échec : ' + e.message);
   }
 }
 
@@ -1473,6 +1492,7 @@ sensorList.addEventListener('click', event => {
   if (!sensor) return;
   switch (button.dataset.action) {
     case 'rename': renameSensor(sensor.id, sensor.label || ''); break;
+    case 'erase-recordings': eraseRecordings(sensor); break;
     case 'delete': deleteSensor(sensor.id, sensorName(sensor)); break;
     case 'test': testSiren(); break;
     case 'shutter': setSatelliteShutter(sensor.id, !sensor.shutter_open); break;
