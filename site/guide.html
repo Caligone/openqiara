@@ -52,13 +52,14 @@
       <h2>2. Installer</h2>
       <p>Mettez la carte dans le lecteur de l'ordinateur, puis ouvrez l'installateur. Il vous guide :</p>
       <ol>
-        <li><strong>La carte</strong> : choisissez-la dans la liste. Sur Mac, l'ordinateur demande son mot de passe pour accéder à la carte.</li>
+        <li><strong>La carte</strong> : choisissez-la dans la liste. Sur Mac et Linux, l'ordinateur demande son mot de passe pour accéder à la carte.</li>
         <li><strong>La copie</strong> : l'installateur copie toute la carte sur l'ordinateur, dans le dossier « Copie carte Qiara » de votre dossier personnel. Gardez cette copie : c'est elle qui permet de tout remettre comme avant.</li>
         <li><strong>Le Wi-Fi</strong> : indiquez le nom et le mot de passe du Wi-Fi de la maison, celui en 2,4 GHz. Pour une deuxième caméra, choisissez aussi <a href="#camera-en-plus">« Une caméra en plus »</a>.</li>
         <li><strong>L'installation</strong> : elle prend quelques minutes. Ne retirez pas la carte avant la fin.</li>
       </ol>
       <div class="note">Sur Mac, le premier lancement est bloqué : l'installateur ne vient pas de l'App Store. Fermez le message, ouvrez <em>Réglages Système</em>, puis <em>Confidentialité et sécurité</em>, et cliquez sur <em>Ouvrir quand même</em> en bas de la page.</div>
       <div class="note">Sur Windows, l'installateur n'est pas signé : le navigateur, puis Windows, le signalent comme inconnu. Suivez <a href="#windows-securite">Windows bloque l'installateur</a> pour le lancer quand même. Windows demande ensuite l'autorisation d'apporter des modifications : l'installateur en a besoin pour écrire sur la carte.</div>
+      <div class="note" id="linux">Sur Linux (PC 64 bits), l'installateur se lance depuis un terminal ouvert dans le dossier du téléchargement : <code>tar xzf OpenQiara-Installer-Linux.tar.gz</code>, puis <code>./openqiara-installer</code>. Il s'ouvre dans le navigateur. Laissez le terminal ouvert jusqu'à la fin, puis quittez avec Ctrl+C. S'il manque un outil sous Ubuntu ou Debian : <code>sudo apt install acl eject</code>.</div>
       <div class="photos screens">
         <figure><img src="images/installateur-2.jpg" alt="L'écran de choix de la carte"><figcaption>Choisir la carte.</figcaption></figure>
         <figure><img src="images/installateur-3.jpg" alt="L'écran de copie de la carte"><figcaption>Copier la carte.</figcaption></figure>

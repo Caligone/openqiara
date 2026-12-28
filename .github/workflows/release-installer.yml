@@ -24,14 +24,18 @@ jobs:
       - name: Build the app
         run: scripts/build_installer_macos.sh "${GITHUB_REF_NAME#installer-v}"
 
+      # No cgo: the Mac builds it too, no third job to wait for.
+      - name: Build for Linux
+        run: scripts/build_installer_linux.sh
+
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" OpenQiara-Installer-macOS.zip \
+          gh release create "$GITHUB_REF_NAME" OpenQiara-Installer-macOS.zip OpenQiara-Installer-Linux.tar.gz \
             --title "Installateur ${GITHUB_REF_NAME#installer-v}" \
             --latest=false \
-            --notes "Installateur d'OpenQiara pour macOS (Apple Silicon et Intel) et Windows. Il télécharge lui-même la dernière version d'OpenQiara pour la caméra.
+            --notes "Installateur d'OpenQiara pour macOS (Apple Silicon et Intel), Windows et Linux (x64). Il télécharge lui-même la dernière version d'OpenQiara pour la caméra.
 
           Mode d'emploi : https://caligone.github.io/openqiara/guide.html"
 
