@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/caligone/openqiara/internal/airquality"
 	"github.com/caligone/openqiara/internal/camera"
 )
 
@@ -216,17 +217,66 @@ func satelliteEntities(prefix string, sensor camera.Sensor) []extraEntity {
 	}
 	shutter := entity("switch", "shutter", "Cache", "", "open", "closed")
 	shutter.Payload.CommandTopic = fmt.Sprintf("%s/camera/%d/shutter/set", prefix, sensor.ID)
-	return []extraEntity{
+	return append([]extraEntity{
 		shutter,
 		entity("binary_sensor", "human", "Humain détecté", "motion", "true", "false"),
 		entity("binary_sensor", "pet", "Animal détecté", "occupancy", "true", "false"),
+	}, readingEntities(prefix, sensor)...)
+}
+
+// airQualities names the vendor's levels in Home Assistant.
+var airQualities = map[string]string{"excellent": "Très bonne", "good": "Bonne", "moderate": "Correcte", "poor": "Mauvaise", "unhealthy": "Très mauvaise"}
+
+// cameraTopic carries what the main camera reads; a satellite's is in its
+// state.
+func cameraTopic(prefix string) string { return prefix + "/camera/state" }
+
+// readingEntities are what a camera reads of its air and of itself, the same
+// for the main camera and a satellite. The CO₂ is an estimate, as its name
+// says.
+func readingEntities(prefix string, sensor camera.Sensor) []extraEntity {
+	topic, availability, device, base := stateTopic(prefix, sensor.ID), sensorAvailability(prefix, sensor.ID), sensorDevice(sensor), objectID("cam_%d", sensor.ID)
+	if sensor.Main {
+		topic, availability, device, base = cameraTopic(prefix), cameraAvailability(prefix), cameraDevice(), cameraDeviceID()
+	}
+	entity := func(id, group, field string, p discoveryPayload) extraEntity {
+		p.UniqueID, p.StateTopic, p.Availability, p.Device = base+"_"+id, topic, availability, device
+		value := "(value_json." + group + " | default({}))." + field
+		if p.DeviceClass == "enum" {
+			var names []string
+			for _, q := range airquality.Qualities {
+				names = append(names, "'"+q+"': '"+airQualities[q]+"'")
+				p.Options = append(p.Options, airQualities[q])
+			}
+			value = "{" + strings.Join(names, ", ") + "}[" + value + "]"
+		}
+		// None, not "": Home Assistant logs a warning for an empty level or
+		// date, at every state of a satellite that has none to tell.
+		p.ValueTemplate = "{{ " + value + " | default(none) }}"
+		if group == "health" {
+			p.EntityCategory = "diagnostic"
+		}
+		return extraEntity{Topic: "homeassistant/sensor/" + p.UniqueID + "/config", Payload: p}
+	}
+	measure := func(name, class, unit string) discoveryPayload {
+		return discoveryPayload{Name: name, DeviceClass: class, UnitOfMeasurement: unit, StateClass: "measurement"}
+	}
+	return []extraEntity{
+		entity("air_quality", "air", "quality", discoveryPayload{Name: "Qualité de l'air", DeviceClass: "enum"}),
+		entity("air_eco2", "air", "eco2", measure("CO₂ équivalent", "carbon_dioxide", "ppm")),
+		entity("air_tvoc", "air", "tvoc", measure("Composés organiques volatils", "volatile_organic_compounds_parts", "ppb")),
+		entity("cpu_temp", "health", "cpu_temp", measure("Température du processeur", "temperature", "°C")),
+		entity("memory", "health", "memory_mb", measure("Mémoire disponible", "data_size", "MB")),
+		entity("data_used", "health", "data_used", measure("Place occupée (/data)", "", "%")),
+		entity("media_used", "health", "media_used", measure("Place occupée (/media)", "", "%")),
+		entity("booted_at", "health", "booted_at", discoveryPayload{Name: "Dernier démarrage", DeviceClass: "timestamp"}),
 	}
 }
 
 // buildExtraDiscoveryTopics returns additional HA discovery configs (battery, temperature).
 func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []extraEntity {
 	if sensor.Main {
-		return nil // has its own entities: shutter, human and pet (IV)
+		return readingEntities(prefix, sensor) // shutter, human and pet (IV) have their own
 	}
 	if sensor.Type == "CAM" {
 		return satelliteEntities(prefix, sensor)

@@ -135,3 +135,8 @@ func TestDiscoverySnapshot_ExtrasCAM(t *testing.T) {
 	extras := BuildExtraDiscoveryTopics("openqiara", camera.Sensor{ID: 30, Type: "CAM"})
 	snapshotTest(t, "discovery_extras_cam", extrasAsView(t, extras))
 }
+
+func TestDiscoverySnapshot_MainCamera(t *testing.T) {
+	extras := BuildExtraDiscoveryTopics("openqiara", camera.Sensor{ID: 31, Type: "CAM", Main: true})
+	snapshotTest(t, "discovery_main_camera", extrasAsView(t, extras))
+}

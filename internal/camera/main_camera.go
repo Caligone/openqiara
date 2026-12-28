@@ -4,7 +4,9 @@ import (
 	"errors"
 	"slices"
 
+	"github.com/caligone/openqiara/internal/airquality"
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/health"
 )
 
 // ErrMainCamera: the camera openqiarad runs on cannot be deleted.
@@ -40,6 +42,14 @@ func (c *RadioClient) SetInSight(human, pet bool) {
 	c.updateMain(func(s *Sensor) bool {
 		changed := setBool(&s.Human, human)
 		return setBool(&s.Pet, pet) || changed
+	})
+}
+
+// SetReadings takes what the main camera reads of its air and of itself.
+func (c *RadioClient) SetReadings(air *airquality.Air, h *health.Health) {
+	c.updateMain(func(s *Sensor) bool {
+		changed := setReading(&s.Air, air)
+		return setReading(&s.Health, h) || changed
 	})
 }
 

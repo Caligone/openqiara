@@ -74,6 +74,8 @@ type HAPublisher struct {
 	// the start.
 	satellites map[int]bool
 
+	mainRead mainState // as last published
+
 	// onConnect is invoked after discovery is (re)published on every successful
 	// connection, letting the caller refresh live state (sensor/alarm). May be nil.
 	onConnect func()
@@ -433,11 +435,23 @@ func satelliteShutterCommand(prefix, topic, payload string) (id int, open, ok bo
 
 // PublishState sends a sensor state update to MQTT.
 func (p *HAPublisher) PublishState(ctx context.Context, sensor camera.Sensor) error {
-	if sensor.Main {
-		return nil // PublishShutterState and PublishIVDetection tell it
-	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if sensor.Main {
+		// PublishShutterState and PublishIVDetection tell the rest.
+		read := mainState{Air: sensor.Air, Health: sensor.Health}
+		if read == p.mainRead {
+			return nil // a new reading has a new pointer
+		}
+		payload, err := json.Marshal(read)
+		if err == nil {
+			err = p.publish(ctx, cameraTopic(p.prefix), payload, retained)
+		}
+		if err == nil {
+			p.mainRead = read
+		}
+		return err
+	}
 	if sensor.Type == "CAM" && !p.satellites[sensor.ID] {
 		// Paired since the start: p.sensors does not have it.
 		for _, extra := range BuildExtraDiscoveryTopics(p.prefix, sensor) {
@@ -623,7 +637,7 @@ func marshalState(s camera.Sensor) ([]byte, error) {
 	case "KPD":
 		v = kpdState{Battery: s.Battery, Reachable: s.Reachable, Temperature: s.Temperature}
 	case "CAM":
-		c := camState{Human: s.Human, Pet: s.Pet, Reachable: s.Reachable, Host: s.Host, Version: s.Version}
+		c := camState{Human: s.Human, Pet: s.Pet, Reachable: s.Reachable, Air: s.Air, Health: s.Health, Host: s.Host, Version: s.Version}
 		if s.ShutterOpen != nil {
 			c.Shutter = shutterState(*s.ShutterOpen)
 		}

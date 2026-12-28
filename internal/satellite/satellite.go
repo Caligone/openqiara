@@ -15,6 +15,9 @@ import (
 	"errors"
 	"net/netip"
 	"time"
+
+	"github.com/caligone/openqiara/internal/airquality"
+	"github.com/caligone/openqiara/internal/health"
 )
 
 const (
@@ -69,6 +72,9 @@ type Announce struct {
 	// Human and Pet: one is in sight. A change is announced at once.
 	Human bool `json:"human"`
 	Pet   bool `json:"pet"`
+	// Air and Health are its last readings, nil before the first.
+	Air    *airquality.Air `json:"air,omitempty"`
+	Health *health.Health  `json:"health,omitempty"`
 }
 
 // Settings is what a satellite shares with its hub.
