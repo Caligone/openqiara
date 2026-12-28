@@ -537,7 +537,6 @@ func (p *HAPublisher) RemoveDiscovery(ctx context.Context, sensorID int) error {
 		topic := fmt.Sprintf("homeassistant/%s/%s/config", meta.domain, objectID("%d", sensorID))
 		_ = p.publish(ctx, topic, []byte{})
 	}
-	_ = p.publish(ctx, alarmTopic(sensorID), []byte{}) // a keypad's
 	_ = p.publish(ctx, batteryTopic(sensorID), []byte{})
 	_ = p.publish(ctx, temperatureTopic(sensorID), []byte{})
 	_ = p.publish(ctx, batteryLowTopic(sensorID), []byte{})
