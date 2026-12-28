@@ -1,0 +1,17 @@
+{
+  "name": "Manqué pendant une coupure",
+  "unique_id": "openqiara_camera_missed",
+  "device_class": "timestamp",
+  "state_topic": "openqiara/missed",
+  "value_template": "{{ value_json.at }}",
+  "json_attributes_topic": "openqiara/missed",
+  "entity_category": "diagnostic",
+  "device": {
+    "identifiers": [
+      "openqiara_camera"
+    ],
+    "name": "OpenQiara Caméra",
+    "manufacturer": "Qiara/Cofidur",
+    "model": "HOMELABCAM"
+  }
+}

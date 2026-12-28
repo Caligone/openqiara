@@ -274,6 +274,11 @@ func (p *HAPublisher) publishAllDiscovery(ctx context.Context, sensors []camera.
 		p.log.Warn("shutter discovery failed", "error", err)
 	}
 
+	reportTopic, report := missedDiscovery(p.prefix)
+	if payload, err := json.Marshal(report); err == nil {
+		_ = p.publish(ctx, reportTopic, payload)
+	}
+
 	for _, s := range sensors {
 		if err := p.publishDiscovery(ctx, s); err != nil {
 			p.log.Warn("discovery publish failed", "sensor_id", s.ID, "error", err)
@@ -327,7 +332,13 @@ func (p *HAPublisher) PublishIVDetection(ctx context.Context, kind string, detec
 		"confidence": confidence,
 		"object_id":  ivObjectID,
 	})
-	return p.publish(ctx, p.prefix+"/iv/"+kind+"/state", payload)
+	seen := camera.Sensor{Type: "CAM", Label: "Caméra"}
+	if kind == "human" {
+		seen.Human = &detected
+	} else {
+		seen.Pet = &detected
+	}
+	return p.publishHappening(ctx, p.prefix+"/iv/"+kind+"/state", payload, happening(seen))
 }
 
 // Subscribe subscribes to a raw MQTT topic with the given handler.
@@ -492,8 +503,7 @@ func (p *HAPublisher) PublishState(ctx context.Context, sensor camera.Sensor) er
 		}
 	}
 
-	topic := stateTopic(p.prefix, sensor.ID)
-	return p.publish(ctx, topic, payload)
+	return p.publishHappening(ctx, stateTopic(p.prefix, sensor.ID), payload, happening(sensor))
 }
 
 func (p *HAPublisher) setTempEntity(sensorID int) {
@@ -601,7 +611,11 @@ func (p *HAPublisher) PublishRaw(ctx context.Context, topic string, payload []by
 // Alarmo re-arm itself from a stale value on each Home Assistant restart —
 // observed re-arming, and once triggering the siren.
 func (p *HAPublisher) PublishCommand(_ context.Context, topic string, payload []byte) error {
-	return p.send(topic, payload, notRetained)
+	err := p.send(topic, payload, notRetained)
+	if err != nil {
+		p.missOrder(string(payload), err)
+	}
+	return err
 }
 
 // Close disconnects the MQTT client.
