@@ -201,6 +201,9 @@ func (s *server) handleCards(w http.ResponseWriter, _ *http.Request) {
 	if s.image != nil {
 		cards = append([]card{*s.image}, cards...)
 	}
+	if cards == nil {
+		cards = []card{} // [], not null: the page goes through it
+	}
 	s.mu.Lock()
 	s.cards = cards
 	s.mu.Unlock()

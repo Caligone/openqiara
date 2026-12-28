@@ -123,6 +123,7 @@ if (os) {
   document.getElementById('download-other').innerHTML = 'Aussi pour <a href="' + releases + '">les autres systèmes</a>. Gratuit et libre.';
   // The Windows installer is unsigned: warn before the browser does.
   if (os === 'Windows') document.getElementById('download-other').innerHTML += '<br>Windows va se méfier de l\'installateur : <a href="guide.html#windows-securite">voici comment le lancer</a>.';
+  if (os === 'Linux') document.getElementById('download-other').innerHTML += '<br>Il se lance depuis un terminal : <a href="guide.html#linux">voici comment</a>.';
   fetch('https://api.github.com/repos/Caligone/openqiara/releases?per_page=30')
     .then(r => r.json())
     .then(list => {
