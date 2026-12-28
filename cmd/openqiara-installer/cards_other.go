@@ -1,4 +1,4 @@
-//go:build !darwin && !windows
+//go:build !darwin && !windows && !linux
 
 package main
 
@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-// Card readers are listed on macOS only, for now (#95).
+// Card readers are listed on macOS, Windows and Linux only.
 func systemCards(bool) ([]card, error) { return nil, nil }
 
 // ejectCard: the card is pulled out by hand, for now.
