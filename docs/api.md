@@ -141,6 +141,12 @@ convient, et pour une sirène qui n'a pas encore envoyé de niveau.
 Chaque caméra est un capteur de type `CAM` : `shutter_open` (clapet),
 `human` et `pet` (une personne, un animal en vue). La caméra principale,
 celle qui répond à cette API, porte `main: true` et ne se supprime pas.
+`air` : dernier relevé de son capteur d'air, toutes les 5 minutes,
+`{quality, eco2, tvoc}`. `quality` ∈ `excellent`, `good`, `moderate`,
+`poor`, `unhealthy`. `eco2` (ppm) est estimé d'après les composés
+organiques volatils (`tvoc`, ppb), ce n'est pas une mesure de CO₂.
+`health`, lu en même temps : `cpu_temp` (°C), `memory_mb` (disponible),
+`data_used` et `media_used` (% occupés), `booted_at`.
 
 `detect` dit ce qui déclenche l'alarme autonome en entrant dans le champ
 d'une caméra : `["human"]`, `["pet"]`, les deux, ou `[]` (défaut) pour

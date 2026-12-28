@@ -433,6 +433,8 @@ const sensorTypes = {
   CAM: ['camera', 'Caméra']
 };
 
+const airQualities = {excellent:'très bon', good:'bon', moderate:'correct', poor:'mauvais', unhealthy:'très mauvais'};
+
 function sensorName(sensor) {
   return sensor.label || (sensor.main ? 'Caméra principale' : sensor.type + ' #' + sensor.id);
 }
@@ -1395,6 +1397,14 @@ function renderSensors(sensors) {
     if (sensor.temperature != null) meta.push(escapeHTML(sensor.temperature) + ' °C');
     if (sensor.type === 'CAM' && !sensor.main) meta.push(sensor.host ? 'Adresse ' + escapeHTML(sensor.host) : 'Pas encore sur le réseau');
     if (sensor.version) meta.push(escapeHTML(sensor.version));
+    if (sensor.air) meta.push(`Air ${airQualities[sensor.air.quality] || escapeHTML(sensor.air.quality)}, CO₂ équivalent ${Number(sensor.air.eco2)} ppm`);
+    if (sensor.health) {
+      const {cpu_temp, memory_mb, data_used, media_used, booted_at} = sensor.health;
+      if (cpu_temp) meta.push(`Processeur ${Number(cpu_temp)} °C`);
+      if (memory_mb) meta.push(`${Number(memory_mb)} Mo de mémoire libre`);
+      if (data_used && media_used) meta.push(`Carte SD occupée : /data ${Number(data_used)} %, /media ${Number(media_used)} %`);
+      if (booted_at) meta.push('Démarrée le ' + new Date(booted_at).toLocaleString('fr-FR', {dateStyle:'short', timeStyle:'short'}));
+    }
     return `
       <details class="sensor" data-id="${id}" ${opened.has(String(sensor.id)) ? 'open' : ''}>
         <summary data-action="expand">

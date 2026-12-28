@@ -441,6 +441,9 @@ func main() {
 		}
 	}, 30*time.Second)
 	go serveEventCollector(ctx, ivDispatcher, logger)
+	if rc, ok := cam.(*camera.RadioClient); ok {
+		go watchReadings(ctx, rc.SetReadings, logger)
+	}
 
 	// hlcamdResumer + mediaHub sont créés plus haut (avant HomeKit/RTSP).
 	// On les branche ici sur les consommateurs dont le handle n'existe

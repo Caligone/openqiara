@@ -13,9 +13,11 @@ import (
 	"os/exec"
 	"time"
 
+	"github.com/caligone/openqiara/internal/airquality"
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/charmux"
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/health"
 	"github.com/caligone/openqiara/internal/hlevents"
 	"github.com/caligone/openqiara/internal/hlsserver"
 	"github.com/caligone/openqiara/internal/mediahub"
@@ -84,6 +86,12 @@ func runSatellite(ctx context.Context, store *config.Store, webAddr string, logg
 	announcer.install = func(tag string) error { return installer.Start(ctx, tag) }
 	go ota.ConfirmTrial(ctx, hlcamdRunning, logger)
 	go serveEventCollector(ctx, hlevents.NewDispatcher(logger, announcer.detections(motion), 30*time.Second), logger)
+	go watchReadings(ctx, func(air *airquality.Air, h *health.Health) {
+		if air != nil {
+			announcer.air.Store(air)
+		}
+		announcer.health.Store(h)
+	}, logger)
 	go announcer.run(ctx)
 
 	mux := http.NewServeMux()

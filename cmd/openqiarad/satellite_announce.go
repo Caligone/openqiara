@@ -15,8 +15,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/caligone/openqiara/internal/airquality"
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/health"
 	"github.com/caligone/openqiara/internal/hlevents"
 	"github.com/caligone/openqiara/internal/ota"
 	"github.com/caligone/openqiara/internal/satellite"
@@ -34,6 +36,8 @@ type announcer struct {
 	restart func() // ends openqiarad, which boot.sh's loop starts again
 
 	human, pet atomic.Bool
+	air        atomic.Pointer[airquality.Air]
+	health     atomic.Pointer[health.Health]
 	changed    chan struct{} // one of them did: announce it now
 
 	install   func(tag string) error
@@ -120,7 +124,7 @@ func (a *announcer) save(l satellite.Link) error {
 
 func (a *announcer) announce(ctx context.Context, l satellite.Link) error {
 	body, err := json.Marshal(satellite.Announce{Version: BuildInfo(), ShutterOpen: !a.store.Get().ShutterClosed,
-		Human: a.human.Load(), Pet: a.pet.Load()})
+		Human: a.human.Load(), Pet: a.pet.Load(), Air: a.air.Load(), Health: a.health.Load()})
 	if err != nil {
 		return err
 	}

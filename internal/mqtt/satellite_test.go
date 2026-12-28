@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/caligone/openqiara/internal/airquality"
 	"github.com/caligone/openqiara/internal/camera"
+	"github.com/caligone/openqiara/internal/health"
 )
 
 // TestSatellitePublishState: a satellite paired since the start gets its
@@ -30,23 +32,34 @@ func TestSatellitePublishState(t *testing.T) {
 		}
 	}
 	last := c.published[len(c.published)-1]
-	if configs != 3 || last.topic != "openqiara/sensor/30/state" || !last.retain ||
+	if configs != 11 || last.topic != "openqiara/sensor/30/state" || !last.retain ||
 		last.payload != `{"shutter":"open","human":false,"reachable":true}` {
 		t.Errorf("%d configs, last %+v", configs, last)
 	}
 }
 
-// TestMainCameraPublishesNothing: the main camera has its own entities, its
-// sensor adds none.
-func TestMainCameraPublishesNothing(t *testing.T) {
+// TestMainCameraPublishesReadings: the main camera has its own entities,
+// its sensor adds what it reads, once per reading.
+func TestMainCameraPublishesReadings(t *testing.T) {
 	c := &recordingClient{}
 	p := &HAPublisher{client: c, prefix: "openqiara", log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	s := camera.Sensor{ID: 31, Type: "CAM", Main: true, Reachable: true}
-	if err := errors.Join(p.PublishDiscovery(context.Background(), s), p.PublishState(context.Background(), s)); err != nil {
-		t.Fatal(err)
+	publish := func() {
+		t.Helper()
+		if err := errors.Join(p.PublishDiscovery(context.Background(), s), p.PublishState(context.Background(), s)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if extras := BuildExtraDiscoveryTopics("openqiara", s); len(c.published)+len(extras) != 0 {
-		t.Errorf("published %+v, extras %+v", c.published, extras)
+	publish()
+	if len(c.published) != 0 {
+		t.Errorf("published without a reading: %+v", c.published)
+	}
+	s.Air, s.Health = &airquality.Air{Quality: "good", ECO2: 672, TVOC: 183}, &health.Health{CPUTemp: 61}
+	publish()
+	publish() // someone came in sight: same reading
+	if len(c.published) != 1 || c.published[0].topic != "openqiara/camera/state" || !c.published[0].retain ||
+		c.published[0].payload != `{"air":{"quality":"good","eco2":672,"tvoc":183},"health":{"cpu_temp":61}}` {
+		t.Errorf("published %+v", c.published)
 	}
 }
 

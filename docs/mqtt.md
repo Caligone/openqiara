@@ -237,11 +237,29 @@ leur température d'eux-mêmes, rarement : l'entité n'existe pas avant le
 premier envoi, puis la dernière valeur est gardée même après un
 redémarrage.
 
+### Relevés de la caméra
+
+Toutes les 5 minutes, la caméra lit son capteur d'air (ENS160) et son propre
+état, publiés sur `{prefix}/camera/state` :
+
+```json
+{"air": {"quality": "good", "eco2": 672, "tvoc": 183},
+ "health": {"cpu_temp": 61, "memory_mb": 64, "data_used": 59, "media_used": 2, "booted_at": "2026-12-28T13:03:10Z"}}
+```
+
+Huit entités `sensor` sur le device de la caméra :
+
+- `Qualité de l'air`, `CO₂ équivalent` (ppm), `Composés organiques volatils`
+  (ppb). Le CO₂ est estimé d'après les composés volatils, ce n'est pas une
+  mesure : à ne pas utiliser comme alarme de sécurité.
+- en diagnostic : `Température du processeur`, `Mémoire disponible`,
+  `Place occupée (/data)`, `Place occupée (/media)`, `Dernier démarrage`
+
 ### Caméra en plus
 
 Le hub publie pour elle, elle ne parle pas au broker. Son device (`OpenQiara
 Caméra <id>`, ou le nom donné dans l'UI) porte trois entités, créées à
-l'appairage :
+l'appairage, et les huit relevés ci-dessus :
 
 | Entité | Domaine | Commande |
 |---|---|---|

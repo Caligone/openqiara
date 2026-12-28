@@ -1,20 +1,27 @@
 package mqtt
 
+import (
+	"github.com/caligone/openqiara/internal/airquality"
+	"github.com/caligone/openqiara/internal/health"
+)
+
 // discoveryPayload is the HA MQTT auto-discovery config message.
 type discoveryPayload struct {
-	Name                   string `json:"name"`
-	UniqueID               string `json:"unique_id"`
-	DeviceClass            string `json:"device_class,omitempty"`
-	StateTopic             string `json:"state_topic"`
-	CommandTopic           string `json:"command_topic,omitempty"`
-	ValueTemplate          string `json:"value_template,omitempty"`
-	StateValueTemplate     string `json:"state_value_template,omitempty"` // siren: HA's MQTT siren has no value_template
-	PayloadOn              string `json:"payload_on,omitempty"`
-	PayloadOff             string `json:"payload_off,omitempty"`
-	JSONAttributesTopic    string `json:"json_attributes_topic,omitempty"`
-	JSONAttributesTemplate string `json:"json_attributes_template,omitempty"`
-	UnitOfMeasurement      string `json:"unit_of_measurement,omitempty"`
-	EntityCategory         string `json:"entity_category,omitempty"`
+	Name                   string   `json:"name"`
+	UniqueID               string   `json:"unique_id"`
+	DeviceClass            string   `json:"device_class,omitempty"`
+	StateTopic             string   `json:"state_topic"`
+	CommandTopic           string   `json:"command_topic,omitempty"`
+	ValueTemplate          string   `json:"value_template,omitempty"`
+	StateValueTemplate     string   `json:"state_value_template,omitempty"` // siren: HA's MQTT siren has no value_template
+	PayloadOn              string   `json:"payload_on,omitempty"`
+	PayloadOff             string   `json:"payload_off,omitempty"`
+	JSONAttributesTopic    string   `json:"json_attributes_topic,omitempty"`
+	JSONAttributesTemplate string   `json:"json_attributes_template,omitempty"`
+	UnitOfMeasurement      string   `json:"unit_of_measurement,omitempty"`
+	StateClass             string   `json:"state_class,omitempty"`
+	Options                []string `json:"options,omitempty"` // device_class enum
+	EntityCategory         string   `json:"entity_category,omitempty"`
 	// Availability: the camera's own entities follow the camera's status
 	// topic. A sensor's entities follow its own radio link only: a camera
 	// dropping off the network must not turn every sensor "unavailable"
@@ -75,15 +82,23 @@ type srnState struct {
 	Temperature *int   `json:"temperature,omitempty"` // °C, absent until reported
 }
 
+// mainState is the MQTT state payload of the main camera: what it reads.
+type mainState struct {
+	Air    *airquality.Air `json:"air,omitempty"`
+	Health *health.Health  `json:"health,omitempty"`
+}
+
 // camState is the MQTT state payload of a satellite camera (#96). Shutter,
 // Human and Pet are absent until it tells.
 type camState struct {
-	Shutter   string `json:"shutter,omitempty"` // open, closed
-	Human     *bool  `json:"human,omitempty"`   // one is in sight
-	Pet       *bool  `json:"pet,omitempty"`
-	Reachable bool   `json:"reachable"`
-	Host      string `json:"host,omitempty"`
-	Version   string `json:"version,omitempty"`
+	Shutter   string          `json:"shutter,omitempty"` // open, closed
+	Human     *bool           `json:"human,omitempty"`   // one is in sight
+	Pet       *bool           `json:"pet,omitempty"`
+	Reachable bool            `json:"reachable"`
+	Air       *airquality.Air `json:"air,omitempty"`
+	Health    *health.Health  `json:"health,omitempty"`
+	Host      string          `json:"host,omitempty"`
+	Version   string          `json:"version,omitempty"`
 }
 
 // kpdState is the MQTT state payload for a keypad event.

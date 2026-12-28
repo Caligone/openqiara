@@ -85,5 +85,243 @@
       "unique_id": "openqiara_cam_30_pet",
       "value_template": "{{ value_json.pet | lower if value_json.pet is defined else '' }}"
     }
+  },
+  {
+    "topic": "homeassistant/sensor/openqiara_cam_30_air_quality/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "device_class": "enum",
+      "name": "Qualité de l'air",
+      "options": [
+        "Très bonne",
+        "Bonne",
+        "Correcte",
+        "Mauvaise",
+        "Très mauvaise"
+      ],
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_air_quality",
+      "value_template": "{{ {'excellent': 'Très bonne', 'good': 'Bonne', 'moderate': 'Correcte', 'poor': 'Mauvaise', 'unhealthy': 'Très mauvaise'}[(value_json.air | default({})).quality] | default(none) }}"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/openqiara_cam_30_air_eco2/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "device_class": "carbon_dioxide",
+      "name": "CO₂ équivalent",
+      "state_class": "measurement",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_air_eco2",
+      "unit_of_measurement": "ppm",
+      "value_template": "{{ (value_json.air | default({})).eco2 | default(none) }}"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/openqiara_cam_30_air_tvoc/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "device_class": "volatile_organic_compounds_parts",
+      "name": "Composés organiques volatils",
+      "state_class": "measurement",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_air_tvoc",
+      "unit_of_measurement": "ppb",
+      "value_template": "{{ (value_json.air | default({})).tvoc | default(none) }}"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/openqiara_cam_30_cpu_temp/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "device_class": "temperature",
+      "entity_category": "diagnostic",
+      "name": "Température du processeur",
+      "state_class": "measurement",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_cpu_temp",
+      "unit_of_measurement": "°C",
+      "value_template": "{{ (value_json.health | default({})).cpu_temp | default(none) }}"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/openqiara_cam_30_memory/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "device_class": "data_size",
+      "entity_category": "diagnostic",
+      "name": "Mémoire disponible",
+      "state_class": "measurement",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_memory",
+      "unit_of_measurement": "MB",
+      "value_template": "{{ (value_json.health | default({})).memory_mb | default(none) }}"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/openqiara_cam_30_data_used/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "entity_category": "diagnostic",
+      "name": "Place occupée (/data)",
+      "state_class": "measurement",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_data_used",
+      "unit_of_measurement": "%",
+      "value_template": "{{ (value_json.health | default({})).data_used | default(none) }}"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/openqiara_cam_30_media_used/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "entity_category": "diagnostic",
+      "name": "Place occupée (/media)",
+      "state_class": "measurement",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_media_used",
+      "unit_of_measurement": "%",
+      "value_template": "{{ (value_json.health | default({})).media_used | default(none) }}"
+    }
+  },
+  {
+    "topic": "homeassistant/sensor/openqiara_cam_30_booted_at/config",
+    "payload": {
+      "availability": [
+        {
+          "payload_available": "online",
+          "payload_not_available": "offline",
+          "topic": "openqiara/sensor/30/state",
+          "value_template": "{{ 'online' if value_json.reachable else 'offline' }}"
+        }
+      ],
+      "device": {
+        "identifiers": [
+          "openqiara_30"
+        ],
+        "manufacturer": "Qiara/Cofidur",
+        "model": "HOMELABCAM",
+        "name": "OpenQiara Caméra 30",
+        "via_device": "openqiara_camera"
+      },
+      "device_class": "timestamp",
+      "entity_category": "diagnostic",
+      "name": "Dernier démarrage",
+      "state_topic": "openqiara/sensor/30/state",
+      "unique_id": "openqiara_cam_30_booted_at",
+      "value_template": "{{ (value_json.health | default({})).booted_at | default(none) }}"
+    }
   }
 ]

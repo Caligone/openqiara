@@ -2367,6 +2367,80 @@
           }
         }
       },
+      "Air": {
+        "type": "object",
+        "required": [
+          "quality",
+          "eco2",
+          "tvoc"
+        ],
+        "properties": {
+          "quality": {
+            "type": "string",
+            "description": "Niveau donné par la caméra, d'après `eco2`.",
+            "enum": [
+              "excellent",
+              "good",
+              "moderate",
+              "poor",
+              "unhealthy"
+            ]
+          },
+          "eco2": {
+            "type": "integer",
+            "description": "CO₂ équivalent en ppm, estimé d'après les composés organiques volatils : ce n'est pas une mesure de CO₂.",
+            "examples": [
+              672
+            ]
+          },
+          "tvoc": {
+            "type": "integer",
+            "description": "Composés organiques volatils, en ppb.",
+            "examples": [
+              183
+            ]
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "description": "Ce qui n'a pas pu être lu est absent.",
+        "properties": {
+          "cpu_temp": {
+            "type": "integer",
+            "description": "Température du processeur, en °C.",
+            "examples": [
+              61
+            ]
+          },
+          "memory_mb": {
+            "type": "integer",
+            "description": "Mémoire disponible, en Mo.",
+            "examples": [
+              64
+            ]
+          },
+          "data_used": {
+            "type": "integer",
+            "description": "Place occupée sur `/data` (configuration, openqiarad), en %.",
+            "examples": [
+              59
+            ]
+          },
+          "media_used": {
+            "type": "integer",
+            "description": "Place occupée sur `/media` (le reste de la carte SD), en %.",
+            "examples": [
+              2
+            ]
+          },
+          "booted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Dernier démarrage de la caméra. Absent tant qu'elle n'a pas l'heure."
+          }
+        }
+      },
       "DetectKind": {
         "type": "string",
         "description": "Ce que voit une caméra.\n\n- `human` — une personne\n- `pet` — un animal",
@@ -2507,6 +2581,14 @@
           "pet": {
             "type": "boolean",
             "description": "CAM : un animal est en vue. Mêmes règles que `human`."
+          },
+          "air": {
+            "$ref": "#/components/schemas/Air",
+            "description": "CAM : dernier relevé du capteur d'air de la caméra, toutes les 5 minutes. Absent avant le premier, et sur les autres types."
+          },
+          "health": {
+            "$ref": "#/components/schemas/Health",
+            "description": "CAM : état de la caméra elle-même, lu en même temps que `air`."
           },
           "host": {
             "type": "string",
@@ -3611,6 +3693,12 @@
           },
           "pet": {
             "type": "boolean"
+          },
+          "air": {
+            "$ref": "#/components/schemas/Air"
+          },
+          "health": {
+            "$ref": "#/components/schemas/Health"
           }
         }
       },

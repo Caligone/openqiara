@@ -45,6 +45,7 @@ func (c *RadioClient) linkSatellites(now time.Time) {
 			s.Host, s.Version = "", ""
 			setBool(&s.Human, false) // or it would stay in sight for good
 			setBool(&s.Pet, false)
+			s.Air, s.Health = nil, nil
 			c.sensors[id] = s
 			c.emit(s)
 		}
@@ -104,6 +105,8 @@ func (c *RadioClient) AnnounceSatellite(key, host string, a satellite.Announce) 
 	changed := setBool(&s.ShutterOpen, a.ShutterOpen)
 	changed = setBool(&s.Human, a.Human) || changed
 	changed = setBool(&s.Pet, a.Pet) || changed
+	changed = setReading(&s.Air, a.Air) || changed
+	changed = setReading(&s.Health, a.Health) || changed
 	c.sensors[id] = s
 	if changed || s.Host != before.Host || s.Version != before.Version || !before.Reachable {
 		if s.Host != before.Host || s.Version != before.Version {
@@ -120,6 +123,15 @@ func setBool(p **bool, v bool) bool {
 		return false
 	}
 	*p = &v
+	return true
+}
+
+// setReading does it for a reading; nil, none yet, changes nothing.
+func setReading[T comparable](p **T, v *T) bool {
+	if v == nil || *p != nil && **p == *v {
+		return false
+	}
+	*p = v
 	return true
 }
 

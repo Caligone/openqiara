@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caligone/openqiara/internal/airquality"
 	"github.com/caligone/openqiara/internal/config"
 	"github.com/caligone/openqiara/internal/satellite"
 )
@@ -34,8 +35,8 @@ func TestSatelliteLink(t *testing.T) {
 	if _, ok := c.AnnounceSatellite("", "192.0.2.2", satellite.Announce{}); ok {
 		t.Error("announced without a key")
 	}
-	id, ok := c.AnnounceSatellite(l.Key.String(), "192.0.2.2", satellite.Announce{Version: "v1", ShutterOpen: true, Human: true})
-	if s := nextEvent(t, c).Sensor; !ok || id != 30 || s.Host != "192.0.2.2" || s.Version != "v1" || s.ShutterOpen == nil || !*s.ShutterOpen || s.Human == nil || !*s.Human {
+	id, ok := c.AnnounceSatellite(l.Key.String(), "192.0.2.2", satellite.Announce{Version: "v1", ShutterOpen: true, Human: true, Air: &airquality.Air{Quality: "good", ECO2: 672}})
+	if s := nextEvent(t, c).Sensor; !ok || id != 30 || s.Host != "192.0.2.2" || s.Version != "v1" || s.ShutterOpen == nil || !*s.ShutterOpen || s.Human == nil || !*s.Human || s.Air == nil || s.Air.ECO2 != 672 {
 		t.Errorf("announced: %d %v %+v", id, ok, s)
 	}
 	link(time.Now())
@@ -44,7 +45,7 @@ func TestSatelliteLink(t *testing.T) {
 	if again, err := satellite.ParseLink(mcu.sent(t).Payload); err != nil || again != l {
 		t.Errorf("link again %+v %v, want %+v", again, err, l)
 	}
-	if s := nextEvent(t, c).Sensor; s.Host != "" || s.Human == nil || *s.Human {
+	if s := nextEvent(t, c).Sensor; s.Host != "" || s.Air != nil || s.Human == nil || *s.Human {
 		t.Errorf("host kept once quiet: %+v", s)
 	}
 }

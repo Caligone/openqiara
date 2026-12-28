@@ -1,5 +1,10 @@
 package camera
 
+import (
+	"github.com/caligone/openqiara/internal/airquality"
+	"github.com/caligone/openqiara/internal/health"
+)
+
 // Sensor represents a paired DomusRF sensor.
 type Sensor struct {
 	ID       int    `json:"id"`
@@ -30,6 +35,10 @@ type Sensor struct {
 	// announces itself.
 	Human *bool `json:"human,omitempty"`
 	Pet   *bool `json:"pet,omitempty"`
+	// Air (CAM): what the camera's air sensor last read.
+	Air *airquality.Air `json:"air,omitempty"`
+	// Health (CAM): how the camera itself is doing.
+	Health *health.Health `json:"health,omitempty"`
 	// Host and Version (satellite CAM): where it serves its video, while it announces
 	// itself, and what it runs.
 	Host     string `json:"host,omitempty"`
