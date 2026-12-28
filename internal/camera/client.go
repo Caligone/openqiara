@@ -32,7 +32,8 @@ type Client interface {
 	// StopPairing cancels an ongoing pairing session.
 	StopPairing(ctx context.Context, session int) error
 
-	// DeleteSensor stops serving a paired sensor.
+	// DeleteSensor stops serving a paired sensor (ErrMainCamera for the
+	// main camera).
 	DeleteSensor(ctx context.Context, id int) error
 
 	// SendPKT sends raw bytes to the MCU's radio channel (debug only).
@@ -63,7 +64,8 @@ type Client interface {
 	// SetShutter opens or closes the camera shutter.
 	SetShutter(ctx context.Context, open bool) error
 
-	// SetSatelliteShutter does it for a satellite camera (#96).
+	// SetSatelliteShutter does it for a satellite camera (#96), or for the
+	// main one by its sensor id.
 	SetSatelliteShutter(ctx context.Context, sensorID int, open bool) error
 
 	// AnnounceSatellite records a satellite camera heard from host: its

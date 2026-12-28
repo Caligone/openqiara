@@ -125,8 +125,11 @@ func setBool(p **bool, v bool) bool {
 
 // SetSatelliteShutter asks a satellite camera to move its privacy shutter,
 // over the radio: it needs no network. The camera reports it once moved
-// (Sensor.ShutterOpen).
-func (c *RadioClient) SetSatelliteShutter(_ context.Context, id int, open bool) error {
+// (Sensor.ShutterOpen). The main camera's id moves its own.
+func (c *RadioClient) SetSatelliteShutter(ctx context.Context, id int, open bool) error {
+	if id != 0 && id == c.mainCamera() {
+		return c.SetShutter(ctx, open)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n, ok := c.nodes[id]

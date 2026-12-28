@@ -29,7 +29,7 @@ type DetectionSink func(Detection)
 // cas où IV log un Enter sans Exit (cam qui perd l'objet à mi-frame).
 type Dispatcher struct {
 	logger      *slog.Logger
-	sink        DetectionSink
+	out         chan Detection // vers le sink, dans l'ordre
 	exitTimeout time.Duration
 
 	mu     sync.Mutex
@@ -46,13 +46,23 @@ func NewDispatcher(logger *slog.Logger, sink DetectionSink, exitTimeout time.Dur
 	if exitTimeout <= 0 {
 		exitTimeout = 30 * time.Second
 	}
-	return &Dispatcher{
+	d := &Dispatcher{
 		logger:      logger,
-		sink:        sink,
 		exitTimeout: exitTimeout,
 		state:       make(map[string]*Detection),
 		timers:      make(map[string]*time.Timer),
 	}
+	if sink != nil {
+		// Une seule goroutine, qui garde l'ordre : une entrée livrée après sa
+		// sortie laisserait la personne en vue pour de bon.
+		d.out = make(chan Detection, 64)
+		go func() {
+			for det := range d.out {
+				sink(det)
+			}
+		}()
+	}
+	return d
 }
 
 // HandleNotification traite une notification reçue de hlcamd.
@@ -183,11 +193,9 @@ func (d *Dispatcher) applyIVEvent(ev IVEvent, objects []IVObject) {
 // On copie la Detection pour que le sink ne se retrouve pas avec un
 // pointeur sur la state interne mutable.
 func (d *Dispatcher) emitLocked(det *Detection) {
-	if d.sink == nil {
-		return
+	if d.out != nil {
+		d.out <- *det
 	}
-	cp := *det
-	go d.sink(cp)
 }
 
 // resetExitTimerLocked (re)démarre le timer auto-expire pour cet ID.

@@ -433,6 +433,9 @@ func satelliteShutterCommand(prefix, topic, payload string) (id int, open, ok bo
 
 // PublishState sends a sensor state update to MQTT.
 func (p *HAPublisher) PublishState(ctx context.Context, sensor camera.Sensor) error {
+	if sensor.Main {
+		return nil // PublishShutterState and PublishIVDetection tell it
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if sensor.Type == "CAM" && !p.satellites[sensor.ID] {

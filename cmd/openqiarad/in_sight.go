@@ -1,32 +1,31 @@
 package main
 
 import (
-	"sync"
-
 	"github.com/caligone/openqiara/internal/hlevents"
 )
 
-// inSight drives the camera's HomeKit motion sensor (HomeKit Secure Video's
-// trigger): on while anyone, person or pet, is in sight.
+// inSight tells whether a person and whether a pet are in the camera's
+// sight, out of its detections. One object is one or the other: classified
+// again, a person taken for a pet no longer counts as a person.
 type inSight struct {
-	set func(bool)
-
-	mu  sync.Mutex
-	ids map[string]bool
+	set     func(human, pet bool)
+	classes map[string]string // object in sight → its class
 }
 
+// handle takes the detections one at a time (hlevents.Dispatcher).
 func (s *inSight) handle(det hlevents.Detection) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.ids == nil {
-		s.ids = map[string]bool{}
+	if s.classes == nil {
+		s.classes = map[string]string{}
 	}
 	if det.Present {
-		s.ids[det.ObjectID] = true
+		s.classes[det.ObjectID] = det.Class
 	} else {
-		delete(s.ids, det.ObjectID)
+		delete(s.classes, det.ObjectID)
 	}
-	// Under the lock: detections come on their own goroutines, and a late
-	// set(true) would leave the sensor stuck.
-	s.set(len(s.ids) > 0)
+	var human, pet bool
+	for _, class := range s.classes {
+		human = human || class == hlevents.IVClassHuman
+		pet = pet || class == hlevents.IVClassPet
+	}
+	s.set(human, pet)
 }

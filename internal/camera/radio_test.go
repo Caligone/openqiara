@@ -323,12 +323,12 @@ func testRadioSensorsNotServed(t *testing.T, badKPD config.SensorEntry) {
 	mcu.rx(fromSensor(2, 3, 0x01, 0x55, 0x09))
 	mcu.quiet(t)
 	for _, s := range c.CachedSensors() {
-		if s.Reachable {
+		if s.Reachable && !s.Main {
 			t.Errorf("sensor %d shows reachable", s.ID)
 		}
 	}
-	if len(c.CachedSensors()) != 2 {
-		t.Errorf("sensors = %+v, want both listed", c.CachedSensors())
+	if len(c.CachedSensors()) != 3 {
+		t.Errorf("sensors = %+v, want both listed, and the camera", c.CachedSensors())
 	}
 }
 
@@ -363,11 +363,11 @@ func TestRadioPairing(t *testing.T) {
 	}
 
 	s := pair(7)
-	if s.ID != 30 || s.Type != "PIR" {
-		t.Errorf("paired %+v, want PIR 30", s)
+	if s.ID != 31 || s.Type != "PIR" { // 30 is the camera
+		t.Errorf("paired %+v, want PIR 31", s)
 	}
-	se := store.Get().Sensors[3]
-	if se.ID != 30 || se.Radio.Addr != 7 || se.Radio.SystemIndex != 1 || store.Get().RadioNextAddr != 8 {
+	se := store.Get().Sensors[4]
+	if se.ID != 31 || se.Radio.Addr != 7 || se.Radio.SystemIndex != 1 || store.Get().RadioNextAddr != 8 {
 		t.Errorf("saved %+v next %d, want addr 7, index 1, next 8", se, store.Get().RadioNextAddr)
 	}
 	mcu.mu.Lock()
@@ -382,10 +382,10 @@ func TestRadioPairing(t *testing.T) {
 		t.Errorf("answer = %+v, want read_status to the new sensor", f)
 	}
 
-	if s := pair(8); s.ID != 30 {
-		t.Errorf("paired again as %d, want 30", s.ID)
+	if s := pair(8); s.ID != 31 {
+		t.Errorf("paired again as %d, want 31", s.ID)
 	}
-	if se := store.Get().Sensors[3]; se.Radio.Addr != 8 || se.Radio.SystemIndex != 1 || len(store.Get().Sensors) != 4 {
+	if se := store.Get().Sensors[4]; se.Radio.Addr != 8 || se.Radio.SystemIndex != 1 || len(store.Get().Sensors) != 5 {
 		t.Errorf("saved %+v, want addr 8 and the same index", se)
 	}
 }
@@ -402,8 +402,8 @@ func TestRadioDeleteSensor(t *testing.T) {
 	}
 	mcu.rx(state(5, 10, 0))
 	mcu.quiet(t)
-	if len(c.CachedSensors()) != 1 {
-		t.Errorf("sensors = %+v, want the siren only", c.CachedSensors())
+	if s := c.CachedSensors(); len(s) != 2 || s[0].ID != 29 || !s[1].Main {
+		t.Errorf("sensors = %+v, want the siren and the camera only", s)
 	}
 }
 

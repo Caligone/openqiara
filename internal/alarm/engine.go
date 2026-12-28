@@ -123,7 +123,8 @@ type Engine struct {
 	pendingDelay time.Duration
 
 	// lastAlarm is whether each opening is open, so that a door still open
-	// when the exit delay ends sets it off. Motion is not kept: a PIR reports
+	// when the exit delay ends sets it off. Motion is not kept, a camera's
+	// neither: a PIR reports
 	// an event, and its motion end only closes a firmware window (~20 s),
 	// which the person leaving always opens during the exit delay.
 	lastAlarm map[int]bool
@@ -320,7 +321,7 @@ func (e *Engine) HandleSensorEvent(sensorID int, sensorType string, inAlarm bool
 	if sensorType == "KPD" {
 		return // the keypad commands the alarm, it never sets it off
 	}
-	if sensorType != "PIR" {
+	if sensorType != "PIR" && sensorType != "CAM" {
 		e.lastAlarm[sensorID] = inAlarm
 	}
 	if !inAlarm || !e.watchedLocked(sensorID) {

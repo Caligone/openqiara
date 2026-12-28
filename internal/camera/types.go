@@ -22,12 +22,15 @@ type Sensor struct {
 	// SirenState is what the siren reports: off, test, exit_delay, armed,
 	// entry_delay, alert, alert_over (alert ended, still set off).
 	SirenState string `json:"siren_state,omitempty"`
-	// ShutterOpen (CAM): a satellite camera's shutter, nil until it tells.
+	// Main (CAM): the camera openqiarad runs on, not a satellite.
+	Main bool `json:"main,omitempty"`
+	// ShutterOpen (CAM): nil until a satellite camera tells.
 	ShutterOpen *bool `json:"shutter_open,omitempty"`
-	// Human and Pet (CAM): one is in sight; nil until it announces itself.
+	// Human and Pet (CAM): one is in sight; nil until a satellite camera
+	// announces itself.
 	Human *bool `json:"human,omitempty"`
 	Pet   *bool `json:"pet,omitempty"`
-	// Host and Version (CAM): where it serves its video, while it announces
+	// Host and Version (satellite CAM): where it serves its video, while it announces
 	// itself, and what it runs.
 	Host     string `json:"host,omitempty"`
 	Version  string `json:"version,omitempty"`

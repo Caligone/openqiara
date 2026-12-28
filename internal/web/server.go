@@ -506,6 +506,8 @@ func (s *Server) handleSensors(w http.ResponseWriter, r *http.Request) {
 		Label        string `json:"label"`
 		NightAllowed bool   `json:"night_allowed"`
 		Instant      bool   `json:"instant"`
+		// Detect (CAM): what sets the alarm off.
+		Detect []string `json:"detect,omitempty"`
 	}
 	entries := make(map[int]config.SensorEntry)
 	for _, se := range s.store.Get().Sensors {
@@ -514,7 +516,7 @@ func (s *Server) handleSensors(w http.ResponseWriter, r *http.Request) {
 	result := make([]sensorWithMeta, 0, len(sensors))
 	for _, sensor := range sensors {
 		se := entries[sensor.ID]
-		result = append(result, sensorWithMeta{Sensor: sensor, Label: se.Label, NightAllowed: se.NightAllowed, Instant: se.Instant})
+		result = append(result, sensorWithMeta{Sensor: sensor, Label: se.Label, NightAllowed: se.NightAllowed, Instant: se.Instant, Detect: se.Detect})
 	}
 
 	writeJSON(w, http.StatusOK, result)
@@ -599,7 +601,10 @@ func (s *Server) handleDeleteSensor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.cam.DeleteSensor(r.Context(), id); err != nil {
+	if err := s.cam.DeleteSensor(r.Context(), id); errors.Is(err, camera.ErrMainCamera) {
+		writeErr(w, http.StatusConflict, "la caméra principale ne se supprime pas")
+		return
+	} else if err != nil {
 		writeErr(w, http.StatusInternalServerError, "échec suppression capteur: "+err.Error())
 		return
 	}
@@ -651,9 +656,10 @@ func (s *Server) handleUpdateSensor(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Label        *string `json:"label,omitempty"`
-		NightAllowed *bool   `json:"night_allowed,omitempty"`
-		Instant      *bool   `json:"instant,omitempty"`
+		Label        *string   `json:"label,omitempty"`
+		NightAllowed *bool     `json:"night_allowed,omitempty"`
+		Instant      *bool     `json:"instant,omitempty"`
+		Detect       *[]string `json:"detect,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "JSON invalide")
@@ -663,9 +669,23 @@ func (s *Server) handleUpdateSensor(w http.ResponseWriter, r *http.Request) {
 		trimmed := strings.TrimSpace(*body.Label)
 		body.Label = &trimmed
 	}
-	if body.Label == nil && body.NightAllowed == nil && body.Instant == nil {
+	if body.Label == nil && body.NightAllowed == nil && body.Instant == nil && body.Detect == nil {
 		writeErr(w, http.StatusBadRequest, "au moins un champ requis")
 		return
+	}
+	if body.Detect != nil {
+		if !slices.ContainsFunc(s.store.Get().Sensors, func(se config.SensorEntry) bool { return se.ID == id && se.Type == "CAM" }) {
+			writeErr(w, http.StatusBadRequest, "detect : réservé aux caméras")
+			return
+		}
+		for _, kind := range *body.Detect {
+			if kind != "human" && kind != "pet" {
+				writeErr(w, http.StatusBadRequest, "detect invalide (human, pet)")
+				return
+			}
+		}
+		slices.Sort(*body.Detect)
+		*body.Detect = slices.Compact(*body.Detect)
 	}
 
 	apply := func(e *config.SensorEntry) {
@@ -677,6 +697,9 @@ func (s *Server) handleUpdateSensor(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Instant != nil {
 			e.Instant = *body.Instant
+		}
+		if body.Detect != nil {
+			e.Detect = *body.Detect
 		}
 	}
 
@@ -704,6 +727,7 @@ func (s *Server) handleUpdateSensor(w http.ResponseWriter, r *http.Request) {
 				if cs.ID == id {
 					sensor.Type = cs.Type
 					sensor.TypeName = cs.TypeName
+					sensor.Main = cs.Main
 					break
 				}
 			}
@@ -1383,7 +1407,7 @@ func (s *Server) handlePutKPDCodes(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleShutter(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Open bool `json:"open"`
-		// SensorID is a satellite camera; without it, this camera's own.
+		// SensorID is a camera's; without it, this one.
 		SensorID *int `json:"sensor_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -1398,7 +1422,7 @@ func (s *Server) handleShutter(w http.ResponseWriter, r *http.Request) {
 		case err != nil:
 			writeErr(w, http.StatusInternalServerError, "échec shutter: "+err.Error())
 		default:
-			s.log.Info("satellite shutter asked", "id", *body.SensorID, "open", body.Open)
+			s.log.Info("shutter asked", "id", *body.SensorID, "open", body.Open)
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "open": body.Open})
 		}
 		return

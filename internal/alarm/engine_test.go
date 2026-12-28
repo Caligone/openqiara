@@ -199,17 +199,22 @@ func TestModeSwitchSeesSensorsInAlarm(t *testing.T) {
 	expect(t, e, siren, StatePending, "arm", "entry delay")
 }
 
-// TestExitPastMotionSensor: leaving walks past a PIR during the exit
-// delay; its motion, still reported when the delay ends, sets nothing off.
+// TestExitPastMotionSensor: leaving walks past a PIR, or a camera, during
+// the exit delay; its motion, still reported when the delay ends, sets
+// nothing off.
 func TestExitPastMotionSensor(t *testing.T) {
-	e, siren := newTestEngine(t, nil)
-	e.HandleCommand("arm_away", SourceLocal)
-	e.HandleSensorEvent(17, "PIR", true)
-	e.HandleSensorEvent(23, "DWS", true)
-	e.HandleSensorEvent(23, "DWS", false)
-	siren.take()
-	e.HandleSirenState(SirenArmed)
-	expect(t, e, siren, StateArmedAway)
+	for _, typ := range []string{"PIR", "CAM"} {
+		t.Run(typ, func(t *testing.T) {
+			e, siren := newTestEngine(t, nil)
+			e.HandleCommand("arm_away", SourceLocal)
+			e.HandleSensorEvent(17, typ, true)
+			e.HandleSensorEvent(23, "DWS", true)
+			e.HandleSensorEvent(23, "DWS", false)
+			siren.take()
+			e.HandleSirenState(SirenArmed)
+			expect(t, e, siren, StateArmedAway)
+		})
+	}
 }
 
 // TestExitDoorLeftOpen: a door still open when the exit delay ends starts

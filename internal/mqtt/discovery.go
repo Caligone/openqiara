@@ -225,6 +225,9 @@ func satelliteEntities(prefix string, sensor camera.Sensor) []extraEntity {
 
 // buildExtraDiscoveryTopics returns additional HA discovery configs (battery, temperature).
 func buildExtraDiscoveryTopics(prefix string, sensor camera.Sensor) []extraEntity {
+	if sensor.Main {
+		return nil // has its own entities: shutter, human and pet (IV)
+	}
 	if sensor.Type == "CAM" {
 		return satelliteEntities(prefix, sensor)
 	}
