@@ -119,6 +119,25 @@ Alarme désarmée, plus d'image ni de détection de personnes : les capteurs
 de détection (HA, HomeKit) et l'enregistrement HomeKit Secure Video ne
 voient plus rien.
 
+### Caméra qui déclenche l'alarme
+
+En mode autonome, chaque caméra peut déclencher l'alarme comme un
+détecteur de mouvement (#120). Rien ne la déclenche par défaut : cocher
+« Une personne déclenche l'alarme » ou « Un animal déclenche l'alarme »
+sur la caméra, dans la liste des capteurs (`detect` dans l'API).
+
+- Une personne qui entre dans le champ lance le délai d'entrée, puis
+  l'alarme. `night_allowed` ignore la caméra la nuit, `instant` supprime
+  le délai.
+- Une personne compte une fois, à son arrivée. Déjà en vue quand l'alarme
+  s'arme, ou vue pendant le délai de sortie, elle ne déclenche rien.
+- Clapet fermé, la caméra ne voit personne : le laisser ouvert, ou le
+  faire suivre l'alarme (ci-dessus) dans les modes à surveiller.
+- La sirène ne connaît pas les caméras : si la caméra principale tombe,
+  seuls les détecteurs radio la déclenchent encore.
+- En mode Alarmo, `detect` est sans effet : ajouter l'entité « Humain
+  détecté » aux capteurs d'Alarmo.
+
 ## Détection de personnes
 
 `hlcamd` détecte les personnes et les animaux, mais ne dit ce qu'il a vu que

@@ -38,8 +38,15 @@ func (c *stubCamera) StartPairing(context.Context, string) (int, error) { return
 func (c *stubCamera) PollPairing(context.Context, int) (*camera.Sensor, bool, error) {
 	return nil, false, nil
 }
-func (c *stubCamera) StopPairing(context.Context, int) error  { return nil }
-func (c *stubCamera) DeleteSensor(context.Context, int) error { return nil }
+func (c *stubCamera) StopPairing(context.Context, int) error { return nil }
+func (c *stubCamera) DeleteSensor(_ context.Context, id int) error {
+	for _, s := range c.sensors {
+		if s.ID == id && s.Main {
+			return camera.ErrMainCamera
+		}
+	}
+	return nil
+}
 func (c *stubCamera) SendPKT(context.Context, []byte) error   { return nil }
 func (c *stubCamera) TriggerSiren(context.Context, int) error { return nil }
 func (c *stubCamera) TriggerSirenAlarm(context.Context, int, time.Duration) error {

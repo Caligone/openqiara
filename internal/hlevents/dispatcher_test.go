@@ -185,3 +185,20 @@ func TestDispatcher_UnknownNotifType(t *testing.T) {
 		t.Errorf("unknown notif should yield no detection, got %d", len(rec.got))
 	}
 }
+
+// TestDispatcher_Order: an entry and an exit in one notification reach the
+// sink in that order, or the person would stay in sight for good.
+func TestDispatcher_Order(t *testing.T) {
+	d, rec := newTestDispatcher(t, 30*time.Second)
+	for range 50 {
+		d.HandleNotification(context.Background(), NotificationItem{Notif: Notification{Type: NotifTypeIV, Data: NotificationData{
+			Events:  []IVEvent{{EventType: IVEventEntered}, {EventType: IVEventExited}},
+			Objects: []IVObject{{Class: IVClassHuman, Confidence: 1, ID: "7"}},
+		}}})
+	}
+	for i, det := range rec.waitN(t, 100, time.Second) {
+		if det.Present != (i%2 == 0) {
+			t.Fatalf("detection %d: present %v", i, det.Present)
+		}
+	}
+}

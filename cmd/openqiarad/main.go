@@ -413,11 +413,16 @@ func main() {
 			}
 		}
 	}
-	var hkMotion *inSight
-	if hkPub != nil && hkPub.Camera() != nil {
-		hkMotion = &inSight{set: hkPub.Camera().SetMotion}
-	}
+	sight := &inSight{set: func(human, pet bool) {
+		if rc, ok := cam.(*camera.RadioClient); ok {
+			rc.SetInSight(human, pet) // the camera as a sensor of the alarm (#120)
+		}
+		if hkPub != nil && hkPub.Camera() != nil {
+			hkPub.Camera().SetMotion(human || pet) // HomeKit Secure Video's trigger
+		}
+	}}
 	ivDispatcher := hlevents.NewDispatcher(logger, func(det hlevents.Detection) {
+		sight.handle(det)
 		kind := "human"
 		if det.Class == hlevents.IVClassPet {
 			kind = "pet"
@@ -426,13 +431,13 @@ func main() {
 			return
 		}
 		if mqttPub != nil {
-			if err := mqttPub.HAPublisher().PublishIVDetection(ctx, kind, det.Present, det.Confidence, det.ObjectID); err != nil {
-				logger.Warn("mqtt: publish IV detection failed",
-					"kind", kind, "present", det.Present, "error", err)
-			}
-		}
-		if hkMotion != nil {
-			hkMotion.handle(det)
+			// On its own: an unreachable broker must not hold up the alarm.
+			go func() {
+				if err := mqttPub.HAPublisher().PublishIVDetection(ctx, kind, det.Present, det.Confidence, det.ObjectID); err != nil {
+					logger.Warn("mqtt: publish IV detection failed",
+						"kind", kind, "present", det.Present, "error", err)
+				}
+			}()
 		}
 	}, 30*time.Second)
 	go serveEventCollector(ctx, ivDispatcher, logger)
@@ -728,6 +733,8 @@ func logSensorEvent(logger *slog.Logger, evt camera.SensorEvent, source string) 
 		attrs = append(attrs, "open", stateAttr(evt.Sensor.Open))
 	case "PIR":
 		attrs = append(attrs, "motion", stateAttr(evt.Sensor.Motion))
+	case "CAM":
+		attrs = append(attrs, "human", stateAttr(evt.Sensor.Human), "pet", stateAttr(evt.Sensor.Pet))
 	}
 	attrs = append(attrs, "battery", evt.Sensor.Battery)
 	if source != "" {
@@ -749,6 +756,7 @@ func forwardEvents(
 ) {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	cameras := camSight{}
 
 	for {
 		select {
@@ -782,6 +790,9 @@ func forwardEvents(
 				// In alarmo mode, Alarmo has its own trigger logic via HA.
 				if alarmEngine != nil && store.Get().AlarmMode() == "standalone" {
 					inAlarm := sensorInAlarm(evt.Sensor)
+					if evt.Sensor.Type == "CAM" {
+						inAlarm = cameras.entered(evt.Sensor, detectOf(store.Get(), evt.SensorID))
+					}
 					alarmEngine.HandleSensorEvent(evt.SensorID, evt.Sensor.Type, inAlarm)
 				}
 			}

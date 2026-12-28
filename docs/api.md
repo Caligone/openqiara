@@ -121,9 +121,9 @@ pas un état, elles déclenchent un effet.
 
 | Méthode | Chemin | Corps | Réponse |
 |---|---|---|---|
-| `GET` | `/api/v1/sensors` | — | tableau de capteurs + `label`, `night_allowed`, `instant` |
-| `PUT` | `/api/v1/sensors/{id}` | au moins un champ parmi `label`, `night_allowed`, `instant` | `{ok:true}` |
-| `DELETE` | `/api/v1/sensors/{id}` | — | `{ok:true}` |
+| `GET` | `/api/v1/sensors` | — | tableau de capteurs + `label`, `night_allowed`, `instant`, `detect` (caméras) |
+| `PUT` | `/api/v1/sensors/{id}` | au moins un champ parmi `label`, `night_allowed`, `instant`, `detect` (caméras) | `{ok:true}` |
+| `DELETE` | `/api/v1/sensors/{id}` | — | `{ok:true}`, `409` pour la caméra principale |
 
 `GET /sensors` renvoie l'état connu de chaque capteur, sans interroger la
 radio : les capteurs le signalent eux-mêmes, et les changements arrivent
@@ -138,9 +138,17 @@ rapporté depuis le démarrage.
 Absent pour les autres capteurs, dont on ne sait pas si ce seuil leur
 convient, et pour une sirène qui n'a pas encore envoyé de niveau.
 
-Une caméra en plus est un capteur de type `CAM` : `shutter_open` (clapet),
-`human` et `pet` (une personne, un animal en vue),
-`host` (l'adresse où elle sert elle-même sa vidéo, sur
+Chaque caméra est un capteur de type `CAM` : `shutter_open` (clapet),
+`human` et `pet` (une personne, un animal en vue). La caméra principale,
+celle qui répond à cette API, porte `main: true` et ne se supprime pas.
+
+`detect` dit ce qui déclenche l'alarme autonome en entrant dans le champ
+d'une caméra : `["human"]`, `["pet"]`, les deux, ou `[]` (défaut) pour
+rien. `night_allowed` et `instant` s'y appliquent comme aux autres
+capteurs. La sirène ne connaît pas les caméras : si la caméra principale
+tombe, seuls les détecteurs radio la déclenchent encore.
+
+Une caméra en plus donne aussi `host` (l'adresse où elle sert elle-même sa vidéo, sur
 `/stream/index.m3u8`) et `version`. `host` est absent tant qu'elle ne s'est
 pas annoncée sur le réseau.
 
@@ -280,7 +288,7 @@ l'essai.
 |---|---|---|---|
 | `POST` | `/api/v1/commands/alarm` | `{action}` | `arm_away`, `arm_night` ou `disarm` |
 | `POST` | `/api/v1/commands/reboot` | — | redémarre la caméra |
-| `POST` | `/api/v1/commands/shutter` | `{open, sensor_id?}` | ouvre/ferme le cache objectif ; `sensor_id` : celui d'une caméra en plus |
+| `POST` | `/api/v1/commands/shutter` | `{open, sensor_id?}` | ouvre/ferme le cache objectif ; `sensor_id` : la caméra visée, la principale sans lui |
 | `POST` | `/api/v1/commands/siren/test` | — | son de test discret (sirène désarmée) |
 | `POST` | `/api/v1/commands/siren/alarm_test` | — | son de test à pleine puissance, 63 s au plus (sirène désarmée) |
 | `POST` | `/api/v1/commands/stream/start` | — | ouvre le cache **et** relance HLS |

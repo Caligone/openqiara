@@ -109,7 +109,8 @@ durée de l'alarme.
 Par capteur, `night_allowed` le retire de la surveillance la nuit et
 `instant` le fait déclencher sans délai d'entrée (une fenêtre). Les
 délais sont limités à 255 s, l'alarme à 510 s. `siren_sounds: none`
-laisse la sirène hors de l'alarme.
+laisse la sirène hors de l'alarme. Une caméra peut aussi déclencher
+l'alarme autonome, voir [`video.md`](video.md).
 
 ### SRN — Recovery après débranchement physique
 

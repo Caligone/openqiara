@@ -433,6 +433,10 @@ const sensorTypes = {
   CAM: ['camera', 'Caméra']
 };
 
+function sensorName(sensor) {
+  return sensor.label || (sensor.main ? 'Caméra principale' : sensor.type + ' #' + sensor.id);
+}
+
 function sensorStateLabel(sensor) {
   // open/motion absents : état inconnu tant que le capteur n'a rien rapporté
   if (sensor.type === 'DWS') return sensor.open == null ? 'Inconnu' : sensor.open ? 'Ouvert' : 'Fermé';
@@ -441,6 +445,7 @@ function sensorStateLabel(sensor) {
     const labels = {off:'Au repos', test:'En test', exit_delay:'Délai de sortie', armed:'Armée', entry_delay:'Délai d’entrée', alert:'Sirène active', alert_over:'Alerte terminée'};
     if (labels[sensor.siren_state]) return labels[sensor.siren_state];
   }
+  if (sensor.type === 'CAM' && sensor.reachable && (sensor.human || sensor.pet)) return sensor.human ? 'Personne en vue' : 'Animal en vue';
   if (sensor.type === 'CAM' && sensor.shutter_open != null) return sensor.shutter_open ? 'Clapet ouvert' : 'Clapet fermé';
   if (sensor.type === 'KPD' && alarmLabels[sensor.kpd_state]) return alarmLabels[sensor.kpd_state];
   return sensor.reachable ? 'En ligne' : '';
@@ -455,7 +460,7 @@ const sensorConsequence = {
 function renderSensorAlerts(sensors) {
   const alerts = document.getElementById('sensor-alerts');
   const rows = sensors.flatMap(sensor => {
-    const label = escapeHTML(sensor.label || sensor.type + ' #' + sensor.id);
+    const label = escapeHTML(sensorName(sensor));
     const warnings = [];
     if (!sensor.reachable) {
       const consequence = sensorConsequence[sensor.type] || 'ses détections ne sont plus prises en compte';
@@ -1194,6 +1199,7 @@ function applyAlarmSnapshot(d) {
   const label = document.getElementById('alarm-state-label');
   const detail = document.getElementById('alarm-state-detail');
   if (!label) return;
+  window.lastAlarm = d;
   label.textContent = alarmLabels[d.state] || d.state || 'Indisponible';
   document.querySelector('main').dataset.alarm = d.state || '';
 
@@ -1209,7 +1215,8 @@ function applyAlarmSnapshot(d) {
     }
   }
   if (d.triggered_by && (d.state === 'pending' || d.state === 'triggered')) {
-    details += (details ? ' · ' : '') + `Déclenché par capteur #${d.triggered_by}`;
+    const source = window.lastSensors?.find(sensor => sensor.id === d.triggered_by);
+    details += (details ? ' · ' : '') + 'Déclenché par ' + (source ? sensorName(source) : `capteur #${d.triggered_by}`);
   }
   if (detail) detail.textContent = details;
 }
@@ -1370,6 +1377,7 @@ function renderSensors(sensors) {
   const focusedAction = active.dataset.action;
   window.lastSensors = sensors || [];
   renderSensorAlerts(window.lastSensors);
+  if (window.lastAlarm?.triggered_by) applyAlarmSnapshot(window.lastAlarm); // le nom du capteur est connu
   if (!sensors?.length) {
     list.innerHTML = '<div class="empty">Aucun capteur appairé</div>';
     return;
@@ -1377,15 +1385,15 @@ function renderSensors(sensors) {
   list.innerHTML = sensors.map(sensor => {
     const id = escapeHTML(sensor.id);
     const [glyph, kind] = sensorTypes[sensor.type] || ['sensor', 'Capteur'];
-    const label = escapeHTML(sensor.label || sensor.type + ' #' + sensor.id);
+    const label = escapeHTML(sensorName(sensor));
     const state = sensorStateLabel(sensor);
     const lastKnown = !sensor.reachable && state && state !== 'Inconnu';
-    const active = sensor.reachable && (sensor.type === 'DWS' && sensor.open || sensor.type === 'PIR' && sensor.motion);
+    const active = sensor.reachable && (sensor.type === 'DWS' && sensor.open || sensor.type === 'PIR' && sensor.motion || sensor.type === 'CAM' && (sensor.human || sensor.pet));
     const lowBattery = sensor.battery_low === true;
     const battery = sensor.battery > 0 && sensor.battery <= 100 ? sensor.battery + ' %' : '';
     const meta = [];
     if (sensor.temperature != null) meta.push(escapeHTML(sensor.temperature) + ' °C');
-    if (sensor.type === 'CAM') meta.push(sensor.host ? 'Adresse ' + escapeHTML(sensor.host) : 'Pas encore sur le réseau');
+    if (sensor.type === 'CAM' && !sensor.main) meta.push(sensor.host ? 'Adresse ' + escapeHTML(sensor.host) : 'Pas encore sur le réseau');
     if (sensor.version) meta.push(escapeHTML(sensor.version));
     return `
       <details class="sensor" data-id="${id}" ${opened.has(String(sensor.id)) ? 'open' : ''}>
@@ -1401,7 +1409,14 @@ function renderSensors(sensors) {
         </summary>
         <div class="sensor-options">
           ${meta.length ? '<p class="sensor-kind">' + meta.join(' · ') + '</p>' : ''}
-          ${sensor.type === 'DWS' || sensor.type === 'PIR' ? `
+          ${sensor.type === 'CAM' && window.currentAlarmMode === 'alarmo' ? `
+            <p class="sensor-kind">Pour que la caméra déclenche l’alarme, ajoutez son entité « Humain détecté » aux capteurs d’Alarmo.</p>` : ''}
+          ${sensor.type === 'CAM' && window.currentAlarmMode !== 'alarmo' ? `
+            <div>
+              <label><input type="checkbox" data-action="detect-human" value="human" ${sensor.detect?.includes('human') ? 'checked' : ''}><span>Une personne déclenche l’alarme<small class="sensor-kind">Clapet fermé, la caméra ne voit personne</small></span></label>
+              <label><input type="checkbox" data-action="detect-pet" value="pet" ${sensor.detect?.includes('pet') ? 'checked' : ''}><span>Un animal déclenche l’alarme<small class="sensor-kind">À éviter si le vôtre reste à la maison</small></span></label>
+            </div>` : ''}
+          ${sensor.type === 'DWS' || sensor.type === 'PIR' || sensor.type === 'CAM' && sensor.detect?.length && window.currentAlarmMode !== 'alarmo' ? `
             <div>
               <label><input type="checkbox" data-action="night" ${sensor.night_allowed ? 'checked' : ''}><span>Autoriser en mode nuit<small class="sensor-kind">Ne déclenche pas l’alarme en mode nuit</small></span></label>
               <label><input type="checkbox" data-action="instant" ${sensor.instant ? 'checked' : ''}><span>Déclenchement instantané<small class="sensor-kind">Sonne sans délai d’entrée, pour une fenêtre par exemple</small></span></label>
@@ -1409,7 +1424,7 @@ function renderSensors(sensors) {
           ${sensor.type === 'SRN' ? '<button class="option-action" data-action="test">Tester la sirène</button>' : ''}
           ${sensor.type === 'CAM' ? `<button class="option-action" data-action="shutter">${sensor.shutter_open ? 'Fermer le clapet' : 'Ouvrir le clapet'}</button>` : ''}
           <button class="option-action" data-action="rename">Renommer</button>
-          <button class="option-action danger" data-action="delete">Supprimer</button>
+          ${sensor.main ? '' : '<button class="option-action danger" data-action="delete">Supprimer</button>'}
         </div>
       </details>`;
   }).join('');
@@ -1431,7 +1446,7 @@ sensorList.addEventListener('click', event => {
   if (!sensor) return;
   switch (button.dataset.action) {
     case 'rename': renameSensor(sensor.id, sensor.label || ''); break;
-    case 'delete': deleteSensor(sensor.id, sensor.label || sensor.type + ' #' + sensor.id); break;
+    case 'delete': deleteSensor(sensor.id, sensorName(sensor)); break;
     case 'test': testSiren(); break;
     case 'shutter': setSatelliteShutter(sensor.id, !sensor.shutter_open); break;
   }
@@ -1442,6 +1457,10 @@ sensorList.addEventListener('change', event => {
   if (!sensor) return;
   if (control.dataset.action === 'night') setNightAllowed(sensor.id, control.checked);
   if (control.dataset.action === 'instant') setSensorFlag(sensor.id, {instant: control.checked});
+  if (control.dataset.action.startsWith('detect-')) {
+    const boxes = control.closest('.sensor').querySelectorAll('[data-action^="detect-"]:checked');
+    setSensorFlag(sensor.id, {detect: Array.from(boxes, box => box.value)}).then(fetchSensors);
+  }
 });
 
 startEventStream();

@@ -303,6 +303,10 @@ type SensorEntry struct {
 	NightAllowed bool   `json:"night_allowed,omitempty"` // ignored by the alarm when armed for the night
 	Instant      bool   `json:"instant,omitempty"`       // fires the siren with no entry delay
 
+	// Detect is what sets the alarm off once a camera (CAM) sees it:
+	// "human", "pet". Empty, the camera never does.
+	Detect []string `json:"detect,omitempty"`
+
 	// KPDCodes are the codes a keypad accepts: it gets the list each time
 	// it wakes up and checks a typed code against it itself.
 	KPDCodes []KPDCode `json:"kpd_codes,omitempty"`
@@ -319,6 +323,12 @@ type SensorEntry struct {
 	// SatelliteKey authenticates a satellite camera when it announces itself
 	// (internal/satellite), hex. A secret: never in an API answer.
 	SatelliteKey string `json:"satellite_key,omitempty"`
+}
+
+// MainCamera tells the camera openqiarad runs on, a sensor of the alarm
+// like the satellite ones, from those: it was never paired.
+func (se SensorEntry) MainCamera() bool {
+	return se.Type == "CAM" && se.Radio == RadioNode{} && se.SatelliteKey == ""
 }
 
 // KPDCode is a code a keypad accepts.

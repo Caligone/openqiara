@@ -2,6 +2,7 @@ package mqtt
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -32,6 +33,20 @@ func TestSatellitePublishState(t *testing.T) {
 	if configs != 3 || last.topic != "openqiara/sensor/30/state" || !last.retain ||
 		last.payload != `{"shutter":"open","human":false,"reachable":true}` {
 		t.Errorf("%d configs, last %+v", configs, last)
+	}
+}
+
+// TestMainCameraPublishesNothing: the main camera has its own entities, its
+// sensor adds none.
+func TestMainCameraPublishesNothing(t *testing.T) {
+	c := &recordingClient{}
+	p := &HAPublisher{client: c, prefix: "openqiara", log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := camera.Sensor{ID: 31, Type: "CAM", Main: true, Reachable: true}
+	if err := errors.Join(p.PublishDiscovery(context.Background(), s), p.PublishState(context.Background(), s)); err != nil {
+		t.Fatal(err)
+	}
+	if extras := BuildExtraDiscoveryTopics("openqiara", s); len(c.published)+len(extras) != 0 {
+		t.Errorf("published %+v, extras %+v", c.published, extras)
 	}
 }
 

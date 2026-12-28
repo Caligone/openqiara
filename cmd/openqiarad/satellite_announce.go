@@ -47,29 +47,16 @@ const installEvery = time.Hour
 // detections tells the hub when a person or a pet comes in sight or leaves,
 // and motion (HomeKit) for either.
 func (a *announcer) detections(motion func(bool)) hlevents.DetectionSink {
-	tell := func(b *atomic.Bool) func(bool) {
-		return func(on bool) {
-			if b.Swap(on) == on {
-				return
-			}
+	s := &inSight{set: func(human, pet bool) {
+		if h, p := a.human.Swap(human), a.pet.Swap(pet); h != human || p != pet {
 			select {
 			case a.changed <- struct{}{}:
 			default: // the announce to come will tell
 			}
 		}
-	}
-	human, pet, either := &inSight{set: tell(&a.human)}, &inSight{set: tell(&a.pet)}, &inSight{set: motion}
-	return func(det hlevents.Detection) {
-		switch det.Class {
-		case hlevents.IVClassHuman:
-			human.handle(det)
-		case hlevents.IVClassPet:
-			pet.handle(det)
-		default:
-			return
-		}
-		either.handle(det)
-	}
+		motion(human || pet)
+	}}
+	return s.handle
 }
 
 func (a *announcer) run(ctx context.Context) {
@@ -226,7 +213,7 @@ func allShutters(cam camera.Client) func(context.Context, bool) error {
 	return func(ctx context.Context, open bool) error {
 		errs := []error{cam.SetShutter(ctx, open)}
 		for _, s := range cam.CachedSensors() {
-			if s.Type == "CAM" {
+			if s.Type == "CAM" && !s.Main {
 				errs = append(errs, cam.SetSatelliteShutter(ctx, s.ID, open))
 			}
 		}

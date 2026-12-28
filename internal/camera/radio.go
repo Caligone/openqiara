@@ -166,6 +166,9 @@ func (c *RadioClient) Connect(ctx context.Context) error {
 	} else if len(ids) > 0 {
 		c.log.Info("radio: sensors imported from fbxhome.xml", "ids", ids)
 	}
+	if err := addMainCamera(c.store); err != nil {
+		c.log.Error("camera: not added to the sensors", "error", err)
+	}
 	if c.keys, err = domus.LoadVendorKeys(c.KeysPath); err != nil {
 		c.log.Warn("radio: no vendor keys, pairing unavailable", "error", err)
 	}
@@ -179,7 +182,7 @@ func (c *RadioClient) Connect(ctx context.Context) error {
 	c.engine = e
 	c.reload()
 	for id, s := range c.sensors {
-		if _, served := c.nodes[id]; !served {
+		if _, served := c.nodes[id]; !served && !s.Main {
 			c.log.Error("radio: sensor not served, pair it again", "id", id, "type", s.Type)
 		}
 	}
@@ -239,7 +242,8 @@ func (c *RadioClient) Reload() {
 func (c *RadioClient) reload() {
 	nodes := make(map[int]radio.Node)
 	sensors := make(map[int]Sensor)
-	for _, se := range c.store.Get().Sensors {
+	cfg := c.store.Get()
+	for _, se := range cfg.Sensors {
 		model, ok := radioModels[se.Type]
 		if !ok {
 			continue
@@ -250,7 +254,12 @@ func (c *RadioClient) reload() {
 			s.setBattery(batteryPercent(se.Type, se.Battery))
 		}
 		s.Type, s.ItemID = se.Type, se.Radio.UID
-		if se.Radio.Addr == 0 {
+		if se.MainCamera() {
+			s.Main = true
+			if s.ShutterOpen == nil {
+				s.ShutterOpen, s.Human, s.Pet = new(!cfg.ShutterClosed), new(false), new(false)
+			}
+		} else if se.Radio.Addr == 0 {
 			s.Reachable = false
 		} else if model == radio.KPD && len(se.KPDCodes) == 0 {
 			// The engine would serve it an empty list.
@@ -786,6 +795,9 @@ func (c *RadioClient) StopPairing(context.Context, int) error {
 // DeleteSensor stops serving a sensor. The MCU keeps it, having no way to
 // forget one: its frames keep coming, unanswered.
 func (c *RadioClient) DeleteSensor(_ context.Context, id int) error {
+	if id != 0 && id == c.mainCamera() {
+		return ErrMainCamera
+	}
 	err := c.store.Update(func(cfg *config.Config) {
 		cfg.Sensors = slices.DeleteFunc(cfg.Sensors, func(se config.SensorEntry) bool { return se.ID == id })
 	})
@@ -1112,6 +1124,7 @@ func (c *RadioClient) SetShutter(ctx context.Context, open bool) error {
 	if err := FollowShutter(ctx, open); err != nil {
 		return err
 	}
+	c.updateMain(func(s *Sensor) bool { return setBool(&s.ShutterOpen, open) })
 	if c.OnShutter != nil {
 		c.OnShutter(ctx, open)
 	}

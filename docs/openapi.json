@@ -225,7 +225,7 @@
             }
           },
           "400": {
-            "description": "Identifiant invalide, JSON malformé, ou aucun champ fourni.",
+            "description": "Identifiant invalide, JSON malformé, aucun champ fourni, ou `detect` invalide ou envoyé à autre chose qu'une caméra.",
             "content": {
               "application/json": {
                 "schema": {
@@ -292,6 +292,16 @@
           },
           "404": {
             "description": "Chemin réservé à l'appairage.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La caméra principale ne se supprime pas.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1658,7 +1668,7 @@
         ],
         "summary": "Ouvrir ou fermer le cache",
         "operationId": "commandShutter",
-        "description": "Pilote le cache mécanique de l'objectif. Avec `sensor_id`, l'ordre part par radio à une caméra satellite : `shutter_open` du capteur change une fois le cache bougé. `404` si aucune caméra n'a cet identifiant.",
+        "description": "Pilote le cache mécanique de l'objectif. Avec le `sensor_id` d'une caméra en plus, l'ordre lui est envoyé par radio : `shutter_open` du capteur change une fois le cache bougé. `404` si aucune caméra n'a cet identifiant.",
         "requestBody": {
           "required": true,
           "content": {
@@ -2357,9 +2367,17 @@
           }
         }
       },
+      "DetectKind": {
+        "type": "string",
+        "description": "Ce que voit une caméra.\n\n- `human` — une personne\n- `pet` — un animal",
+        "enum": [
+          "human",
+          "pet"
+        ]
+      },
       "SensorType": {
         "type": "string",
-        "description": "Famille de capteur DomusRF.\n\n- `DWS` — ouvrant (porte, fenêtre)\n- `PIR` — détecteur de mouvement\n- `SRN` — sirène\n- `KPD` — clavier\n- `CAM` — caméra en plus, satellite de celle-ci",
+        "description": "Famille de capteur DomusRF.\n\n- `DWS` — ouvrant (porte, fenêtre)\n- `PIR` — détecteur de mouvement\n- `SRN` — sirène\n- `KPD` — clavier\n- `CAM` — caméra : la principale (`main`), ou une en plus, satellite de celle-ci. Seule une caméra en plus s'appaire",
         "enum": [
           "DWS",
           "PIR",
@@ -2474,6 +2492,10 @@
               "alert_over"
             ]
           },
+          "main": {
+            "type": "boolean",
+            "description": "CAM : `true` pour la caméra principale, celle qui répond à cette API. Absent pour une caméra en plus et sur les autres types."
+          },
           "shutter_open": {
             "type": "boolean",
             "description": "CAM : clapet ouvert. Absent tant que la caméra ne l'a pas dit, et sur les autres types."
@@ -2488,14 +2510,14 @@
           },
           "host": {
             "type": "string",
-            "description": "CAM : adresse à laquelle elle sert sa vidéo (`http://<host>/stream/index.m3u8`). Absente tant qu'elle ne s'est pas annoncée.",
+            "description": "CAM : adresse à laquelle une caméra en plus sert sa vidéo (`http://<host>/stream/index.m3u8`). Absente tant qu'elle ne s'est pas annoncée, et pour la caméra principale.",
             "examples": [
               "192.168.1.21"
             ]
           },
           "version": {
             "type": "string",
-            "description": "CAM : version d'OpenQiara qu'elle fait tourner."
+            "description": "CAM : version d'OpenQiara qu'une caméra en plus fait tourner. Celle de la caméra principale est dans `/status`."
           },
           "last_seen": {
             "type": "integer",
@@ -2529,6 +2551,14 @@
               "instant": {
                 "type": "boolean",
                 "description": "Déclenche la sirène sans délai d'entrée (typiquement une fenêtre)."
+              },
+              "detect": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DetectKind"
+                },
+                "uniqueItems": true,
+                "description": "CAM : ce qui déclenche l'alarme autonome en entrant dans le champ. Absent : la caméra ne la déclenche pas."
               }
             }
           }
@@ -3283,6 +3313,14 @@
           "instant": {
             "type": "boolean",
             "description": "Déclencher la sirène sans délai d'entrée."
+          },
+          "detect": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DetectKind"
+            },
+            "uniqueItems": true,
+            "description": "CAM : ce qui déclenche l'alarme autonome en entrant dans le champ. Vide : la caméra ne la déclenche plus."
           }
         }
       },
@@ -3332,7 +3370,7 @@
           },
           "sensor_id": {
             "type": "integer",
-            "description": "Caméra satellite à piloter. Sans lui, la caméra qui répond.",
+            "description": "Caméra à piloter. Sans lui, la caméra principale.",
             "examples": [
               30
             ]

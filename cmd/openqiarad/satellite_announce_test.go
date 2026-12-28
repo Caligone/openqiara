@@ -82,6 +82,10 @@ func TestAnnouncerDetections(t *testing.T) {
 		{hlevents.Detection{Class: hlevents.IVClassHuman, ObjectID: "2"}, false, true, true, true},
 		{hlevents.Detection{Class: "other", ObjectID: "4", Present: true}, false, true, true, false},
 		{hlevents.Detection{Class: hlevents.IVClassPet, ObjectID: "3"}, false, false, false, true},
+		// The same one, a person then a pet, leaves as a pet.
+		{hlevents.Detection{Class: hlevents.IVClassHuman, ObjectID: "5", Present: true}, true, false, true, true},
+		{hlevents.Detection{Class: hlevents.IVClassPet, ObjectID: "5", Present: true}, false, true, true, true},
+		{hlevents.Detection{Class: hlevents.IVClassPet, ObjectID: "5"}, false, false, false, true},
 	} {
 		sink(st.det)
 		if a.human.Load() != st.human || a.pet.Load() != st.pet || motion != st.motion || woken() != st.woken {
