@@ -203,7 +203,8 @@ sur `openqiara/alarm/set` portent `Source=Remote` côté engine.
 
 ### Mode Alarmo bridge
 
-Quand `alarm.mode = "alarmo"` :
+Quand `alarm.mode = "alarmo"` (lu au démarrage : un changement attend le
+redémarrage, l'ancien mode reste en service d'ici là) :
 
 - openqiarad subscribe `alarmo/state` (configurable via `alarm.alarmo_state_topic`)
 - openqiarad publie sur `alarmo/command` (configurable via `alarm.alarmo_command_topic`)

@@ -1028,7 +1028,7 @@
         ],
         "summary": "Modifier la configuration de l'alarme",
         "operationId": "updateAlarmConfig",
-        "description": "Modification partielle : seuls les champs fournis sont appliqués. Les nouveaux délais sont propagés au moteur en cours d'exécution.",
+        "description": "Modification partielle : seuls les champs fournis sont appliqués. Les nouveaux délais sont propagés au moteur en cours d'exécution. `mode` n'est lu qu'au démarrage : l'ancien reste en service jusqu'au redémarrage.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1045,7 +1045,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ConfigUpdateResult"
+                  "$ref": "#/components/schemas/AlarmConfigUpdateResult"
                 }
               }
             }
@@ -3016,9 +3016,10 @@
       },
       "AlarmConfig": {
         "type": "object",
-        "description": "Comportement de l'alarme.\n\nEn mode `standalone`, le moteur local décide. En mode `alarmo`, Home Assistant Alarmo est la source de vérité et le moteur local est désactivé.\n\nEn lecture, les huit champs sont toujours présents : les valeurs par défaut sont appliquées à la volée.",
+        "description": "Comportement de l'alarme.\n\nEn mode `standalone`, le moteur local décide. En mode `alarmo`, Home Assistant Alarmo est la source de vérité et le moteur local est désactivé.\n\nEn lecture, les neuf champs sont toujours présents : les valeurs par défaut sont appliquées à la volée.",
         "required": [
           "mode",
+          "mode_in_service",
           "alarmo_command_topic",
           "alarmo_state_topic",
           "siren_sounds",
@@ -3035,6 +3036,14 @@
               "alarmo"
             ],
             "default": "standalone"
+          },
+          "mode_in_service": {
+            "type": "string",
+            "enum": [
+              "standalone",
+              "alarmo"
+            ],
+            "description": "Mode lu au démarrage, celui qui garde la maison. Différent de `mode` tant qu'un changement attend le redémarrage."
           },
           "alarmo_command_topic": {
             "type": "string",
@@ -3540,6 +3549,23 @@
           "ok": {
             "type": "boolean",
             "description": "Toujours `true` dans une réponse de succès."
+          }
+        }
+      },
+      "AlarmConfigUpdateResult": {
+        "type": "object",
+        "description": "Réglages enregistrés.",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Toujours `true` dans une réponse de succès."
+          },
+          "reboot_required": {
+            "type": "boolean",
+            "description": "Présent, à `true`, tant que le `mode` enregistré n'est pas celui en service : il sera pris au prochain redémarrage."
           }
         }
       },
