@@ -23,9 +23,10 @@ import (
 // bon handler, pas ce que le handler fait du MCU. Conformément à la
 // convention du projet, rien ici ne simule le comportement radio.
 type stubCamera struct {
-	sensors    []camera.Sensor
-	upsideDown bool
-	picture    *camera.Picture
+	sensors     []camera.Sensor
+	upsideDown  bool
+	highBitrate bool
+	picture     *camera.Picture
 }
 
 func (c *stubCamera) Connect(context.Context) error  { return nil }
@@ -61,6 +62,8 @@ func (c *stubCamera) AnnounceSatellite(key, _ string, _ satellite.Announce) (int
 }
 func (c *stubCamera) SetUpsideDown(_ context.Context, on bool) error { c.upsideDown = on; return nil }
 func (c *stubCamera) UpsideDown() (bool, error)                      { return c.upsideDown, nil }
+func (c *stubCamera) SetHighBitrate(on bool) error                   { c.highBitrate = on; return nil }
+func (c *stubCamera) HighBitrate() (bool, error)                     { return c.highBitrate, nil }
 func (c *stubCamera) SetPicture(_ context.Context, p camera.Picture) error {
 	c.picture = &p
 	return nil
