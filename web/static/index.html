@@ -963,6 +963,13 @@ async function deleteCode(i) {
 }
 
 // --- Config ---
+// Le mode en service, pas celui enregistré : lui attend le redémarrage.
+function showModeInService(alarm) {
+  window.currentAlarmMode = (alarm && alarm.mode_in_service) || 'standalone';
+  document.getElementById('cfg-alarm-mode-pending').style.display =
+    alarm && alarm.mode !== alarm.mode_in_service ? '' : 'none';
+}
+
 async function loadConfig() {
   try {
     const r = await fetch(V1 + '/config');
@@ -999,10 +1006,7 @@ async function loadConfig() {
       document.getElementById('cfg-wail-duration').value = d.alarm.wail_duration_seconds ?? 300;
       document.getElementById('cfg-shutter-follows').value = d.alarm.shutter_follows || 'none';
     }
-    // Le mode en service, pas celui enregistré : lui attend le redémarrage.
-    window.currentAlarmMode = (d.alarm && d.alarm.mode_in_service) || 'standalone';
-    document.getElementById('cfg-alarm-mode-pending').style.display =
-      d.alarm && d.alarm.mode !== d.alarm.mode_in_service ? '' : 'none';
+    showModeInService(d.alarm);
     // Web
     if (d.web) {
       document.getElementById('cfg-web-enabled').value = d.web.enabled ? 'true' : 'false';
@@ -1126,8 +1130,9 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
       }
       if (d.reboot_required) reboot.push(r.url.endsWith('/config/alarm') ? 'le mode d\'alarme' : 'bitrate' in d ? 'le débit vidéo' : 'le broker MQTT');
     }
-    if (errors.length) throw new Error(errors.join(' ; ') + '. Les autres réglages sont enregistrés'
-      + (reboot.length ? ', redémarrez pour appliquer ' + reboot.join(', ') : '') + '.');
+    if (errors.length) throw new Error([...new Set(errors)].join(' ; ') + '.'
+      + (errors.length < results.length ? ' Les autres réglages sont enregistrés'
+        + (reboot.length ? ', redémarrez pour appliquer ' + reboot.join(', ') : '') + '.' : ''));
     msg.className = 'msg success';
     msg.textContent = reboot.length
       ? 'Configuration sauvegardée. Redémarrez pour appliquer ' + reboot.join(', ') + '.'
@@ -1163,6 +1168,17 @@ loadConfig().then(fetchSensors);
 // EventSource auto-reconnects on disconnect.
 function startEventStream() {
   const es = new EventSource(V1 + '/events');
+  // Reconnectée, la caméra a pu redémarrer et changer de mode d'alarme.
+  let opened = false;
+  es.addEventListener('open', async () => {
+    if (!opened) { opened = true; return; }
+    try {
+      const r = await fetch(V1 + '/config/alarm');
+      if (!r.ok) return;
+      showModeInService(await r.json());
+      fetchSensors();
+    } catch (e) { /* ignore */ }
+  });
 
   es.addEventListener('alarm', (e) => {
     try {
@@ -1288,7 +1304,9 @@ async function disableAdminAuth() {
 }
 
 async function rebootCamera() {
-  if (!confirm('Redémarrer la caméra ? Le flux vidéo et l\'appairage seront coupés ~1 à 2 min.')) return;
+  const newMode = document.getElementById('cfg-alarm-mode-pending').style.display !== 'none';
+  if (!confirm('Redémarrer la caméra ? Le flux vidéo et l\'appairage seront coupés ~1 à 2 min.'
+    + (newMode ? ' Le nouveau mode d\'alarme prendra la main : l\'armement actuel ne sera pas gardé.' : ''))) return;
   const btn = document.getElementById('reboot-btn');
   btn.disabled = true;
   btn.textContent = 'Redémarrage...';
