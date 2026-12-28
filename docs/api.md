@@ -59,6 +59,17 @@ $ curl -u admin:motdepasse http://camera/api/v1/status
 
 L'auth couvre tout le serveur, catch-all `410` compris.
 
+Hors du réseau de la maison (adresse publique, IPv6 compris), la caméra répond
+`403` tant qu'aucun mot de passe n'est réglé. Avec un mot de passe, tout répond
+sauf la vidéo (`/stream/`), qui reste réservée à la maison, sauf si
+`"remote_video": true` est écrit dans `openqiara.json`. Un VPN de type Tailscale
+compte comme la maison, un reverse proxy installé chez vous aussi.
+
+La page refuse de s'afficher dans le cadre d'un autre site. Pour la carte « page
+web » de Home Assistant : `"web": {"allow_framing": true}` dans
+`openqiara.json`. Ce fichier n'est lu qu'au démarrage : redémarrer juste après
+l'avoir modifié, sinon le prochain enregistrement depuis la page l'écrase.
+
 Un mot de passe que la caméra n'a pas encore vérifié prend environ 1 s, un
 seul à la fois. Après un mauvais, le suivant attend 1 s, puis 2, puis 4,
 jusqu'à 30 s, d'où qu'il vienne : la réponse arrive plus tard, sans code
@@ -231,7 +242,8 @@ Contraintes validées côté serveur (`400` sinon) :
 - `broker` — schéma parmi `tcp`, `ssl`, `tls`, `mqtt`, `mqtts`, `ws`, `wss`
   (ou aucun), hôte non vide, port numérique dans `1..65535`. Schéma TLS
   obligatoire si des `tls_*` sont configurés (fichier uniquement, cf.
-  [mqtt.md](mqtt.md)).
+  [mqtt.md](mqtt.md)). Changer d'adresse demande de renvoyer aussi `password`
+  si un mot de passe est enregistré : il n'est jamais envoyé à un autre broker.
 - `pin` HomeKit — 8 chiffres, codes triviaux refusés (Apple les rejette de
   toute façon à l'appairage).
 - `password` admin — 8 caractères minimum, ou chaîne vide pour **désactiver

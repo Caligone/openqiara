@@ -69,6 +69,12 @@ Activation dans `openqiara.json` :
 
 URL : `rtsp://<camera>:8554/openqiara`
 
+Le flux n'a pas de mot de passe : il n'est servi qu'au réseau de la maison et
+aux VPN de type Tailscale, une autre adresse voit sa connexion coupée. Pour
+l'ouvrir quand même à tout Internet, `"remote_video": true` à la racine de
+`openqiara.json`, puis redémarrer. Déconseillé.
+Une caméra satellite a son propre `openqiara.json` : le réglage s'y écrit aussi.
+
 Le pipeline (mediahub) est partagé avec la sortie HomeKit et le HLS ; seul
 le transport diffère. Le flux
 démarre à la demande (première connexion RTSP) et s'arrête quand le dernier

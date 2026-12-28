@@ -35,6 +35,18 @@ func (s *Server) blockOtherSites(next http.Handler) http.Handler {
 	})
 }
 
+// guardFrames keeps other pages from showing this one in a frame: a trap page
+// could have the user click "disarm" unseen, and the order would come from
+// the camera's own page.
+func (s *Server) guardFrames(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.store.Get().Web.AllowFraming {
+			w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // fromCamera tells whether the request comes from the camera itself: boot.sh
 // points the vendor daemons' dead cloud, by its name, at openqiarad.
 func fromCamera(r *http.Request) bool {

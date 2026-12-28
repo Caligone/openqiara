@@ -44,6 +44,11 @@ type Config struct {
 	// ShutterClosed is the privacy shutter as last set: closed, hlcamd's
 	// streams stay paused, at start too.
 	ShutterClosed bool `json:"shutter_closed,omitempty"`
+
+	// RemoteVideo serves the video, RTSP and /stream/, outside the home
+	// network too. RTSP asks for no password. Off by default, set in the
+	// file only.
+	RemoteVideo bool `json:"remote_video,omitempty"`
 }
 
 // WebConfig holds web UI settings.
@@ -54,6 +59,11 @@ type WebConfig struct {
 	// Zero value (false) means enabled for backward compatibility with existing
 	// configs that don't have this field — handled in the load logic below.
 	Enabled *bool `json:"enabled,omitempty"`
+
+	// AllowFraming lets other pages show this one in a frame, as Home
+	// Assistant's web page card does. Off by default: a trap page could have
+	// the user click "disarm" unseen. Set in the file only.
+	AllowFraming bool `json:"allow_framing,omitempty"`
 }
 
 // UpdateConfig holds the OTA settings.

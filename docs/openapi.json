@@ -4,7 +4,7 @@
     "title": "OpenQiara",
     "version": "1.0.0",
     "summary": "API locale de la caméra d'alarme Qiara, reprise après l'arrêt du cloud Free.",
-    "description": "API HTTP servie par `openqiarad` sur la caméra elle-même. Tout est local :\naucun appel ne sort du réseau.\n\n## Ressources et commandes\n\nDeux familles cohabitent sous `/api/v1`, et la distinction est sémantique.\n\nLes **ressources** (`/sensors`, `/config`, `/alarm`, `/kpd`, `/status`,\n`/update`) portent un état : `GET` est sûr, `PUT` est idempotent, et la\nréponse décrit l'état obtenu.\n\nLes **commandes** (`/commands/*`) déclenchent un effet matériel : reboot,\nsirène, volet, flux vidéo, mise à jour. Elles ne sont ni sûres ni\nidempotentes, et **leur `200` signifie accepté, pas effectué** :\n\n- `POST /commands/reboot` répond avant de redémarrer ;\n- `POST /commands/alarm` renvoie un état optimiste que Home Assistant\n  Alarmo corrige ensuite via MQTT ;\n- `PUT /kpd/code` persiste le code aussitôt mais diffère l'écriture radio\n  jusqu'à 30 s si le clavier vient d'être appairé.\n\nPour l'état réel après une commande, relire la ressource correspondante ou\ns'abonner au flux d'événements.\n\n## Appels depuis un navigateur\n\nUn ordre (`POST`, `PUT`, `DELETE`) venant d'un autre site que la page de la\ncaméra répond `403`, et aucun en-tête CORS n'est envoyé. Sans mot de passe,\nla caméra ne répond qu'à son adresse IP ou à un nom du réseau domestique\n(`.local`, `.lan`, `.home`…), sinon `403`. Les scripts et les applications\nn'envoient pas d'en-tête `Origin` et ne sont pas concernés.\n\n## Taille des requêtes\n\nLe corps d'une requête est limité à 64 Kio : la caméra n'a que 128 Mo de RAM,\nsans swap, et aucun corps légitime n'approche cette taille. Au-delà, la\nréponse est un `400`.\n\n## Versionnage\n\nUne route `/api/v1/…` absente répond `404` : elle n'existe pas dans cette\nversion, et réessayer après mise à jour a du sens. Les anciennes routes non\nversionnées répondent `410`, définitif.\n",
+    "description": "API HTTP servie par `openqiarad` sur la caméra elle-même. Tout est local :\naucun appel ne sort du réseau.\n\n## Ressources et commandes\n\nDeux familles cohabitent sous `/api/v1`, et la distinction est sémantique.\n\nLes **ressources** (`/sensors`, `/config`, `/alarm`, `/kpd`, `/status`,\n`/update`) portent un état : `GET` est sûr, `PUT` est idempotent, et la\nréponse décrit l'état obtenu.\n\nLes **commandes** (`/commands/*`) déclenchent un effet matériel : reboot,\nsirène, volet, flux vidéo, mise à jour. Elles ne sont ni sûres ni\nidempotentes, et **leur `200` signifie accepté, pas effectué** :\n\n- `POST /commands/reboot` répond avant de redémarrer ;\n- `POST /commands/alarm` renvoie un état optimiste que Home Assistant\n  Alarmo corrige ensuite via MQTT ;\n- `PUT /kpd/code` persiste le code aussitôt mais diffère l'écriture radio\n  jusqu'à 30 s si le clavier vient d'être appairé.\n\nPour l'état réel après une commande, relire la ressource correspondante ou\ns'abonner au flux d'événements.\n\n## Appels depuis un navigateur\n\nUn ordre (`POST`, `PUT`, `DELETE`) venant d'un autre site que la page de la\ncaméra répond `403`, et aucun en-tête CORS n'est envoyé. Sans mot de passe,\nla caméra ne répond qu'à son adresse IP ou à un nom du réseau domestique\n(`.local`, `.lan`, `.home`…), sinon `403`. Les scripts et les applications\nn'envoient pas d'en-tête `Origin` et ne sont pas concernés.\n\nHors du réseau de la maison, la caméra répond `403` tant qu'aucun mot de\npasse n'est réglé, et avec un mot de passe pour la vidéo (`/stream/`), sauf réglage\n`remote_video` dans `openqiara.json`.\n\n## Taille des requêtes\n\nLe corps d'une requête est limité à 64 Kio : la caméra n'a que 128 Mo de RAM,\nsans swap, et aucun corps légitime n'approche cette taille. Au-delà, la\nréponse est un `400`.\n\n## Versionnage\n\nUne route `/api/v1/…` absente répond `404` : elle n'existe pas dans cette\nversion, et réessayer après mise à jour a du sens. Les anciennes routes non\nversionnées répondent `410`, définitif.\n",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -862,7 +862,7 @@
         ],
         "summary": "Modifier la configuration MQTT",
         "operationId": "updateMQTTConfig",
-        "description": "Les champs absents ou vides restent inchangés. Le broker n'étant lu qu'au démarrage, la réponse signale qu'un redémarrage est nécessaire.",
+        "description": "Les champs absents ou vides restent inchangés. Le broker n'étant lu qu'au démarrage, la réponse signale qu'un redémarrage est nécessaire. Changer `broker` demande de renvoyer aussi `password` si un mot de passe est enregistré (`400` sinon).",
         "requestBody": {
           "required": true,
           "content": {
@@ -1426,7 +1426,7 @@
         ],
         "summary": "Désactiver l'authentification",
         "operationId": "deleteAdminConfig",
-        "description": "Supprime le mot de passe : l'API devient ouverte à quiconque atteint la caméra, y compris les commandes qui pilotent l'alarme.",
+        "description": "Supprime le mot de passe : l'API devient ouverte à quiconque est sur le réseau de la maison, y compris les commandes qui pilotent l'alarme.",
         "responses": {
           "200": {
             "description": "Authentification désactivée.",
@@ -1841,6 +1841,16 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "Vidéo demandée hors du réseau de la maison, sans le réglage `remote_video`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2209,6 +2219,16 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "Vidéo demandée hors du réseau de la maison, sans le réglage `remote_video`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Aucune image en 10 s (clapet fermé).",
             "content": {
@@ -2282,6 +2302,16 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "Vidéo demandée hors du réseau de la maison, sans le réglage `remote_video`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Aucune image en 10 s (clapet fermé).",
             "content": {
@@ -2311,7 +2341,7 @@
       "adminBasicAuth": {
         "type": "http",
         "scheme": "basic",
-        "description": "Authentification par mot de passe, utilisateur `admin`.\n\n**Elle n'est active que si un mot de passe a été configuré.** Tant que ce n'est pas le cas, l'API est ouverte à quiconque atteint la caméra, y compris les commandes qui pilotent l'alarme.\n\nPour savoir si elle est active sans tenter un appel : `GET /api/v1/config/admin` renvoie `password_set`."
+        "description": "Authentification par mot de passe, utilisateur `admin`.\n\n**Elle n'est active que si un mot de passe a été configuré.** Tant que ce n'est pas le cas, l'API est ouverte à quiconque est sur le réseau de la maison, y compris les commandes qui pilotent l'alarme.\n\nPour savoir si elle est active sans tenter un appel : `GET /api/v1/config/admin` renvoie `password_set`."
       },
       "satelliteKey": {
         "type": "http",
@@ -2774,7 +2804,7 @@
       },
       "MQTTConfigUpdate": {
         "type": "object",
-        "description": "Réglages MQTT à écrire. Les champs absents ou vides restent inchangés ; renvoyer le mot de passe masqué le laisse intact.\n\nLe TLS ne se configure pas ici : les champs `tls_*` sont volontairement absents de ce schéma et ignorés s'ils sont envoyés. Le TLS est une option avancée par fichier (`openqiara.json` + certificats sur le disque) — voir `docs/mqtt.md`. Si des `tls_*` sont configurés, un `broker` sans schéma TLS est refusé (`400`).",
+        "description": "Réglages MQTT à écrire. Les champs absents ou vides restent inchangés ; renvoyer le mot de passe masqué le laisse intact, sauf si `broker` change (`400`).\n\nLe TLS ne se configure pas ici : les champs `tls_*` sont volontairement absents de ce schéma et ignorés s'ils sont envoyés. Le TLS est une option avancée par fichier (`openqiara.json` + certificats sur le disque) — voir `docs/mqtt.md`. Si des `tls_*` sont configurés, un `broker` sans schéma TLS est refusé (`400`).",
         "properties": {
           "broker": {
             "type": "string",
@@ -2873,7 +2903,7 @@
         "properties": {
           "password_set": {
             "type": "boolean",
-            "description": "Une authentification est configurée. Lorsqu'elle est `false`, l'API est ouverte à quiconque atteint la caméra."
+            "description": "Une authentification est configurée. Lorsqu'elle est `false`, l'API est ouverte à quiconque est sur le réseau de la maison."
           }
         }
       },

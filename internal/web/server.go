@@ -20,6 +20,7 @@ import (
 
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/homenet"
 	"github.com/caligone/openqiara/internal/mqtt"
 	"github.com/caligone/openqiara/internal/ota"
 	"github.com/caligone/openqiara/internal/satellite"
@@ -420,7 +421,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 
 // handler is the chain every request goes through before the routes.
 func (s *Server) handler(mux http.Handler) http.Handler {
-	return s.blockOtherSites(s.basicAuth(mux))
+	return s.guardFrames(s.blockOtherSites(s.basicAuth(mux)))
 }
 
 // maxBodyBytes bounds a request body: the largest legitimate one (a
@@ -452,8 +453,12 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 	})
 }
 
-// AdminAuth asks for the admin password of store's config, if there is one:
-// a satellite camera guards its video as its hub does.
+// atHome is replaced in tests.
+var atHome = homenet.Contains
+
+// AdminAuth asks for the admin password of store's config, if there is one,
+// and keeps to the home network what has none, and the video: a satellite
+// camera guards its video as its hub does.
 func AdminAuth(store *config.Store, next http.Handler) http.Handler {
 	return adminAuth(store, &authCache{}, next)
 }
@@ -461,6 +466,19 @@ func AdminAuth(store *config.Store, next http.Handler) http.Handler {
 func adminAuth(store *config.Store, cache *authCache, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cfg := store.Get()
+
+		if !atHome(r.RemoteAddr) {
+			if !cfg.Admin.AuthEnabled() {
+				writeErr(w, http.StatusForbidden, "accès refusé hors du réseau de la maison : choisissez d'abord un mot de passe dans les réglages, depuis la maison")
+				return
+			}
+			// Starting the stream opens the shutter: not for nothing.
+			video := strings.HasPrefix(r.URL.Path, "/stream/") || r.URL.Path == "/api/v1/commands/stream/start"
+			if video && !cfg.RemoteVideo {
+				writeErr(w, http.StatusForbidden, "vidéo réservée au réseau de la maison ou à un VPN (réglage remote_video)")
+				return
+			}
+		}
 
 		// Pas d'auth configurée → accès ouvert.
 		if !cfg.Admin.AuthEnabled() {
@@ -1050,6 +1068,15 @@ func (s *Server) handleUpdateMQTT(w http.ResponseWriter, r *http.Request) {
 	// publisher fail at next boot: refuse it here, where the user sees it.
 	if body.Broker != "" && s.store.Get().MQTT.HasTLS() && !mqtt.IsTLSScheme(body.Broker) {
 		writeErr(w, http.StatusBadRequest, "broker invalide : TLS configuré par fichier, schéma TLS requis (ssl://, mqtts://…)")
+		return
+	}
+
+	// Whoever reaches this page must not have the saved password sent to a
+	// broker of their own.
+	old := s.store.Get().MQTT
+	if body.Broker != "" && body.Broker != old.Broker && old.Password != "" &&
+		(body.Password == "" || body.Password == maskedSecret) {
+		writeErr(w, http.StatusBadRequest, "adresse du broker changée : retapez aussi le mot de passe MQTT (n'importe lequel si le nouveau n'en demande pas)")
 		return
 	}
 

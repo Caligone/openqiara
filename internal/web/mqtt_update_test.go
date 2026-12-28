@@ -92,3 +92,29 @@ func TestUpdateMQTT_RejectsPlaintextBrokerWithTLS(t *testing.T) {
 		t.Errorf("broker changed to %q, want ssl://broker:8883", got)
 	}
 }
+
+// TestUpdateMQTT_NewBrokerNeedsPassword: the saved password never goes to
+// another broker.
+func TestUpdateMQTT_NewBrokerNeedsPassword(t *testing.T) {
+	h, store := mqttTestServer(t)
+	if err := store.Update(func(c *config.Config) { c.MQTT.Password = "saved" }); err != nil {
+		t.Fatal(err)
+	}
+	for _, st := range []struct {
+		body string
+		want int
+	}{
+		{`{"broker":"ssl://other:8883"}`, http.StatusBadRequest},
+		{`{"broker":"ssl://other:8883","password":"` + maskedSecret + `"}`, http.StatusBadRequest},
+		{`{"broker":"ssl://broker:8883","username":"u"}`, http.StatusOK}, // the same broker
+		{`{"username":"v"}`, http.StatusOK},
+		{`{"broker":"ssl://other:8883","password":"new"}`, http.StatusOK},
+	} {
+		if code := putMQTT(t, h, st.body); code != st.want {
+			t.Errorf("%s: %d, want %d", st.body, code, st.want)
+		}
+	}
+	if got := store.Get().MQTT; got.Broker != "ssl://other:8883" || got.Password != "new" {
+		t.Errorf("saved %q, password %q", got.Broker, got.Password)
+	}
+}
