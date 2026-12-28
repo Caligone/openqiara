@@ -67,7 +67,8 @@ compte comme la maison, un reverse proxy installé chez vous aussi.
 
 La page refuse de s'afficher dans le cadre d'un autre site. Pour la carte « page
 web » de Home Assistant : `"web": {"allow_framing": true}` dans
-`openqiara.json`.
+`openqiara.json`. Ce fichier n'est lu qu'au démarrage : redémarrer juste après
+l'avoir modifié, sinon le prochain enregistrement depuis la page l'écrase.
 
 Un mot de passe que la caméra n'a pas encore vérifié prend environ 1 s, un
 seul à la fois. Après un mauvais, le suivant attend 1 s, puis 2, puis 4,

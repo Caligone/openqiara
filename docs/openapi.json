@@ -1426,7 +1426,7 @@
         ],
         "summary": "Désactiver l'authentification",
         "operationId": "deleteAdminConfig",
-        "description": "Supprime le mot de passe : l'API devient ouverte à quiconque atteint la caméra, y compris les commandes qui pilotent l'alarme.",
+        "description": "Supprime le mot de passe : l'API devient ouverte à quiconque est sur le réseau de la maison, y compris les commandes qui pilotent l'alarme.",
         "responses": {
           "200": {
             "description": "Authentification désactivée.",
@@ -1841,6 +1841,16 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "Vidéo demandée hors du réseau de la maison, sans le réglage `remote_video`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2209,6 +2219,16 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "Vidéo demandée hors du réseau de la maison, sans le réglage `remote_video`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Aucune image en 10 s (clapet fermé).",
             "content": {
@@ -2282,6 +2302,16 @@
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
+          "403": {
+            "description": "Vidéo demandée hors du réseau de la maison, sans le réglage `remote_video`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Aucune image en 10 s (clapet fermé).",
             "content": {
@@ -2311,7 +2341,7 @@
       "adminBasicAuth": {
         "type": "http",
         "scheme": "basic",
-        "description": "Authentification par mot de passe, utilisateur `admin`.\n\n**Elle n'est active que si un mot de passe a été configuré.** Tant que ce n'est pas le cas, l'API est ouverte à quiconque atteint la caméra, y compris les commandes qui pilotent l'alarme.\n\nPour savoir si elle est active sans tenter un appel : `GET /api/v1/config/admin` renvoie `password_set`."
+        "description": "Authentification par mot de passe, utilisateur `admin`.\n\n**Elle n'est active que si un mot de passe a été configuré.** Tant que ce n'est pas le cas, l'API est ouverte à quiconque est sur le réseau de la maison, y compris les commandes qui pilotent l'alarme.\n\nPour savoir si elle est active sans tenter un appel : `GET /api/v1/config/admin` renvoie `password_set`."
       },
       "satelliteKey": {
         "type": "http",
@@ -2774,7 +2804,7 @@
       },
       "MQTTConfigUpdate": {
         "type": "object",
-        "description": "Réglages MQTT à écrire. Les champs absents ou vides restent inchangés ; renvoyer le mot de passe masqué le laisse intact.\n\nLe TLS ne se configure pas ici : les champs `tls_*` sont volontairement absents de ce schéma et ignorés s'ils sont envoyés. Le TLS est une option avancée par fichier (`openqiara.json` + certificats sur le disque) — voir `docs/mqtt.md`. Si des `tls_*` sont configurés, un `broker` sans schéma TLS est refusé (`400`).",
+        "description": "Réglages MQTT à écrire. Les champs absents ou vides restent inchangés ; renvoyer le mot de passe masqué le laisse intact, sauf si `broker` change (`400`).\n\nLe TLS ne se configure pas ici : les champs `tls_*` sont volontairement absents de ce schéma et ignorés s'ils sont envoyés. Le TLS est une option avancée par fichier (`openqiara.json` + certificats sur le disque) — voir `docs/mqtt.md`. Si des `tls_*` sont configurés, un `broker` sans schéma TLS est refusé (`400`).",
         "properties": {
           "broker": {
             "type": "string",
@@ -2873,7 +2903,7 @@
         "properties": {
           "password_set": {
             "type": "boolean",
-            "description": "Une authentification est configurée. Lorsqu'elle est `false`, l'API est ouverte à quiconque atteint la caméra."
+            "description": "Une authentification est configurée. Lorsqu'elle est `false`, l'API est ouverte à quiconque est sur le réseau de la maison."
           }
         }
       },

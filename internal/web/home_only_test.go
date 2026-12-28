@@ -35,6 +35,7 @@ func TestOutsideTheHome(t *testing.T) {
 		{"page from outside, password", outside, "/api/v1/status", true, false, 200},
 		{"video from outside, password", outside, "/stream/x.m3u8", true, false, 403},
 		{"video from outside, allowed", outside, "/stream/x.m3u8", true, true, 200},
+		{"starting the video from outside", outside, "/api/v1/commands/stream/start", true, false, 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, mux := newTestServerAndMux(t, nil)
@@ -47,7 +48,11 @@ func TestOutsideTheHome(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequest("GET", tc.path, nil)
+			method := "GET"
+			if strings.Contains(tc.path, "/commands/") {
+				method = "POST"
+			}
+			req := httptest.NewRequest(method, tc.path, nil)
 			req.Host, req.RemoteAddr = "192.168.1.30", tc.from
 			req.Header.Set("X-Forwarded-For", "192.168.1.20") // anybody can write it
 			req.SetBasicAuth("admin", "secret")

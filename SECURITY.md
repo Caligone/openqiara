@@ -43,7 +43,11 @@ listées ici pour référence :
   passe et la vidéo aussi, sauf réglage `remote_video` (`internal/homenet`).
   C'est un garde-fou, pas une raison de l'exposer : un reverse proxy installé à
   la maison compte comme la maison, et la plage `100.64.0.0/10` (Tailscale) est
-  aussi celle du CGNAT, donc des voisins d'opérateur si un port est ouvert
+  aussi celle du CGNAT, donc des voisins d'opérateur si un port est ouvert. Une
+  box qui remplace l'adresse source sur une redirection de port fait passer
+  tout Internet pour la maison
+- HomeKit (ports 51827 et 51828) n'a pas ce filtre : l'appairer, ce qui ferme
+  la porte aux autres, ou le désactiver
 - HTTP Basic Auth sans HTTPS : le mot de passe circule en clair sur le réseau
 - Essais de mot de passe ralentis (30 s au plus entre deux), jamais bloqués
 - Web UI : certains points d'injection HTML non échappés systématiquement

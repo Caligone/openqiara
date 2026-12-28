@@ -470,7 +470,9 @@ func adminAuth(store *config.Store, cache *authCache, next http.Handler) http.Ha
 				writeErr(w, http.StatusForbidden, "accès refusé hors du réseau de la maison : choisissez d'abord un mot de passe dans les réglages, depuis la maison")
 				return
 			}
-			if strings.HasPrefix(r.URL.Path, "/stream/") && !cfg.RemoteVideo {
+			// Starting the stream opens the shutter: not for nothing.
+			video := strings.HasPrefix(r.URL.Path, "/stream/") || r.URL.Path == "/api/v1/commands/stream/start"
+			if video && !cfg.RemoteVideo {
 				writeErr(w, http.StatusForbidden, "vidéo réservée au réseau de la maison ou à un VPN (réglage remote_video)")
 				return
 			}
