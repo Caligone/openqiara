@@ -1629,6 +1629,16 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "502": {
+            "description": "Mode `alarmo` : Home Assistant est injoignable et l'ordre n'est pas transmis, ou il ne répond pas et l'ordre a pu passer ou non. Le message d'erreur dit lequel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

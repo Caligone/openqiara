@@ -96,7 +96,9 @@ acceptée. Trois cas où l'écart est visible :
 - `POST /commands/alarm` renvoie un état *optimiste*. En mode `alarmo`, la
   vérité arrive quelques centaines de ms plus tard via MQTT et peut
   contredire la réponse. Pour l'état réel, lire `GET /api/v1/alarm` ou
-  s'abonner au flux SSE.
+  s'abonner au flux SSE. `502` si Home Assistant est injoignable (l'ordre
+  n'est pas transmis) ou ne répond pas (il a pu passer ou non) : le message
+  dit lequel.
 - `PUT /kpd/codes` persiste les codes ; ils partent au prochain réveil du
   clavier. Le `200` ne dit rien du clavier, seulement de la config.
 

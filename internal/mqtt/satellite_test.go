@@ -17,7 +17,7 @@ import (
 // entities with its first state, once.
 func TestSatellitePublishState(t *testing.T) {
 	c := &recordingClient{}
-	p := &HAPublisher{client: c, prefix: "openqiara", log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	p := &HAPublisher{synchronous: true, client: c, prefix: "openqiara", log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	open, human := true, false
 	s := camera.Sensor{ID: 30, Type: "CAM", Reachable: true, ShutterOpen: &open, Human: &human}
 	for range 2 {
@@ -42,7 +42,7 @@ func TestSatellitePublishState(t *testing.T) {
 // its sensor adds what it reads, once per reading.
 func TestMainCameraPublishesReadings(t *testing.T) {
 	c := &recordingClient{}
-	p := &HAPublisher{client: c, prefix: "openqiara", log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	p := &HAPublisher{synchronous: true, client: c, prefix: "openqiara", log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	s := camera.Sensor{ID: 31, Type: "CAM", Main: true, Reachable: true}
 	publish := func() {
 		t.Helper()

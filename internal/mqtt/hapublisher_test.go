@@ -309,7 +309,6 @@ func TestTemperatureEntityCreatedAtFirstReading(t *testing.T) {
 	p, c := newRecordingPublisher()
 	p.prefix = "openqiara"
 	s := camera.Sensor{ID: 20, Type: "PIR"}
-	p.sensors = []camera.Sensor{s}
 	tempTopic := "homeassistant/sensor/openqiara_20_temperature/config"
 	has := func(topic string) bool {
 		for _, m := range c.published {
@@ -333,7 +332,9 @@ func TestTemperatureEntityCreatedAtFirstReading(t *testing.T) {
 	_ = p.PublishState(context.Background(), s) // already known: no new discovery
 
 	c.published = nil
-	p.republishDiscovery(context.Background())
+	p.resendAll()
+	for p.sendNext() == nil {
+	}
 	if !has(tempTopic) {
 		t.Error("temperature entity not rediscovered on reconnect")
 	}
