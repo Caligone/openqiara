@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"time"
 
 	"github.com/hashicorp/mdns"
 )
@@ -23,6 +24,7 @@ import (
 // hostname "openqiara" so it resolves as `openqiara.local` on Bonjour /
 // Avahi.
 //
+// Waits for the camera to have an address: the Wi-Fi may come up after us.
 // Runs until ctx is cancelled. Safe to call in a goroutine. Co-exists
 // with the HomeKit publisher's own mDNS announcer in the same process.
 func Announce(ctx context.Context, port int, logger *slog.Logger) error {
@@ -30,9 +32,9 @@ func Announce(ctx context.Context, port int, logger *slog.Logger) error {
 		logger = slog.Default()
 	}
 
-	ips := collectIPs()
+	ips := waitIPs(ctx, collectIPs)
 	if len(ips) == 0 {
-		return fmt.Errorf("mdns: no usable IPv4 address")
+		return ctx.Err()
 	}
 
 	// Force "openqiara" as the hostname rather than os.Hostname() so the
@@ -72,6 +74,23 @@ func Announce(ctx context.Context, port int, logger *slog.Logger) error {
 	<-ctx.Done()
 	_ = srv.Shutdown()
 	return nil
+}
+
+// waitIPs asks collect every 2 s until it has addresses, or returns nil when
+// ctx is cancelled.
+func waitIPs(ctx context.Context, collect func() []net.IP) []net.IP {
+	tick := time.NewTicker(2 * time.Second)
+	defer tick.Stop()
+	for {
+		if ips := collect(); len(ips) > 0 {
+			return ips
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+		}
+	}
 }
 
 // collectIPs returns the IPv4 addresses to advertise. Prefers ssv0 (the
