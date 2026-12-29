@@ -424,6 +424,7 @@ func TestCameraIDNamespacesIDs(t *testing.T) {
 		{"iv topic", ivTopic, "homeassistant/binary_sensor/openqiara_garage_iv_human/config"},
 		{"iv unique_id", iv.UniqueID, "openqiara_garage_iv_human"},
 		{"alarm topic", alarmTopic(14), "homeassistant/alarm_control_panel/openqiara_garage_14/config"},
+		{"alarm topic, no keypad", alarmTopic(0), "homeassistant/alarm_control_panel/openqiara_garage_alarm/config"},
 		{"mqtt client", clientID(), "openqiara_garage"},
 	} {
 		if tc.got != tc.want {
@@ -443,7 +444,7 @@ func TestCameraIDNamespacesIDs(t *testing.T) {
 	}
 
 	pub, c = newRecordingPublisher()
-	_ = pub.PublishAlarmDiscovery(context.Background(), camera.Sensor{ID: 14, Type: "KPD"})
+	_ = pub.PublishAlarmDiscovery(context.Background(), 14)
 	var alarm alarmDiscoveryPayload
 	if err := json.Unmarshal([]byte(c.published[0].payload), &alarm); err != nil {
 		t.Fatal(err)

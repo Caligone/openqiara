@@ -94,8 +94,6 @@ type Server struct {
 	eraseMu sync.Mutex
 	eraseOn map[int]time.Time // satellites to erase the old recordings of, and when it was asked
 
-	cachedSensorCount int
-
 	hub      *sseHub
 	stopTick chan struct{}
 
@@ -382,27 +380,13 @@ func (s *Server) tickLoop() {
 }
 
 // buildStatus returns the current status payload for periodic SSE pushes.
-// IMPORTANT: this MUST NOT call cam.Sensors() or any other MCU call — it runs
-// every 5s on a ticker and would interfere with pairing/reinit dialogs on the
-// CTRL channel. The sensor count is cached via sensorCount()/setSensorCount().
 func (s *Server) buildStatus() map[string]any {
-	s.alarmMu.RLock()
-	count := s.cachedSensorCount
-	s.alarmMu.RUnlock()
 	return map[string]any{
 		"mqtt_connected": s.mqttOK != nil && s.mqttOK(),
-		"sensor_count":   count,
+		"sensor_count":   len(s.cam.CachedSensors()),
 		"uptime":         int(time.Since(s.startTime).Seconds()),
 		"version":        s.version,
 	}
-}
-
-// SetSensorCount updates the cached sensor count used by the tick loop.
-// Called from main.go after Sensors() returns successfully.
-func (s *Server) SetSensorCount(n int) {
-	s.alarmMu.Lock()
-	s.cachedSensorCount = n
-	s.alarmMu.Unlock()
 }
 
 // Shutdown gracefully stops the server.

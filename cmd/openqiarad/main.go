@@ -372,7 +372,6 @@ func main() {
 			webSrv.EnableDebugEndpoints()
 			logger.Warn("debug API endpoints enabled — DO NOT use in production")
 		}
-		webSrv.SetSensorCount(len(sensors))
 		if err := webSrv.Start(*webAddr); err != nil {
 			logger.Error("failed to start web server", "error", err)
 			os.Exit(1)

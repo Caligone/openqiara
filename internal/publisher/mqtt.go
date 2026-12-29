@@ -3,6 +3,7 @@ package publisher
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/caligone/openqiara/internal/camera"
@@ -19,8 +20,6 @@ type MQTTPublisher struct {
 	// alarm_control_panel entity for openqiara. Set to false when running
 	// in "alarmo" mode so Alarmo is the only alarm entity in HA.
 	PublishAlarmEntity bool
-
-	kpdID int // first KPD sensor ID (for alarm)
 }
 
 // NewMQTTPublisher creates a new MQTT publisher adapter.
@@ -50,46 +49,48 @@ func (m *MQTTPublisher) Start(ctx context.Context, sensors []camera.Sensor, cmds
 		return err
 	}
 
-	// Find KPD for alarm
-	for _, s := range sensors {
-		if s.Type == "KPD" {
-			m.kpdID = s.ID
+	// The alarm is the camera's, keypad or not. The first keypad only names
+	// the panel's discovery topic, as it always has: under another one, HA
+	// would drop the panel's name and room.
+	kpdID := 0
+	if i := slices.IndexFunc(sensors, func(s camera.Sensor) bool { return s.Type == "KPD" }); i >= 0 {
+		kpdID = sensors[i].ID
+	}
 
-			// Publish alarm discovery only in standalone mode. In alarmo mode
-			// we don't want a duplicate alarm_control_panel entity in HA.
-			if m.PublishAlarmEntity {
-				// No initial state here: a hardcoded "disarmed" made HA see a
-				// phantom disarm at every boot (#58). main publishes the real
-				// state after the alarm engine starts, and on every connect.
-				if err := m.pub.PublishAlarmDiscovery(ctx, s); err != nil {
-					m.log.Warn("alarm discovery failed", "error", err)
-				}
-			} else {
-				// Remove any stale discovery from a previous standalone run.
-				if err := m.pub.RemoveAlarmDiscovery(ctx, s.ID); err != nil {
-					m.log.Debug("alarm discovery removal failed", "error", err)
-				}
-			}
-
-			// Subscribe to alarm commands from HA
-			if cmds != nil && cmds.OnAlarmCommand != nil {
-				m.pub.SetupAlarmCommandHandler(s.ID, func(command string) {
-					var state string
-					switch command {
-					case "ARM_AWAY":
-						state = "armed_away"
-					case "ARM_NIGHT":
-						state = "armed_night"
-					case "DISARM":
-						state = "disarmed"
-					default:
-						return
-					}
-					cmds.OnAlarmCommand(state)
-				}, m.log)
-			}
-			break
+	// Publish alarm discovery only in standalone mode. In alarmo mode
+	// we don't want a duplicate alarm_control_panel entity in HA.
+	if m.PublishAlarmEntity {
+		// No initial state here: a hardcoded "disarmed" made HA see a
+		// phantom disarm at every boot (#58). main publishes the real
+		// state after the alarm engine starts, and on every connect.
+		if err := m.pub.PublishAlarmDiscovery(ctx, kpdID); err != nil {
+			m.log.Warn("alarm discovery failed", "error", err)
 		}
+	} else {
+		// Remove any stale discovery from a previous standalone run.
+		for _, id := range []int{0, kpdID} {
+			if err := m.pub.RemoveAlarmDiscovery(ctx, id); err != nil {
+				m.log.Debug("alarm discovery removal failed", "error", err)
+			}
+		}
+	}
+
+	// Subscribe to alarm commands from HA
+	if cmds != nil && cmds.OnAlarmCommand != nil {
+		m.pub.SetupAlarmCommandHandler(func(command string) {
+			var state string
+			switch command {
+			case "ARM_AWAY":
+				state = "armed_away"
+			case "ARM_NIGHT":
+				state = "armed_night"
+			case "DISARM":
+				state = "disarmed"
+			default:
+				return
+			}
+			cmds.OnAlarmCommand(state)
+		}, m.log)
 	}
 
 	// Subscribe to siren commands
@@ -108,10 +109,7 @@ func (m *MQTTPublisher) PublishSensorState(ctx context.Context, sensor camera.Se
 }
 
 func (m *MQTTPublisher) PublishAlarmState(ctx context.Context, state string) error {
-	if m.kpdID == 0 {
-		return nil
-	}
-	return m.pub.PublishAlarmState(ctx, m.kpdID, state)
+	return m.pub.PublishAlarmState(ctx, state)
 }
 
 func (m *MQTTPublisher) Close() error {
