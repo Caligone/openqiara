@@ -26,6 +26,11 @@ jobs:
         with:
           go-version: '1.26'
 
+      # As in ci.yml: a tag may sit on a commit CI has not passed, and the
+      # auto-update installs what is published.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libfdk-aac2
+      - run: go test -race -count=1 ./...
+
       # CGo for the AAC-ELD encoder (internal/aaceld): zig cross-compiles
       # against the camera's glibc 2.30.
       - uses: mlugg/setup-zig@v2
