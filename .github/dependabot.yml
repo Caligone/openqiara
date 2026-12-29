@@ -1,0 +1,29 @@
+# One pull request a month per ecosystem, not one per library: each one that
+# touches go.mod also builds the installer, on macOS runners that are short.
+# Security updates do not wait for it (repository settings).
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      go:
+        patterns: ["*"]
+    ignore:
+      # Replaced by our patched copy, third_party/hap.
+      - dependency-name: github.com/brutella/hap
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
