@@ -2,8 +2,10 @@ package publisher
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,11 +18,12 @@ import (
 	"github.com/brutella/hap/characteristic"
 
 	"github.com/caligone/openqiara/internal/camera"
+	"github.com/caligone/openqiara/internal/config"
 )
 
 // HomeKitConfig holds HomeKit bridge configuration.
 type HomeKitConfig struct {
-	Pin     string       `json:"pin"`              // Setup code, e.g. "00102003"
+	Pin     string       `json:"pin"`              // Setup code, 8 digits; "" for a random one
 	Name    string       `json:"name"`             // Bridge name, e.g. "OpenQiara"
 	DataDir string       `json:"data_dir"`         // Persistent storage path
 	Port    string       `json:"port"`             // Listen port, e.g. "" for default
@@ -98,13 +101,24 @@ func (p *HomeKitPublisher) Camera() *HomeKitCamera {
 	return p.camera
 }
 
+// NewPin draws a pairing code.
+func NewPin() string {
+	for {
+		n, _ := rand.Int(rand.Reader, big.NewInt(1e8)) // never fails (Go 1.24)
+		pin := fmt.Sprintf("%08d", n)
+		if !hap.InvalidPins[pin] && pin != config.PublicHomeKitPin {
+			return pin
+		}
+	}
+}
+
 // NewHomeKitPublisher creates a new HomeKit publisher.
 func NewHomeKitPublisher(cfg HomeKitConfig, logger *slog.Logger) *HomeKitPublisher {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	if cfg.Pin == "" {
-		cfg.Pin = "00102003"
+		cfg.Pin = NewPin() // hap would take a public one
 	}
 	if cfg.Name == "" {
 		cfg.Name = "OpenQiara"
@@ -414,7 +428,6 @@ func (p *HomeKitPublisher) buildAndServe(sensors []camera.Sensor) error {
 
 	p.log.Info("homekit bridge starting",
 		"name", p.cfg.Name,
-		"pin", p.cfg.Pin,
 		"accessories", len(accs),
 	)
 
@@ -536,6 +549,6 @@ func (p *HomeKitPublisher) startCamera() error {
 		p.camera.serveSnapshot(w, r)
 	})
 	go p.serve(p.rootCtx, server, "camera")
-	p.log.Info("homekit: standalone camera", "name", p.cfg.Camera.Name, "port", cameraPort, "pin", p.cfg.Pin)
+	p.log.Info("homekit: standalone camera", "name", p.cfg.Camera.Name, "port", cameraPort)
 	return nil
 }

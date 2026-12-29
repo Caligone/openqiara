@@ -2,9 +2,11 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/ota"
 )
 
 // handleUpdateCheck interroge l'API GitHub (cache 1h) et retourne les
@@ -69,7 +71,11 @@ func (s *Server) handleUpdateInstall(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.otaInstaller.Start(r.Context(), tag); err != nil {
-		writeErr(w, http.StatusConflict, err.Error())
+		code := http.StatusConflict
+		if errors.Is(err, ota.ErrBadTag) {
+			code = http.StatusBadRequest
+		}
+		writeErr(w, code, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusAccepted, s.otaInstaller.Status())

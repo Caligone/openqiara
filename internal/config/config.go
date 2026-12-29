@@ -207,6 +207,10 @@ type RTSPConfig struct {
 	Path string `json:"path,omitempty"`
 }
 
+// PublicHomeKitPin is the pairing code the documentation gave as an example,
+// and the default until rc.42: whoever came first could pair with it.
+const PublicHomeKitPin = "00102003"
+
 // HomeKitConfig holds HomeKit bridge settings.
 type HomeKitConfig struct {
 	Enabled bool                `json:"enabled"`

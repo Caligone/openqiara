@@ -105,7 +105,7 @@ func runSatellite(ctx context.Context, store *config.Store, webAddr string, logg
 			"uptime":  int(time.Since(started).Seconds()),
 		})
 	})
-	srv := &http.Server{Addr: webAddr, Handler: web.AdminAuth(store, mux), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: webAddr, Handler: web.Guard(store, logger, mux), ReadHeaderTimeout: 10 * time.Second, MaxHeaderBytes: web.MaxHeaderBytes}
 	go func() {
 		<-ctx.Done()
 		_ = srv.Close()
