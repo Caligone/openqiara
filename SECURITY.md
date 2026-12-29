@@ -11,6 +11,7 @@ Ce qui est considéré _hors périmètre_ aujourd'hui :
 - Exposition de la caméra sur Internet (port-forwarding, reverse proxy
   public, etc.). **Ne fais pas ça.** Les protections actuelles ne sont
   pas suffisantes pour un attaquant non-LAN.
+  De dehors, l'accès passe par un VPN : [`docs/remote.md`](docs/remote.md).
 - Attaque depuis un autre appareil malveillant déjà présent sur le même
   réseau Wi-Fi. La caméra accepte des commandes via MQTT, HomeKit et son
   API HTTP locale ; un attaquant LAN actif peut potentiellement piloter
@@ -46,8 +47,6 @@ listées ici pour référence :
   aussi celle du CGNAT, donc des voisins d'opérateur si un port est ouvert. Une
   box qui remplace l'adresse source sur une redirection de port fait passer
   tout Internet pour la maison
-- HomeKit (ports 51827 et 51828) n'a pas ce filtre : l'appairer, ce qui ferme
-  la porte aux autres, ou le désactiver
 - HTTP Basic Auth sans HTTPS : le mot de passe circule en clair sur le réseau
 - Essais de mot de passe ralentis (30 s au plus entre deux), jamais bloqués
 - Web UI : certains points d'injection HTML non échappés systématiquement

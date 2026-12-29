@@ -66,7 +66,7 @@ Voici les rugosités identifiées. Elles sont pour la plupart inhérentes au fai
 
 - **Sirène après remise sous tension physique.** Débrancher puis rebrancher le SRN peut le laisser `reachable=1` mais muet, ou complètement injoignable. Récupération : remise sous tension physique complète. Voir [`docs/sensors.md`](docs/sensors.md).
 
-- **Sécurité — état alpha.** Sans mot de passe (Réglages > Sécurité), tout appareil de ton réseau peut piloter l'alarme. Même avec, la page est en HTTP et les essais de mot de passe sont seulement ralentis. À considérer comme un LAN de confiance uniquement ; ne pas exposer la caméra sur Internet. Voir [`SECURITY.md`](SECURITY.md).
+- **Sécurité — état alpha.** Sans mot de passe (Réglages > Sécurité), tout appareil de ton réseau peut piloter l'alarme. Même avec, la page est en HTTP et les essais de mot de passe sont seulement ralentis. À considérer comme un LAN de confiance uniquement ; ne pas exposer la caméra sur Internet. De dehors, passer par un VPN : [`docs/remote.md`](docs/remote.md). Voir aussi [`SECURITY.md`](SECURITY.md).
 
 ## Installation
 
@@ -322,6 +322,7 @@ touch /data/satellite && sync && reboot
 
 - **Mises à jour** : un bandeau en haut de la web UI propose la nouvelle version, en un clic
 - **SSH** : `ssh root@openqiara.local`. Avec une clé RSA, ajoute `-o PubkeyAcceptedAlgorithms=+ssh-rsa` (ou passe en ed25519)
+- **Accéder à la caméra de dehors** : par un VPN, voir [`docs/remote.md`](docs/remote.md)
 - **Changer de WiFi, personnaliser le boot, récupérer une caméra** : [`docs/install.md`](docs/install.md)
 
 #### Problèmes courants
@@ -359,6 +360,7 @@ go test ./...
 ## Documentation
 
 - [`docs/install.md`](docs/install.md) — WiFi, boot personnalisé, récupération
+- [`docs/remote.md`](docs/remote.md) — accès à distance par un VPN
 - [`docs/architecture.md`](docs/architecture.md) — architecture interne de `openqiarad`
 - [`docs/sensors.md`](docs/sensors.md) — appairage et comportement par capteur
 - [`docs/kpd.md`](docs/kpd.md) — détails du protocole clavier (PIN, armement/désarmement, particularités)
