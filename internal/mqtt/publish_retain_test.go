@@ -124,7 +124,7 @@ func TestPublishAlarmStateStaysRetained(t *testing.T) {
 	p, c := newRecordingPublisher()
 	p.prefix = "openqiara"
 
-	if err := p.PublishAlarmState(context.Background(), 0, "armed_away"); err != nil {
+	if err := p.PublishAlarmState(context.Background(), "armed_away"); err != nil {
 		t.Fatalf("PublishAlarmState: %v", err)
 	}
 

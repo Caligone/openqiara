@@ -216,7 +216,7 @@ func TestLastStateSentAfterOutage(t *testing.T) {
 	b.stop()
 	waitFor(t, "disconnection", func() bool { return !p.IsConnected() })
 	for _, state := range []string{"arming", "armed_away", "triggered", "disarmed"} {
-		_ = p.PublishAlarmState(context.Background(), 0, state)
+		_ = p.PublishAlarmState(context.Background(), state)
 	}
 	comeBack(t, b, p)
 	if got := b.on("openqiara/alarm/state"); !slices.Equal(got, []string{"disarmed"}) {
@@ -233,7 +233,7 @@ func TestOutageChangesAreKept(t *testing.T) {
 	door, motion := camera.Sensor{ID: 2, Type: "DWS"}, camera.Sensor{ID: 3, Type: "PIR"}
 	p := connect(t, b, door, motion)
 	ctx := context.Background()
-	_ = p.PublishAlarmDiscovery(ctx, camera.Sensor{ID: 14, Type: "KPD"})
+	_ = p.PublishAlarmDiscovery(ctx, 14)
 	_ = p.PublishIVDiscovery(ctx)
 	_ = p.RemoveDiscovery(ctx, motion.ID)
 	door.Label = "Porte"
@@ -293,7 +293,7 @@ func TestCloseSendsTheRest(t *testing.T) {
 	t.Parallel()
 	b, p := connected(t)
 	for _, state := range []string{"triggered", "disarmed"} {
-		_ = p.PublishAlarmState(context.Background(), 0, state)
+		_ = p.PublishAlarmState(context.Background(), state)
 	}
 	_ = p.Close()
 	if got := b.on("openqiara/alarm/state"); !slices.Equal(got, []string{"triggered", "disarmed"}) {
@@ -325,7 +325,7 @@ func TestRetainedOrdersIgnored(t *testing.T) {
 	p.prefix = "openqiara"
 	var done []string
 	do := func(what string) { done = append(done, what) }
-	p.SetupAlarmCommandHandler(0, func(string) { do("alarm") }, p.log)
+	p.SetupAlarmCommandHandler(func(string) { do("alarm") }, p.log)
 	p.SetupSirenCommandHandler([]camera.Sensor{{ID: 14, Type: "SRN"}}, func(int, string) { do("siren") }, p.log)
 	p.SetupShutterCommandHandler(func(bool) { do("shutter") }, p.log)
 	p.SetupSatelliteShutterHandler(func(int, bool) { do("satellite") })
