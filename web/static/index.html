@@ -147,6 +147,10 @@
         <span class="card-title">Flux vidéo</span>
         <button class="btn btn-primary" id="stream-open">Démarrer</button>
       </div>
+      <div class="form-group" id="stream-camera-group" hidden>
+        <label for="stream-camera">Caméra</label>
+        <select id="stream-camera"></select>
+      </div>
       <div id="stream-info" style="display:none;margin-top:12px">
         <video id="stream-video" controls autoplay muted playsinline></video>
         <div style="margin-top:8px">
@@ -754,6 +758,26 @@ async function fetchCameraConfig() {
 document.querySelector('.tab[data-tab="config"]').addEventListener('click', fetchCameraConfig);
 
 // --- Video ---
+// Le choix n'apparaît qu'avec une caméra en plus.
+function renderStreamCameras(sensors) {
+  const cameras = sensors.filter(s => s.type === 'CAM').sort((a, b) => Boolean(b.main) - Boolean(a.main));
+  const select = document.getElementById('stream-camera');
+  const html = cameras.map(c => `<option value="${Number(c.id)}">${escapeHTML(sensorName(c))}</option>`).join('');
+  document.getElementById('stream-camera-group').hidden = cameras.length < 2;
+  if (select.dataset.html === html) return;
+  const chosen = select.value;
+  select.innerHTML = select.dataset.html = html;
+  if (cameras.some(c => String(c.id) === chosen)) select.value = chosen;
+}
+
+document.getElementById('stream-camera').addEventListener('change', () => {
+  const btn = document.getElementById('stream-open');
+  const playing = document.getElementById('stream-info').style.display !== 'none';
+  btn.disabled = false;
+  btn.textContent = 'Démarrer';
+  if (playing) btn.click();
+});
+
 document.getElementById('stream-open').addEventListener('click', async () => {
   const msg = document.getElementById('stream-msg');
   const btn = document.getElementById('stream-open');
@@ -761,7 +785,11 @@ document.getElementById('stream-open').addEventListener('click', async () => {
   msg.textContent = 'Activation du flux...';
   btn.disabled = true;
   try {
-    const r = await fetch(V1 + '/commands/stream/start', {method: 'POST'});
+    const camera = Number(document.getElementById('stream-camera').value);
+    const r = await fetch(V1 + '/commands/stream/start', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(camera ? {sensor_id: camera} : {})
+    });
     const d = await r.json();
     if (d.error) throw new Error(d.error);
 
@@ -771,12 +799,17 @@ document.getElementById('stream-open').addEventListener('click', async () => {
     msg.textContent = '';
 
     const video = document.getElementById('stream-video');
-    if (video.canPlayType('application/vnd.apple.mpegurl') && navigator.userAgent.includes('Safari') && !navigator.userAgent.includes('Chrome')) {
-      video.src = hlsUrl;
-    } else {
+    const unplayable = () => {
       video.style.display = 'none';
       msg.className = 'msg info';
-      msg.innerHTML = 'Le flux H.265 nécessite <b>Safari</b> ou <b>VLC</b>. Copiez le lien ci-dessous et ouvrez-le dans VLC (Fichier → Ouvrir un flux réseau).';
+      msg.innerHTML = 'Ce navigateur ne lit pas la vidéo : utilisez <b>Safari</b>, <b>Chrome</b> ou <b>VLC</b>. Copiez le lien ci-dessous et ouvrez-le dans VLC (Fichier → Ouvrir un flux réseau).';
+    };
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.style.display = '';
+      video.onerror = unplayable;
+      video.src = hlsUrl;
+    } else {
+      unplayable();
     }
     btn.textContent = 'Flux actif';
   } catch (e) {
@@ -1403,6 +1436,7 @@ function renderSensors(sensors) {
   const focusedId = active.closest('.sensor')?.dataset.id;
   const focusedAction = active.dataset.action;
   window.lastSensors = sensors || [];
+  renderStreamCameras(window.lastSensors);
   renderSensorAlerts(window.lastSensors);
   if (window.lastAlarm?.triggered_by) applyAlarmSnapshot(window.lastAlarm); // le nom du capteur est connu
   if (!sensors?.length) {

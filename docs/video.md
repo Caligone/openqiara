@@ -29,6 +29,7 @@ POST http://<camera>/api/v1/commands/stream/start
 |-----|---------|
 | `http://<camera>/stream/HLS_TEST.m3u8` | 1080p + son |
 | `http://<camera>/stream/720p/HLS_TEST.m3u8` | le même flux (URL historique de `hls`, gardée) |
+| `http://<camera>/stream/camera/<id>/HLS_TEST.m3u8` | une caméra en plus, transmise par la principale |
 
 ## Segments
 

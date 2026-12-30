@@ -7,9 +7,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
 	"github.com/caligone/openqiara/internal/satellite"
 )
@@ -90,4 +95,62 @@ func (s *Server) satelliteKeys() (keys []satellite.Key) {
 		}
 	}
 	return keys
+}
+
+func (s *Server) isMainCamera(id int) bool {
+	return slices.ContainsFunc(s.cam.CachedSensors(), func(c camera.Sensor) bool { return c.ID == id && c.Main })
+}
+
+// satelliteAddr is where satellite camera id is on the network, "" while it
+// is not heard. ok is false for any other sensor.
+func (s *Server) satelliteAddr(id int) (host string, ok bool) {
+	for _, c := range s.cam.CachedSensors() {
+		if c.ID == id && c.Type == "CAM" && !c.Main {
+			return c.Host, true
+		}
+	}
+	return "", false
+}
+
+func (s *Server) startSatelliteStream(w http.ResponseWriter, r *http.Request, id int) {
+	host, ok := s.satelliteAddr(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "aucune caméra avec cet identifiant")
+		return
+	}
+	if host == "" {
+		writeErr(w, http.StatusConflict, "cette caméra n'est pas sur le réseau")
+		return
+	}
+	if err := s.cam.SetSatelliteShutter(r.Context(), id, true); err != nil {
+		s.log.Warn("satellite's shutter open failed (continuing)", "id", id, "error", err)
+	}
+	base := fmt.Sprintf("/stream/camera/%d/HLS_TEST.m3u8", id)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "hls": base, "720": base})
+}
+
+// satelliteStreams waits for a satellite's first image, 10 s at most there.
+var satelliteStreams = &http.Transport{ResponseHeaderTimeout: 15 * time.Second, IdleConnTimeout: 30 * time.Second}
+
+// handleSatelliteStream passes on a satellite's video, so that a page, or a
+// phone let in from outside, only has to reach this camera. The satellite
+// checks the admin password again: it is the same.
+func (s *Server) handleSatelliteStream(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	host, ok := s.satelliteAddr(id)
+	if !ok || host == "" {
+		writeErr(w, http.StatusNotFound, "cette caméra n'est pas sur le réseau")
+		return
+	}
+	(&httputil.ReverseProxy{
+		Transport: satelliteStreams,
+		Rewrite: func(p *httputil.ProxyRequest) {
+			p.Out.URL = &url.URL{Scheme: "http", Host: host, Path: "/stream/" + r.PathValue("file"), RawQuery: p.In.URL.RawQuery}
+			p.Out.Host = ""
+		},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			s.log.Debug("satellite's stream", "id", id, "error", err)
+			writeErr(w, http.StatusBadGateway, "cette caméra ne répond pas")
+		},
+	}).ServeHTTP(w, r)
 }

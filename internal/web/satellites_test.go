@@ -87,3 +87,62 @@ func TestSatelliteShutter(t *testing.T) {
 		}
 	}
 }
+
+// TestSatelliteStream: the hub passes on a satellite's video, and only that.
+func TestSatelliteStream(t *testing.T) {
+	var asked []string
+	sat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, _ := r.BasicAuth()
+		asked = append(asked, r.Host+" "+r.URL.Path+" "+user+":"+pass)
+		_, _ = w.Write([]byte("#EXTM3U"))
+	}))
+	host := strings.TrimPrefix(sat.URL, "http://")
+	h := newTestServer(t, []camera.Sensor{{ID: 23, Type: "DWS"}, {ID: 30, Type: "CAM", Host: host}, {ID: 31, Type: "CAM", Main: true}, {ID: 32, Type: "CAM"}})
+	call := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.SetBasicAuth("admin", "secret")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	for body, want := range map[string]struct {
+		code int
+		hls  string
+	}{
+		``:                 {200, "/stream/HLS_TEST.m3u8"},
+		`{"sensor_id":31}`: {200, "/stream/HLS_TEST.m3u8"},
+		`{"sensor_id":30}`: {200, "/stream/camera/30/HLS_TEST.m3u8"},
+		`{"sensor_id":32}`: {409, ""}, // not heard yet
+		`{"sensor_id":23}`: {404, ""},
+		`{`:                {400, ""},
+	} {
+		rec := call("POST", "/api/v1/commands/stream/start", body)
+		var got struct{ HLS string }
+		_ = json.Unmarshal(rec.Body.Bytes(), &got)
+		if rec.Code != want.code || got.HLS != want.hls {
+			t.Errorf("start %s: %d %q, want %+v", body, rec.Code, got.HLS, want)
+		}
+	}
+	if rec := call("GET", "/stream/camera/30/HLS_TEST.m3u8", ""); rec.Code != 200 || rec.Body.String() != "#EXTM3U" {
+		t.Errorf("playlist: %d %s", rec.Code, rec.Body)
+	}
+	if want := host + " /stream/HLS_TEST.m3u8 admin:secret"; len(asked) != 1 || asked[0] != want {
+		t.Errorf("the satellite was asked %q, want %q", asked, want)
+	}
+	for _, path := range []string{"/stream/camera/23/x.ts", "/stream/camera/32/x.ts", "/stream/camera/x/x.ts"} {
+		if rec := call("GET", path, ""); rec.Code != 404 {
+			t.Errorf("%s = %d", path, rec.Code)
+		}
+	}
+	// Only its /stream/: no path leads elsewhere on it.
+	call("GET", "/stream/camera/30/..%2Fapi%2Fv1%2Fstatus", "")
+	for _, a := range asked {
+		if !strings.Contains(a, " /stream/") {
+			t.Errorf("the satellite was asked %q", a)
+		}
+	}
+	sat.Close()
+	if rec := call("GET", "/stream/camera/30/HLS_TEST.m3u8", ""); rec.Code != http.StatusBadGateway {
+		t.Errorf("satellite off: %d", rec.Code)
+	}
+}

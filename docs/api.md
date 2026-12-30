@@ -319,7 +319,7 @@ l'essai.
 | `POST` | `/api/v1/commands/shutter` | `{open, sensor_id?}` | ouvre/ferme le cache objectif ; `sensor_id` : la caméra visée, la principale sans lui |
 | `POST` | `/api/v1/commands/siren/test` | — | son de test discret (sirène désarmée) |
 | `POST` | `/api/v1/commands/siren/alarm_test` | — | son de test à pleine puissance, 63 s au plus (sirène désarmée) |
-| `POST` | `/api/v1/commands/stream/start` | — | ouvre le cache **et** relance HLS |
+| `POST` | `/api/v1/commands/stream/start` | `{sensor_id?}` | ouvre le cache **et** relance HLS. `sensor_id` : celui d'une caméra, la principale sans lui |
 | `POST` | `/api/v1/commands/update/install` | `{tag?}` | `202 Accepted`, suivre `/update/status` |
 
 `404` si aucune sirène n'est appairée. `409` si une installation OTA est

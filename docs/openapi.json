@@ -1902,6 +1902,16 @@
               }
             }
           },
+          "400": {
+            "description": "JSON malformé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
@@ -1918,12 +1928,38 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "description": "Cette caméra en plus n'est pas sur le réseau.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Le pipeline vidéo n'a pas démarré.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sensor_id": {
+                    "type": "integer",
+                    "description": "`id` d'une caméra. Sans lui, la principale."
+                  }
                 }
               }
             }
@@ -2388,6 +2424,63 @@
           },
           "404": {
             "description": "Fichier absent ou extension non servie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stream/camera/{id}/{file}": {
+      "get": {
+        "tags": [
+          "Événements"
+        ],
+        "summary": "Récupérer un segment vidéo d'une caméra en plus",
+        "operationId": "getHLSCameraFile",
+        "description": "La caméra principale transmet la vidéo d'une caméra en plus : il suffit d'atteindre la principale.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "`id` de la caméra dans `/api/v1/sensors`."
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Playlist ou segment."
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Pas une caméra en plus, ou pas sur le réseau.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "La caméra en plus ne répond pas.",
             "content": {
               "application/json": {
                 "schema": {
