@@ -94,7 +94,7 @@ type Server struct {
 	eraseMu sync.Mutex
 	eraseOn map[int]time.Time // satellites to erase the old recordings of, and when it was asked
 
-	cachedSensorCount int
+	challenges satellite.Challenges // the satellites'
 
 	hub      *sseHub
 	stopTick chan struct{}
@@ -210,6 +210,8 @@ func (s *Server) Start(addr string) error {
 		Addr:        addr,
 		Handler:     s.handler(mux),
 		ReadTimeout: 10 * time.Second,
+		// 1 MB by default, held by each connection, password or not.
+		MaxHeaderBytes: MaxHeaderBytes,
 		// No WriteTimeout: SSE connections stay open indefinitely.
 		// Regular handlers have their own deadlines via context if needed.
 	}
@@ -382,27 +384,13 @@ func (s *Server) tickLoop() {
 }
 
 // buildStatus returns the current status payload for periodic SSE pushes.
-// IMPORTANT: this MUST NOT call cam.Sensors() or any other MCU call — it runs
-// every 5s on a ticker and would interfere with pairing/reinit dialogs on the
-// CTRL channel. The sensor count is cached via sensorCount()/setSensorCount().
 func (s *Server) buildStatus() map[string]any {
-	s.alarmMu.RLock()
-	count := s.cachedSensorCount
-	s.alarmMu.RUnlock()
 	return map[string]any{
 		"mqtt_connected": s.mqttOK != nil && s.mqttOK(),
-		"sensor_count":   count,
+		"sensor_count":   len(s.cam.CachedSensors()),
 		"uptime":         int(time.Since(s.startTime).Seconds()),
 		"version":        s.version,
 	}
-}
-
-// SetSensorCount updates the cached sensor count used by the tick loop.
-// Called from main.go after Sensors() returns successfully.
-func (s *Server) SetSensorCount(n int) {
-	s.alarmMu.Lock()
-	s.cachedSensorCount = n
-	s.alarmMu.Unlock()
 }
 
 // Shutdown gracefully stops the server.
@@ -425,7 +413,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 
 // handler is the chain every request goes through before the routes.
 func (s *Server) handler(mux http.Handler) http.Handler {
-	return s.guardFrames(s.blockOtherSites(s.basicAuth(mux)))
+	return guard(s.store, s.log, s.basicAuth(mux))
 }
 
 // maxBodyBytes bounds a request body: the largest legitimate one (a
@@ -433,6 +421,9 @@ func (s *Server) handler(mux http.Handler) http.Handler {
 // no swap. Past the limit the JSON decoder fails and the handler answers
 // 400. No route receives an upload: the OTA binary is fetched by the daemon.
 const maxBodyBytes = 64 << 10
+
+// MaxHeaderBytes bounds a request's headers, on every server of the camera.
+const MaxHeaderBytes = 16 << 10
 
 func (s *Server) limitBody(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -460,13 +451,18 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 // atHome is replaced in tests.
 var atHome = homenet.Contains
 
-// AdminAuth asks for the admin password of store's config, if there is one,
-// and keeps to the home network what has none, and the video: a satellite
-// camera guards its video as its hub does.
-func AdminAuth(store *config.Store, next http.Handler) http.Handler {
-	return adminAuth(store, &authCache{}, next)
+// Guard protects a satellite camera's server as its hub's is: other sites and
+// their frames kept out, and adminAuth.
+func Guard(store *config.Store, log *slog.Logger, next http.Handler) http.Handler {
+	return guard(store, log, adminAuth(store, &authCache{}, next))
 }
 
+func guard(store *config.Store, log *slog.Logger, next http.Handler) http.Handler {
+	return guardFrames(store, blockOtherSites(store, log, next))
+}
+
+// adminAuth asks for the admin password of store's config, if there is one,
+// and keeps to the home network what has none, and the video.
 func adminAuth(store *config.Store, cache *authCache, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cfg := store.Get()
@@ -1117,6 +1113,10 @@ func (s *Server) handleUpdateHomeKit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if body.Enabled && body.Pin == "" && s.store.Get().HomeKit.Pin == "" {
+		writeErr(w, http.StatusBadRequest, "choisissez un code d'appairage HomeKit : 8 chiffres")
+		return
+	}
 
 	err := s.store.Update(func(cfg *config.Config) {
 		cfg.HomeKit.Enabled = body.Enabled
@@ -1186,8 +1186,7 @@ func validateBrokerURL(broker string) error {
 }
 
 // validateHomeKitPin vérifie le setup code HomeKit : exactement 8 chiffres.
-// Vide = inchangé (le handler ne réécrit pas un Pin vide) et le défaut
-// 00102003 est appliqué plus bas par le publisher. Apple interdit quelques
+// Vide = inchangé (le handler ne réécrit pas un Pin vide). Apple interdit quelques
 // codes triviaux — les accepter produirait un accessoire qu'iOS refuse
 // d'appairer, donc autant le dire ici.
 func validateHomeKitPin(pin string) error {
@@ -1209,6 +1208,8 @@ func validateHomeKitPin(pin string) error {
 		"55555555", "66666666", "77777777", "88888888", "99999999",
 		"12345678", "87654321":
 		return fmt.Errorf("pin HomeKit interdit par Apple (code trivial)")
+	case config.PublicHomeKitPin:
+		return fmt.Errorf("pin HomeKit refusé : c'est l'exemple de la documentation, tout le monde le connaît")
 	}
 	return nil
 }

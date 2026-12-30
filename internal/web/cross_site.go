@@ -1,10 +1,13 @@
 package web
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/caligone/openqiara/internal/config"
 )
 
 // blockOtherSites keeps the websites a user has open in their browser from
@@ -19,15 +22,15 @@ import (
 //     the camera's IP (DNS rebinding) and pass for the camera's page. With a
 //     password, that site has no credentials to send, and a reverse proxy
 //     under its own domain keeps working.
-func (s *Server) blockOtherSites(next http.Handler) http.Handler {
+func blockOtherSites(store *config.Store, log *slog.Logger, next http.Handler) http.Handler {
 	crossOrigin := http.NewCrossOriginProtection()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if err := crossOrigin.Check(r); err != nil {
-			s.log.Warn("order from another site refused", "path", r.URL.Path)
+			log.Warn("order from another site refused", "path", r.URL.Path)
 			writeErr(w, http.StatusForbidden, "ordre refusé : il vient d'un autre site que la page de la caméra")
 			return
 		}
-		if !s.store.Get().Admin.AuthEnabled() && !fromCamera(r) && !homeName(r.Host) {
+		if !store.Get().Admin.AuthEnabled() && !fromCamera(r) && !homeName(r.Host) {
 			writeErr(w, http.StatusForbidden, "adresse refusée : ouvrez http://openqiara.local ou l'adresse IP de la caméra, ou choisissez d'abord un mot de passe dans les réglages")
 			return
 		}
@@ -38,9 +41,9 @@ func (s *Server) blockOtherSites(next http.Handler) http.Handler {
 // guardFrames keeps other pages from showing this one in a frame: a trap page
 // could have the user click "disarm" unseen, and the order would come from
 // the camera's own page.
-func (s *Server) guardFrames(next http.Handler) http.Handler {
+func guardFrames(store *config.Store, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.store.Get().Web.AllowFraming {
+		if !store.Get().Web.AllowFraming {
 			w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
 		}
 		next.ServeHTTP(w, r)

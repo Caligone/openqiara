@@ -13,6 +13,10 @@ import (
 	"golang.org/x/crypto/chacha20poly1305"
 )
 
+// On macOS, ":0" may give a port another program already holds on 127.0.0.1,
+// and the test would talk to that program.
+func init() { listenAddr = "127.0.0.1:0" }
+
 // controller plays iOS's side of a data stream.
 type controller struct {
 	t           *testing.T

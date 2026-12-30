@@ -2,6 +2,7 @@ package alarm
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -58,6 +59,16 @@ func (r *rig) alarmIs(s State) func() bool {
 
 func (r *rig) sirenIs(s SirenState) func() bool { return func() bool { return r.sim.now() == s } }
 
+// sirenWas tells whether the siren took s: a delay lasts 40 ms, which a busy
+// machine may sleep through.
+func (r *rig) sirenWas(s SirenState) func() bool {
+	return func() bool {
+		r.sim.mu.Lock()
+		defer r.sim.mu.Unlock()
+		return slices.Contains(r.sim.past, s)
+	}
+}
+
 func newStandalone(t *testing.T) *rig {
 	return newRig(t, newSimSiren(simSensors), true, filepath.Join(t.TempDir(), "alarm.json"))
 }
@@ -68,12 +79,12 @@ func newStandalone(t *testing.T) *rig {
 func TestScenarioKeypadCycle(t *testing.T) {
 	r := newStandalone(t)
 	r.engine.HandleCommand("arm_away", SourceLocal)
-	eventually(t, "siren in its exit delay", r.sirenIs(SirenExitDelay))
+	eventually(t, "siren in its exit delay", r.sirenWas(SirenExitDelay))
 	eventually(t, "armed", r.alarmIs(StateArmedAway))
 	eventually(t, "siren armed", r.sirenIs(SirenArmed))
 
 	r.sensor(23)
-	eventually(t, "siren in its entry delay", r.sirenIs(SirenEntryDelay))
+	eventually(t, "siren in its entry delay", r.sirenWas(SirenEntryDelay))
 	eventually(t, "set off", r.alarmIs(StateTriggered))
 	eventually(t, "siren alert over", r.sirenIs(SirenAlertOver))
 
@@ -97,7 +108,7 @@ func TestScenarioNightMode(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 	r.sim.set(func(s *simSiren) { s.mute = true })
 	r.sim.sensorFrame(17)
-	eventually(t, "siren hears the motion sensor in away mode", r.sirenIs(SirenEntryDelay))
+	eventually(t, "siren hears the motion sensor in away mode", r.sirenWas(SirenEntryDelay))
 }
 
 // TestScenarioInstantWindow: an instant sensor sets everything off at once.
@@ -197,11 +208,11 @@ func TestScenarioAlarmoMirror(t *testing.T) {
 	r := newRig(t, sim, false, "")
 	r.driver.Disarm()
 	r.driver.Arm(false, true) // arming
-	eventually(t, "siren in its exit delay", r.sirenIs(SirenExitDelay))
+	eventually(t, "siren in its exit delay", r.sirenWas(SirenExitDelay))
 	r.driver.Arm(false, false) // armed_away
 	eventually(t, "siren armed", r.sirenIs(SirenArmed))
 	r.driver.EntryDelay() // pending
-	eventually(t, "siren in its entry delay", r.sirenIs(SirenEntryDelay))
+	eventually(t, "siren in its entry delay", r.sirenWas(SirenEntryDelay))
 	r.driver.Alert() // triggered
 	eventually(t, "siren alert", r.sirenIs(SirenAlert))
 	r.driver.Disarm()

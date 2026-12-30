@@ -16,7 +16,7 @@ func TestSubscriptionsResentOnEveryConnect(t *testing.T) {
 	p.prefix = "openqiara"
 	c.closed = true // broker unreachable at boot
 
-	p.SetupAlarmCommandHandler(0, nil, p.log)
+	p.SetupAlarmCommandHandler(nil, p.log)
 	p.SetupSirenCommandHandler([]camera.Sensor{{ID: 14, Type: "SRN"}}, nil, p.log)
 	p.SetupShutterCommandHandler(func(bool) {}, p.log)
 	p.Subscribe("alarmo/state", func(string, []byte) {})

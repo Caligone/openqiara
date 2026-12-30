@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -34,6 +35,8 @@ type announcer struct {
 	links   <-chan satellite.Link
 	client  *http.Client
 	restart func() // ends openqiarad, which boot.sh's loop starts again
+
+	challenge string // the hub's, for the next announce
 
 	human, pet atomic.Bool
 	air        atomic.Pointer[airquality.Air]
@@ -129,22 +132,15 @@ func (a *announcer) announce(ctx context.Context, l satellite.Link) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+l.Hub.String()+satellite.AnnouncePath, bytes.NewReader(body))
+	answer, err := a.exchange(ctx, l, body)
+	if errors.Is(err, errChallenge) { // one of the two has restarted
+		answer, err = a.exchange(ctx, l, body)
+	}
 	if err != nil {
 		return err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+l.Key.String())
-	resp, err := a.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("the hub answered %s", resp.Status)
 	}
 	var s satellite.Settings
-	if err := json.NewDecoder(resp.Body).Decode(&s); err != nil {
+	if err := json.Unmarshal(answer, &s); err != nil {
 		return err
 	}
 	a.mayReboot.Store(s.MayReboot)
@@ -159,6 +155,41 @@ func (a *announcer) announce(ctx context.Context, l satellite.Link) error {
 		}()
 	}
 	return a.apply(s)
+}
+
+// errChallenge: the hub wants another challenge answered, now in a.challenge.
+var errChallenge = errors.New("the hub refused the announce")
+
+// exchange sends an announce and returns the answer, once sure it is the
+// hub's: whoever took its address on the network gets nothing from here.
+func (a *announcer) exchange(ctx context.Context, l satellite.Link, body []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+l.Hub.String()+satellite.AnnouncePath, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	e, authorization := satellite.NewExchange(l.Key, a.challenge, body)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", authorization)
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	a.challenge = resp.Header.Get(satellite.ChallengeHeader)
+	if resp.StatusCode == http.StatusUnauthorized && a.challenge != "" {
+		return nil, errChallenge
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("the hub answered %s", resp.Status)
+	}
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	if err != nil {
+		return nil, err
+	}
+	if !e.FromHub(resp.Header.Get(satellite.ProofHeader), answer) {
+		return nil, errors.New("the answer is not the hub's, or it runs v0.1.0-rc.42 or older")
+	}
+	return answer, nil
 }
 
 // follow installs the hub's release. Downloading it does not wait for the

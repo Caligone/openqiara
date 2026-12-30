@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,18 +18,65 @@ import (
 	"github.com/caligone/openqiara/internal/satellite"
 )
 
+// fakeHub answers announces signed with key as a hub does.
+func fakeHub(t *testing.T, key satellite.Key, settings func() satellite.Settings) *httptest.Server {
+	t.Helper()
+	var challenges satellite.Challenges
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		e, challenge, ok := challenges.Check([]satellite.Key{key}, r.Header.Get("Authorization"), body)
+		w.Header().Set(satellite.ChallengeHeader, challenge)
+		if r.URL.Path != satellite.AnnouncePath || !ok {
+			http.Error(w, "", http.StatusUnauthorized)
+			return
+		}
+		answer, _ := json.Marshal(settings())
+		w.Header().Set(satellite.ProofHeader, e.Prove(answer))
+		_, _ = w.Write(answer)
+	}))
+	t.Cleanup(hub.Close)
+	return hub
+}
+
+// TestAnnouncerImpostor: whoever took the hub's address learns no key and
+// changes nothing.
+func TestAnnouncerImpostor(t *testing.T) {
+	key := satellite.Key{1, 2, 3}
+	var heard string
+	answer, _ := json.Marshal(satellite.Settings{Name: "x", HomeKitEnabled: true, HomeKitPin: "11122333", Release: "v9", EraseRecordings: true})
+	for name, proof := range map[string]string{"no proof": "", "a wrong one": func() string {
+		e, _ := satellite.NewExchange(satellite.Key{9}, "", nil)
+		return e.Prove(answer)
+	}()} {
+		impostor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			heard += r.Header.Get("Authorization")
+			w.Header().Set(satellite.ProofHeader, proof)
+			_, _ = w.Write(answer)
+		}))
+		defer impostor.Close()
+		a := &announcer{store: config.NewStore(filepath.Join(t.TempDir(), "config.json")), log: slog.New(slog.DiscardHandler),
+			client: impostor.Client(), restart: func() { t.Error("restarted") },
+			install: func(string) error { t.Error("installed"); return nil }, erase: func() error { t.Error("erased"); return nil }}
+		before := a.store.Get().HomeKit
+		if err := a.announce(context.Background(), satellite.Link{Hub: netip.MustParseAddrPort(impostor.Listener.Addr().String()), Key: key}); err == nil {
+			t.Errorf("%s: answer accepted", name)
+		}
+		if a.store.Get().HomeKit != before {
+			t.Errorf("%s: settings applied", name)
+		}
+	}
+	if heard == "" || strings.Contains(heard, key.String()) {
+		t.Errorf("the impostor heard %q", heard)
+	}
+}
+
 // TestAnnouncer: a link received over the radio is kept, the hub hears from
 // the satellite, whose settings follow and restart it once.
 func TestAnnouncer(t *testing.T) {
 	key := satellite.Key{1, 2, 3}
-	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != satellite.AnnouncePath || r.Header.Get("Authorization") != "Bearer "+key.String() {
-			http.Error(w, "", http.StatusUnauthorized)
-			return
-		}
-		_ = json.NewEncoder(w).Encode(satellite.Settings{Name: "Garage", HomeKitEnabled: true, HomeKitPin: "11122333"})
-	}))
-	defer hub.Close()
+	hub := fakeHub(t, key, func() satellite.Settings {
+		return satellite.Settings{Name: "Garage", HomeKitEnabled: true, HomeKitPin: "11122333"}
+	})
 	dir := t.TempDir()
 	links := make(chan satellite.Link, 1)
 	restarted := make(chan struct{}, 2)
@@ -116,10 +164,7 @@ func TestAnnouncerFollow(t *testing.T) {
 func TestAnnouncerErasesRecordings(t *testing.T) {
 	erased := make(chan struct{}, 5)
 	ask := false
-	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(satellite.Settings{EraseRecordings: ask})
-	}))
-	defer hub.Close()
+	hub := fakeHub(t, satellite.Key{}, func() satellite.Settings { return satellite.Settings{EraseRecordings: ask} })
 	a := &announcer{store: config.NewStore(filepath.Join(t.TempDir(), "config.json")), log: slog.New(slog.DiscardHandler),
 		client: hub.Client(), restart: func() {}, erase: func() error { erased <- struct{}{}; return nil }}
 	link := satellite.Link{Hub: netip.MustParseAddrPort(hub.Listener.Addr().String())}

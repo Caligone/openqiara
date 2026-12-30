@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -182,7 +183,13 @@ func (in *Installer) Status() InstallStatus {
 // La goroutine d'install écrit dans `in.status` au fil des étapes ;
 // l'appelant (le handler HTTP) sort immédiatement avec 202 Accepted
 // et l'UI poll /api/update/status pour suivre.
+//
+// ErrBadTag si le tag n'a pas la forme d'une version : il entre dans l'URL de
+// téléchargement.
 func (in *Installer) Start(ctx context.Context, tagName string) error {
+	if !tagForm.MatchString(tagName) {
+		return ErrBadTag
+	}
 	in.mu.Lock()
 	if in.running {
 		in.mu.Unlock()
@@ -211,6 +218,12 @@ func (in *Installer) Start(ctx context.Context, tagName string) error {
 	go in.run(context.Background(), tagName)
 	return nil
 }
+
+// tagForm est la forme d'un tag de release : v0.1.0-rc.41.
+var tagForm = regexp.MustCompile(`^v[0-9][0-9A-Za-z.-]*$`)
+
+// ErrBadTag est retournée par Start quand le tag n'est pas une version.
+var ErrBadTag = errors.New("nom de version invalide")
 
 // ErrAlreadyRunning est retournée par Start quand une install tourne.
 var ErrAlreadyRunning = errors.New("install already running")

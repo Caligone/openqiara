@@ -113,9 +113,17 @@ func encodeBytes(b, v []byte, inline, long byte) []byte {
 type decoder struct {
 	b       []byte
 	tracked []any
+	depth   int // arrays and dictionaries being read
 }
 
-var errShort = errors.New("hds: message truncated")
+// maxDepth is well above what a controller nests. Without it, a message of
+// one array in another takes hundreds of megabytes of stack.
+const maxDepth = 16
+
+var (
+	errShort = errors.New("hds: message truncated")
+	errDeep  = errors.New("hds: message nested too deep")
+)
 
 func (d *decoder) take(n int) ([]byte, error) {
 	if n < 0 || len(d.b) < n {
@@ -137,6 +145,13 @@ func (d *decoder) value() (any, error) {
 		return nil, err
 	}
 	tag := t[0]
+	if tag >= 0xd0 {
+		if d.depth == maxDepth {
+			return nil, errDeep
+		}
+		d.depth++
+		defer func() { d.depth-- }()
+	}
 	switch {
 	case tag == 0x01:
 		return d.track(true), nil

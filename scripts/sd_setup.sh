@@ -185,6 +185,14 @@ fi
 echo "Fixing device permissions (requires sudo)..."
 sudo chmod 666 /dev/${DISK}s*
 
+# Three partitions are not enough to tell: the next steps erase one of them.
+# Only the camera's system has this file.
+if [ -z "$($DEBUGFS -R "cat /etc/init.d/rcS.real" "$PART_ROOTFS" 2>/dev/null)" ]; then
+    echo "ERROR: /dev/$DISK is not a Qiara camera SD card (no rcS.real on its first partition)"
+    echo "Nothing was written."
+    exit 1
+fi
+
 # --- Step 1: Patch rootfs (partition 1) ---
 echo ""
 echo "[1/3] Patching rootfs — rcS.real (ext4 journal + OpenQiara autostart)..."

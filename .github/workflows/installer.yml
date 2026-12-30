@@ -31,6 +31,9 @@ on:
       - 'go.mod'
       - 'go.sum'
 
+permissions:
+  contents: read
+
 jobs:
   # The installer's window (WebKit, cgo) builds on a Mac only.
   installer-macos:

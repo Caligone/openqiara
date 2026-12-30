@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -103,7 +104,7 @@ func (d *DataSend) Serve(c *Conn) {
 			}
 		case h["protocol"] == protocolDataSend && (h["event"] == "close" || h["event"] == "ack"):
 			d.log.Info("hksv: recording "+h["event"].(string), "stream", m["streamId"], "reason", m["reason"], "endOfStream", m["endOfStream"])
-			if cur != nil && m["streamId"] == cur.id {
+			if cur != nil && reflect.DeepEqual(m["streamId"], cur.id) { // == panics on bytes
 				cur.end()
 				cur.cancel()
 			}

@@ -106,6 +106,10 @@ func NewServer(store Store, a *accessory.A, as ...*accessory.A) (*Server, error)
 	s.ss = &http.Server{
 		Handler:   r,
 		ConnState: s.connStateEvent,
+		// openqiara: anybody who reaches the port could fill the memory. A
+		// paired controller's connection stays idle for hours: no IdleTimeout.
+		ReadHeaderTimeout: 10 * time.Second,
+		MaxHeaderBytes:    16 << 10,
 	}
 
 	// Load the stored uuid or generate a new one.

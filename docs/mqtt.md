@@ -225,6 +225,8 @@ State:     openqiara/alarm/state        ("disarmed", "armed_away", "armed_night"
 Command:   openqiara/alarm/set          ("ARM_AWAY", "ARM_NIGHT", "DISARM")
 ```
 
+Publiée avec ou sans clavier. Avec un clavier au démarrage, `openqiara_alarm`
+est remplacé dans le topic de discovery par `openqiara_<id du clavier>`.
 Device "OpenQiara Alarm" séparé du KPD physique. Les commandes reçues
 sur `openqiara/alarm/set` portent `Source=Remote` côté engine.
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -70,8 +69,8 @@ func (c *RadioClient) linkSatellites(now time.Time) {
 // satelliteKey returns a satellite's key, drawn the first time.
 func (c *RadioClient) satelliteKey(id int) (key satellite.Key, err error) {
 	for _, se := range c.store.Get().Sensors {
-		if b, err := hex.DecodeString(se.SatelliteKey); se.ID == id && err == nil && len(b) == len(key) {
-			return satellite.Key(b), nil
+		if k, err := satellite.ParseKey(se.SatelliteKey); se.ID == id && err == nil {
+			return k, nil
 		}
 	}
 	_, _ = rand.Read(key[:]) // never fails (crypto/rand)
