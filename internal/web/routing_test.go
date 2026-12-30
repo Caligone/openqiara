@@ -65,7 +65,7 @@ func (c *stubCamera) SetSatelliteShutter(_ context.Context, id int, _ bool) erro
 	return nil
 }
 func (c *stubCamera) AnnounceSatellite(key, _ string, _ satellite.Announce) (int, bool) {
-	return 30, key == "good"
+	return 30, key == satelliteKey.String()
 }
 func (c *stubCamera) SetUpsideDown(_ context.Context, on bool) error { c.upsideDown = on; return nil }
 func (c *stubCamera) UpsideDown() (bool, error)                      { return c.upsideDown, nil }

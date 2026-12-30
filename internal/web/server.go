@@ -94,6 +94,8 @@ type Server struct {
 	eraseMu sync.Mutex
 	eraseOn map[int]time.Time // satellites to erase the old recordings of, and when it was asked
 
+	challenges satellite.Challenges // the satellites'
+
 	hub      *sseHub
 	stopTick chan struct{}
 

@@ -192,7 +192,9 @@ qu'il se taise.
 Une caméra en plus n'a pas de bouton d'appairage : installée comme telle,
 elle attend un hub dès qu'elle est allumée. Une fois appairée, elle reçoit
 par radio l'adresse du hub et une clé, puis s'annonce chaque minute sur
-`POST /api/v1/satellites/announce`, réservé aux caméras.
+`POST /api/v1/satellites/announce`, réservé aux caméras. La clé ne circule pas :
+chacune des deux prouve à l'autre qu'elle l'a, en signant ce qu'elle envoie
+(`internal/satellite/proof.go`). Le contenu est signé, pas chiffré.
 
 Boucler sur `GET` jusqu'à `done:true`, puis `DELETE` pour libérer la session
 si l'utilisateur abandonne.

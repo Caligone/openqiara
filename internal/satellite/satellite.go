@@ -3,8 +3,8 @@
 //
 // The hub starts, over the radio, whose frames the MCUs encrypt: a Link, its
 // address on the network and a key drawn for that camera. The satellite then
-// announces itself over HTTP with that key, every AnnounceEvery, and gets
-// back the Settings it shares with the hub. A hub that no longer hears a
+// announces itself over HTTP, signed with that key, every AnnounceEvery, and
+// gets back the Settings it shares with the hub. A hub that no longer hears a
 // satellite (its own address changed) sends the link again.
 package satellite
 
@@ -22,7 +22,7 @@ import (
 
 const (
 	// AnnouncePath is where a satellite announces itself on the hub:
-	// POST an Announce, "Authorization: Bearer <key, hex>", get Settings.
+	// POST an Announce, get Settings, both signed (Exchange).
 	AnnouncePath  = "/api/v1/satellites/announce"
 	AnnounceEvery = time.Minute
 	// AnnounceTimeout is when the hub counts a satellite as gone.
@@ -33,6 +33,15 @@ const (
 type Key [16]byte
 
 func (k Key) String() string { return hex.EncodeToString(k[:]) }
+
+// ParseKey is the inverse of String.
+func ParseKey(s string) (Key, error) {
+	b, err := hex.DecodeString(s)
+	if err != nil || len(b) != len(Key{}) {
+		return Key{}, errors.New("satellite: not a key")
+	}
+	return Key(b), nil
+}
 
 // Link is what the hub sends over the radio.
 type Link struct {
