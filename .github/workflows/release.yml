@@ -33,7 +33,9 @@ jobs:
 
       # CGo for the AAC-ELD encoder (internal/aaceld): zig cross-compiles
       # against the camera's glibc 2.30.
-      - uses: mlugg/setup-zig@v2
+      # By commit: a tag may be moved, and what this job builds is installed
+      # on cameras.
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.17.0
 
@@ -62,7 +64,9 @@ jobs:
           file openqiarad-linux-arm7
 
       - name: SHA256 checksums
-        run: sha256sum openqiarad-linux-arm7 scripts/sd_setup.sh scripts/sd_setup_ubuntu.sh scripts/sd_setup_wsl.sh scripts/fix_journal.sh scripts/camera_boot.sh > SHA256SUMS
+        # Bare names: the files are downloaded side by side, and
+        # `shasum -c --ignore-missing` skips scripts/x without a word.
+        run: sha256sum openqiarad-linux-arm7 scripts/sd_setup.sh scripts/sd_setup_ubuntu.sh scripts/sd_setup_wsl.sh scripts/fix_journal.sh scripts/camera_boot.sh | sed 's#  scripts/#  #' > SHA256SUMS
 
       - name: Generate release notes
         run: |
@@ -92,15 +96,12 @@ jobs:
           echo "--- notes générées ---"; cat RELEASE_NOTES.md
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            openqiarad-linux-arm7
-            scripts/sd_setup.sh
-            scripts/sd_setup_ubuntu.sh
-            scripts/sd_setup_wsl.sh
-            scripts/fix_journal.sh
-            scripts/camera_boot.sh
-            SHA256SUMS
-          body_path: RELEASE_NOTES.md
-          prerelease: ${{ contains(github.ref_name, '-alpha') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$GITHUB_REF_NAME" in *-alpha*|*-beta*|*-rc*) PRE=--prerelease ;; *) PRE= ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag $PRE \
+            --title "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md \
+            openqiarad-linux-arm7 SHA256SUMS \
+            scripts/sd_setup.sh scripts/sd_setup_ubuntu.sh scripts/sd_setup_wsl.sh \
+            scripts/fix_journal.sh scripts/camera_boot.sh
