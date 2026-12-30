@@ -26,8 +26,9 @@ import (
 	"github.com/caligone/openqiara/internal/router"
 )
 
-// Port is WireGuard's, on this camera.
-const Port = 51820
+// Port is WireGuard's, on this camera. Not its usual 51820: another VPN of the
+// home may have it already.
+const Port = 52820
 
 // outsidePorts are asked to the router in turn. A provider that shares an
 // address between four subscribers (Free) gives each a quarter of the ports:

@@ -119,7 +119,7 @@ func TestRouterOpens(t *testing.T) {
 	}
 	c := h.store.Get().VPN
 	network := netip.MustParsePrefix(c.Network)
-	if field(conf, "Endpoint") != "203.0.113.7:51820" || field(conf, "Address") != host(network, 2).String()+"/32" ||
+	if field(conf, "Endpoint") != "203.0.113.7:52820" || field(conf, "Address") != host(network, 2).String()+"/32" ||
 		field(conf, "AllowedIPs") != "192.168.1.30/32, "+host(network, 1).String()+"/32" {
 		t.Errorf("configuration:\n%s", conf)
 	}
@@ -206,7 +206,7 @@ func TestRouterSilent(t *testing.T) {
 		t.Fatal(err, h.asked)
 	}
 	_, conf, err := h.AddPhone("a")
-	if err != nil || field(conf, "Endpoint") != "198.51.100.9:51820" || h.Status().RouterOpened {
+	if err != nil || field(conf, "Endpoint") != "198.51.100.9:52820" || h.Status().RouterOpened {
 		t.Fatal(err, conf)
 	}
 	h.Check(context.Background())
@@ -221,7 +221,7 @@ func TestRouterSilent(t *testing.T) {
 		t.Error("the phone does not know the domain name, and nothing tells it")
 	}
 	conf, err = h.RenewPhone(2)
-	if err != nil || field(conf, "Endpoint") != "maison.example.org:51820" || h.Status().Phones[0].Outdated {
+	if err != nil || field(conf, "Endpoint") != "maison.example.org:52820" || h.Status().Phones[0].Outdated {
 		t.Error(err, conf)
 	}
 }
@@ -387,7 +387,7 @@ func TestTwoRouters(t *testing.T) {
 	if err := h.PortOpened(context.Background()); err != nil || h.Status().State != Ready {
 		t.Fatal(err, h.Status())
 	}
-	if _, conf, err := h.AddPhone("a"); err != nil || field(conf, "Endpoint") != "198.51.100.9:51820" {
+	if _, conf, err := h.AddPhone("a"); err != nil || field(conf, "Endpoint") != "198.51.100.9:52820" {
 		t.Error(err, conf)
 	}
 }
@@ -446,5 +446,18 @@ func TestEnabledTwice(t *testing.T) {
 		if !strings.Contains(h.tun.set[0], "private_key="+key) {
 			t.Fatal("the tunnel holds another key than the QR codes will")
 		}
+	}
+}
+
+// TestStop: the program stopping takes the tunnel down, and leaves the port to
+// its next start.
+func TestStop(t *testing.T) {
+	h := newHome(t, &fakeRouter{address: "203.0.113.7", allowed: []int{Port}})
+	h.enable(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	h.Run(ctx)
+	if !h.tun.closed || len(h.box.opened) == 0 {
+		t.Errorf("tunnel closed: %v, ports: %v", h.tun.closed, h.box.opened)
 	}
 }
