@@ -58,9 +58,10 @@ type muxer struct {
 }
 
 // newMuxer returns a muxer cutting fragments of fragmentMs; aac (nil: no
-// audio track) encodes the microphone's PCM.
+// audio track) encodes the microphone's PCM. A fragment stays in memory until
+// it is cut: past 10 s, the controller's choice gives way to the usual 4 s.
 func newMuxer(fragmentMs int, aac *aacenc.Stream) *muxer {
-	if fragmentMs <= 0 {
+	if fragmentMs <= 0 || fragmentMs > 10_000 {
 		fragmentMs = 4000
 	}
 	return &muxer{fragment: int64(fragmentMs) * videoClock / 1000, aac: aac, withAudio: aac != nil, audioPos: -1}
