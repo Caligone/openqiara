@@ -48,6 +48,7 @@ func (c *recordingClient) SubscribeMultiple(map[string]byte, mqtt.MessageHandler
 }
 func (c *recordingClient) Unsubscribe(...string) mqtt.Token        { return doneToken{} }
 func (c *recordingClient) AddRoute(string, mqtt.MessageHandler)    {}
+func (c *recordingClient) DeleteRoute(string)                      {}
 func (c *recordingClient) OptionsReader() mqtt.ClientOptionsReader { return mqtt.ClientOptionsReader{} }
 
 // doneToken is an already-completed token with no error.

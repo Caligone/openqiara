@@ -99,12 +99,15 @@ func derive(secret [32]byte, salt []byte, info string, key *[32]byte) error {
 	return err
 }
 
+// listenAddr is replaced in tests.
+var listenAddr = ":0"
+
 // listen starts the TCP listener once and returns its port.
 func (s *DataStream) listen() (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ln == nil {
-		ln, err := net.Listen("tcp", ":0")
+		ln, err := net.Listen("tcp", listenAddr)
 		if err != nil {
 			return 0, err
 		}

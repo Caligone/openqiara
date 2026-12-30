@@ -28,6 +28,7 @@ type simSiren struct {
 	reverse bool // answers to back-to-back commands arrive in reverse order
 	mute    bool // reports are lost (the gateway is gone)
 	outbox  chan SirenState
+	past    []SirenState // every state it took
 	deliver func(SirenState)
 }
 
@@ -77,6 +78,7 @@ func (s *simSiren) reportLocked() {
 // setLocked changes state, and counts the next step if there is one.
 func (s *simSiren) setLocked(st SirenState) {
 	s.state = st
+	s.past = append(s.past, st)
 	s.gen++
 	gen := s.gen
 	var next SirenState
