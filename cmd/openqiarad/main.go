@@ -86,7 +86,6 @@ func main() {
 		logger.Error("failed to load config", "error", err)
 		os.Exit(1)
 	}
-	cfg := store.Get()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -97,6 +96,9 @@ func main() {
 		runSatellite(ctx, store, *webAddr, logger)
 		return
 	}
+	// Not on a satellite: its code is its hub's.
+	replacePublicPin(store, logger)
+	cfg := store.Get()
 
 	// openqiarad is the radio gateway: it takes the radio over from the MCU.
 	cam := createCamera(ctx, store, *webAddr, logger)

@@ -945,7 +945,7 @@
         ],
         "summary": "Modifier la configuration HomeKit",
         "operationId": "updateHomeKitConfig",
-        "description": "Renvoyer le code d'appairage masqué le laisse inchangé.",
+        "description": "Renvoyer le code d'appairage masqué le laisse inchangé. Activer HomeKit sans qu'aucun code n'ait été choisi est refusé.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1961,7 +1961,7 @@
             }
           },
           "400": {
-            "description": "Aucune version à installer.",
+            "description": "Aucune version à installer, ou nom de version invalide.",
             "content": {
               "application/json": {
                 "schema": {

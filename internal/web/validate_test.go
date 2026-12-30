@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/caligone/openqiara/internal/config"
@@ -47,7 +49,7 @@ func TestValidateHomeKitPin(t *testing.T) {
 		wantErr bool
 	}{
 		{"vide = inchangé", "", false},
-		{"défaut openqiara", "00102003", false},
+		{"exemple de la documentation", config.PublicHomeKitPin, true},
 		{"8 chiffres quelconques", "31415926", false},
 		{"trop court", "1234567", true},
 		{"trop long", "123456789", true},
@@ -88,5 +90,34 @@ func TestHomeKitPinMasking(t *testing.T) {
 	// Le round-trip lecture→écriture doit passer la validation.
 	if err := validateHomeKitPin(maskedSecret); err != nil {
 		t.Errorf("valeur masquée rejetée en écriture: %v", err)
+	}
+}
+
+// TestHomeKitNeedsACode: without one, HomeKit would take a code everybody
+// knows.
+func TestHomeKitNeedsACode(t *testing.T) {
+	s, mux := newTestServerAndMux(t, nil)
+	put := func(body string) int {
+		req := httptest.NewRequest("PUT", "http://openqiara.local/api/v1/config/homekit", strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		s.handler(mux).ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{`{"enabled":false}`, 200},
+		{`{"enabled":true}`, 400},
+		{`{"enabled":true,"pin":"00102003"}`, 400},
+		{`{"enabled":true,"pin":"31415926"}`, 200},
+		{`{"enabled":true}`, 200}, // chosen already
+	} {
+		if got := put(tc.body); got != tc.want {
+			t.Errorf("%s: %d, want %d", tc.body, got, tc.want)
+		}
+	}
+	if pin := s.store.Get().HomeKit.Pin; pin != "31415926" {
+		t.Errorf("code %q", pin)
 	}
 }

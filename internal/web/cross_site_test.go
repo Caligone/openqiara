@@ -101,3 +101,19 @@ func TestHomeName(t *testing.T) {
 		}
 	}
 }
+
+// TestSatelliteGuarded: a satellite's video is kept from other sites as the
+// hub's is.
+func TestSatelliteGuarded(t *testing.T) {
+	s, _ := newTestServerAndMux(t, nil)
+	h := Guard(s.store, s.log, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
+	for host, want := range map[string]int{"192.168.1.30": 200, "evil.example": 403} {
+		req := httptest.NewRequest("GET", "/stream/index.m3u8", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("%s: %d, want %d", host, rec.Code, want)
+		}
+	}
+}

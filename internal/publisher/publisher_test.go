@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/caligone/openqiara/internal/camera"
+	"github.com/caligone/openqiara/internal/config"
 )
 
 // mockPublisher implements Publisher for testing.
@@ -102,8 +103,8 @@ func TestMultiPublisherDispatch(t *testing.T) {
 func TestHomeKitConfigDefaults(t *testing.T) {
 	pub := NewHomeKitPublisher(HomeKitConfig{}, nil)
 
-	if pub.cfg.Pin != "00102003" {
-		t.Errorf("default pin: got %q, want 00102003", pub.cfg.Pin)
+	if len(pub.cfg.Pin) != 8 || pub.cfg.Pin == config.PublicHomeKitPin {
+		t.Errorf("default pin: got %q, want 8 random digits", pub.cfg.Pin)
 	}
 	if pub.cfg.Name != "OpenQiara" {
 		t.Errorf("default name: got %q, want OpenQiara", pub.cfg.Name)

@@ -14,3 +14,4 @@ Changes, each marked `openqiara` in the code:
   the bridge and the standalone camera announce their services through
   one responder that openqiara runs, rather than two responders on
   `_hap._tcp` in one process.
+- `server.go`: bounded request headers, in size and in time.
