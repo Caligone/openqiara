@@ -517,7 +517,7 @@
         ],
         "summary": "Annoncer une caméra satellite",
         "operationId": "announceSatellite",
-        "description": "Réservé aux caméras satellites : chacune s'annonce chaque minute et reçoit les réglages qu'elle partage avec le hub.",
+        "description": "Réservé aux caméras satellites : chacune s'annonce chaque minute et reçoit les réglages qu'elle partage avec le hub. La demande et la réponse sont signées avec la clé reçue par radio, qui ne circule pas sur le réseau.",
         "security": [
           {
             "satelliteKey": []
@@ -555,7 +555,7 @@
             }
           },
           "401": {
-            "description": "Clé absente ou inconnue.",
+            "description": "Preuve absente ou fausse. L'en-tête `OpenQiara-Challenge` donne à une caméra connue le défi à signer.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2408,9 +2408,10 @@
         "description": "Authentification par mot de passe, utilisateur `admin`.\n\n**Elle n'est active que si un mot de passe a été configuré.** Tant que ce n'est pas le cas, l'API est ouverte à quiconque est sur le réseau de la maison, y compris les commandes qui pilotent l'alarme.\n\nPour savoir si elle est active sans tenter un appel : `GET /api/v1/config/admin` renvoie `password_set`."
       },
       "satelliteKey": {
-        "type": "http",
-        "scheme": "bearer",
-        "description": "Clé d'une caméra satellite, reçue du hub par radio. Ne vaut que pour l'annonce."
+        "type": "apiKey",
+        "in": "header",
+        "name": "Authorization",
+        "description": "Preuve qu'une caméra satellite a la clé reçue du hub par radio, sans la donner : `OpenQiara <id> <nonce> <preuve>` (`internal/satellite/proof.go`). Ne vaut que pour l'annonce."
       }
     },
     "schemas": {
