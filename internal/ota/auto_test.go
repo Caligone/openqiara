@@ -120,3 +120,18 @@ func TestStartRefusedWhilePendingOrTrial(t *testing.T) {
 		}
 	}
 }
+
+// TestStartRefusesBadTag: the tag goes in the download URL.
+func TestStartRefusesBadTag(t *testing.T) {
+	in := NewInstaller(nil, InstallConfig{}, nil)
+	for _, tag := range []string{"", "latest", "../v1", "v1/x", "v1%2f..", "v1?x", "v1 ", "v1\n"} {
+		if err := in.Start(context.Background(), tag); !errors.Is(err, ErrBadTag) {
+			t.Errorf("%q: got %v, want ErrBadTag", tag, err)
+		}
+	}
+	for _, tag := range []string{"v0.1.0-rc.42", "v0.1.0-alpha.1", "v1.0.0"} {
+		if !tagForm.MatchString(tag) {
+			t.Errorf("%q refused", tag)
+		}
+	}
+}

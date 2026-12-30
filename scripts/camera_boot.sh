@@ -77,19 +77,38 @@ if [ -f /data/ssh_authorized_keys ]; then
     mount -o remount,ro /
 fi
 
-# Open all TCP/UDP ports (IPv4 + IPv6)
+# --- wifi begin (tested by internal/mdns/bootsh_wifi_test.go)
+# The dead cloud's VPN, myriadvpn, fails about a minute after the start, and
+# hlconnman then loads the Wi-Fi driver again: ssv0 vanishes for a while and
+# comes back as another interface (#148). hlconnmand has its own way out of a
+# stalled Wi-Fi, so that link can go. fbxupstart reads the file at its start:
+# this counts from the next boot on.
+HLCONNMAN=${HLCONNMAN:-/etc/fbxupstart.d/hlconnman}
+HLCONNMAN_NEW=${HLCONNMAN_NEW:-/etc/hlconnman.new} # same partition
+wifi_keep_driver() {
+    grep -q '^ *ssh_error *= *restart' "$HLCONNMAN" 2>/dev/null || return 0
+    mount -o remount,rw /
+    # A whole copy, then a rename: a power cut leaves one or the other. Made
+    # outside of the directory, which fbxupstart watches: any file is a job.
+    new="$HLCONNMAN_NEW"
+    if sed '/^ *ssh_error *= *restart/d' "$HLCONNMAN" > "$new" && grep -q '^ *boot *= *start' "$new"; then
+        chmod 644 "$new"
+        sync
+        mv "$new" "$HLCONNMAN"
+    else
+        rm -f "$new"
+    fi
+    sync
+    mount -o remount,ro /
+}
+# --- wifi end
+wifi_keep_driver
+
+# Open all TCP/UDP ports, IPv4 only: the vendor's init turns IPv6 off on the
+# Wi-Fi, and it stays so. The kernel cannot filter it, and some routers let it
+# in from the Internet.
 iptables -I INPUT 3 -p tcp -j ACCEPT
 iptables -I INPUT 3 -p udp -j ACCEPT
-ip6tables -I INPUT 1 -p tcp -j ACCEPT 2>/dev/null
-ip6tables -I INPUT 1 -p udp -j ACCEPT 2>/dev/null
-
-# Enable IPv6 on WiFi (needed for HomeKit mDNS)
-# ssv0 may not exist yet at this point — retry briefly
-for i in 1 2 3 4 5; do
-    [ -f /proc/sys/net/ipv6/conf/ssv0/disable_ipv6 ] && break
-    sleep 2
-done
-echo 0 > /proc/sys/net/ipv6/conf/ssv0/disable_ipv6 2>/dev/null
 
 # Rotate logs at boot if larger than 2M (single .old backup, no gz to save CPU).
 # /data is only 19.9M; without rotation a flood of PKT raw can fill the

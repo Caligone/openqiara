@@ -245,14 +245,15 @@
         <details class="config-section"><summary>HomeKit</summary>
         <div class="form-group">
           <label for="cfg-hk-enabled">Activer HomeKit</label>
-          <select id="cfg-hk-enabled">
+          <select id="cfg-hk-enabled" onchange="suggestPin()">
             <option value="false">Désactivé</option>
             <option value="true">Activé</option>
           </select>
         </div>
         <div class="form-group">
           <label for="cfg-hk-pin">Code d'appairage</label>
-          <input type="text" id="cfg-hk-pin" inputmode="numeric" placeholder="00102003">
+          <input type="text" id="cfg-hk-pin" inputmode="numeric" maxlength="8" placeholder="8 chiffres">
+          <div style="color:var(--text-muted);font-size:12px;margin-top:4px">À taper dans Maison pour ajouter un accessoire. À noter : il est masqué une fois enregistré. En changer ne retire rien de Maison.</div>
         </div>
         <div class="form-group">
           <label for="cfg-hk-name">Nom du bridge</label>
@@ -1291,6 +1292,13 @@ async function changeAdminPassword() {
   // déclencher volontairement la demande d'identifiants.
   alert('Mot de passe changé. Reconnectez-vous avec l\'utilisateur « admin » et le nouveau mot de passe.');
   location.reload();
+}
+
+// Un code au hasard, visible avant d'enregistrer, quand HomeKit est activé sans.
+function suggestPin() {
+  const pin = document.getElementById('cfg-hk-pin');
+  if (document.getElementById('cfg-hk-enabled').value !== 'true' || pin.value) return;
+  pin.value = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e8).padStart(8, '0');
 }
 
 async function disableAdminAuth() {

@@ -18,7 +18,7 @@ done
 ```
 
 > ⚠️ À utiliser en connaissance de cause :
-> - **IPv6 n'est pas filtré** (le kernel n'a pas `ip6tables`) : l'allowlist se contourne par l'adresse IPv6 de la caméra.
+> - **IPv6 est désactivé** sur la caméra. Si tu le réactives, il n'est pas filtré (le kernel n'a pas `ip6tables`) : l'allowlist se contourne par là.
 > - **HomeKit casse** (port 51827) sauf si tu ajoutes tes appareils Apple, dont l'IP change avec le DHCP.
 > - L'UDP reste ouvert : le bloquer casse le renouvellement DHCP et le flux RTP.
 >

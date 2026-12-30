@@ -7,6 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/caligone/openqiara/internal/config"
+	"github.com/caligone/openqiara/internal/publisher"
 )
 
 // A camera's HomeKit identity sits on its card, and a second camera often
@@ -17,6 +20,21 @@ const (
 	homeKitDir = "/data/homekit"
 	ownerFile  = "owner"
 )
+
+// replacePublicPin gives HomeKit a code of its own in place of none or of the
+// public one. What is paired stays paired. The page hides the new code: to add
+// an accessory, choose another one there.
+func replacePublicPin(store *config.Store, logger *slog.Logger) {
+	hk := store.Get().HomeKit
+	if !hk.Enabled || (hk.Pin != "" && hk.Pin != config.PublicHomeKitPin) {
+		return
+	}
+	if err := store.Update(func(c *config.Config) { c.HomeKit.Pin = publisher.NewPin() }); err != nil {
+		logger.Error("homekit: replacing the public pairing code failed", "error", err)
+		return
+	}
+	logger.Warn("homekit: the public pairing code was replaced, choose yours on the page to add an accessory")
+}
 
 func ownMAC() string {
 	b, _ := os.ReadFile("/sys/class/net/ssv0/address")

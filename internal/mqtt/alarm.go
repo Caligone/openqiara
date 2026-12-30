@@ -7,8 +7,6 @@ import (
 	"log/slog"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
-
-	"github.com/caligone/openqiara/internal/camera"
 )
 
 // alarmDiscoveryPayload is the HA MQTT auto-discovery config for alarm_control_panel.
@@ -22,13 +20,11 @@ type alarmDiscoveryPayload struct {
 	Device        haDevice `json:"device"`
 }
 
-// PublishAlarmDiscovery publishes HA auto-discovery for a KPD as alarm_control_panel.
-func (p *HAPublisher) PublishAlarmDiscovery(ctx context.Context, sensor camera.Sensor) error {
+// PublishAlarmDiscovery publishes HA auto-discovery for the alarm panel. kpdID
+// is the first keypad's, 0 without one: see alarmTopic.
+func (p *HAPublisher) PublishAlarmDiscovery(ctx context.Context, kpdID int) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-
-	name := sensorDisplayName(sensor)
-	topic := alarmTopic(sensor.ID)
 
 	disc := alarmDiscoveryPayload{
 		Name:          displayName("OpenQiara Alarm"),
@@ -44,33 +40,37 @@ func (p *HAPublisher) PublishAlarmDiscovery(ctx context.Context, sensor camera.S
 			Model:        "DomusRF Alarm",
 		},
 	}
-	_ = name
 
 	payload, err := json.Marshal(disc)
 	if err != nil {
 		return fmt.Errorf("marshal alarm discovery: %w", err)
 	}
 
-	return p.publish(ctx, topic, payload)
+	return p.publish(ctx, alarmTopic(kpdID), payload)
 }
 
 // RemoveAlarmDiscovery publishes an empty retained payload on the alarm
 // discovery topic, which instructs HA to forget the entity. Used when
 // switching from standalone to alarmo mode.
-func (p *HAPublisher) RemoveAlarmDiscovery(ctx context.Context, sensorID int) error {
+func (p *HAPublisher) RemoveAlarmDiscovery(ctx context.Context, kpdID int) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	topic := alarmTopic(sensorID)
-	return p.publish(ctx, topic, []byte(""))
+	return p.publish(ctx, alarmTopic(kpdID), []byte(""))
 }
 
-func alarmTopic(sensorID int) string {
-	return fmt.Sprintf("homeassistant/alarm_control_panel/%s/config", objectID("%d", sensorID))
+// alarmTopic is the panel's discovery topic. It bears the first keypad's ID,
+// for those who have it in HA already: moved, HA would forget what they set.
+func alarmTopic(kpdID int) string {
+	id := objectID("alarm")
+	if kpdID != 0 {
+		id = objectID("%d", kpdID)
+	}
+	return fmt.Sprintf("homeassistant/alarm_control_panel/%s/config", id)
 }
 
 // PublishAlarmState publishes the current alarm state.
 // action should be one of: "disarmed", "armed_away", "armed_night", "triggered"
-func (p *HAPublisher) PublishAlarmState(ctx context.Context, _ int, action string) error {
+func (p *HAPublisher) PublishAlarmState(ctx context.Context, action string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -79,17 +79,12 @@ func (p *HAPublisher) PublishAlarmState(ctx context.Context, _ int, action strin
 	if action == "triggered" {
 		set = "Alarme déclenchée"
 	}
-	if err := p.publishHappening(ctx, topic, []byte(action), set); err != nil {
-		return err
-	}
-	// TODO: Alarmo integration — need to determine correct command format
-	// (plain string vs JSON with code) for alarmo/command topic.
-	return nil
+	return p.publishHappening(ctx, topic, []byte(action), set)
 }
 
 // SetupAlarmCommandHandler subscribes to the command topic and calls the callback
 // when HA sends a command (e.g., arm_away, disarm).
-func (p *HAPublisher) SetupAlarmCommandHandler(sensorID int, callback func(command string), logger *slog.Logger) {
+func (p *HAPublisher) SetupAlarmCommandHandler(callback func(command string), logger *slog.Logger) {
 	topic := fmt.Sprintf("%s/alarm/set", p.prefix)
 	handler := func(_ paho.Client, msg paho.Message) {
 		cmd := string(msg.Payload())
