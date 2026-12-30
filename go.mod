@@ -17,7 +17,9 @@ require (
 	golang.org/x/crypto v0.61.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
+	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
+	rsc.io/qr v0.2.0
 )
 
 require (
@@ -53,3 +55,5 @@ require (
 )
 
 replace github.com/brutella/hap => ./third_party/hap
+
+replace golang.zx2c4.com/wireguard => ./third_party/wireguard

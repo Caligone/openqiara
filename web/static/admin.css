@@ -144,3 +144,14 @@ main:is([data-alarm="armed_away"],[data-alarm="armed_night"],[data-alarm="pendin
   #alarm-panel:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 9px; padding: 11px 12px; margin-bottom: 8px; }
   .alarm-actions .btn { padding: 6px 3px; font-size: 13px; }
 }
+
+/* Accès de dehors */
+#vpn-body p, .vpn-steps { font-size: 14px; margin: 0 0 12px; }
+.vpn-steps { padding-left: 20px; }
+.vpn-steps li { margin-bottom: 6px; }
+.vpn-phone { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.vpn-phone strong { overflow-wrap: anywhere; }
+.vpn-port { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 12px; padding: 12px; border-radius: var(--radius); background: var(--bg); }
+.vpn-port dd { margin: 0; font-weight: 650; }
+.vpn-more { margin-bottom: 14px; }
+#vpn-qr { display: block; width: min(260px, 100%); height: auto; margin: 0 0 12px; border-radius: var(--radius); }

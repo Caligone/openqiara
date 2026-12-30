@@ -271,6 +271,28 @@ Notes :
   continue : une maison armée reste surveillée, et `GET /alarm` en donne
   l'état.
 
+### Accès de dehors
+
+VPN WireGuard servi par la caméra ([remote.md](remote.md)).
+
+| Méthode | Chemin | Corps | Réponse |
+|---|---|---|---|
+| `GET` | `/api/v1/vpn` | — | `{state, port, camera, host, router_opened, phones: [{id, name, connected, outside, last_seen?, outdated}]}` |
+| `PUT` | `/api/v1/vpn` | `{enabled?, host?, port_opened?}` | l'état |
+| `POST` | `/api/v1/vpn/phones` | `{name}` | `{id, config, qr}` |
+| `PUT` | `/api/v1/vpn/phones/{id}` | — | `{id, config, qr}`, avec une nouvelle clé |
+| `DELETE` | `/api/v1/vpn/phones/{id}` | — | l'état |
+| `POST` | `/api/v1/commands/vpn/check` | — | redemande à la box, puis l'état |
+
+- `state` : `off`, `starting`, `ready`, `closed` (port à ouvrir dans la box),
+  `shared` (adresse Internet partagée, rien ne peut entrer), `failed`.
+- Activer demande un mot de passe admin (`409` sinon), et le retirer est refusé
+  tant que l'accès est actif.
+- `config` et `qr` portent la clé privée du téléphone. La caméra ne la garde pas :
+  ils ne se relisent pas.
+- `port_opened:true` sans `host` : si la box ne dit pas l'adresse de la maison, la
+  caméra la demande à `stun.cloudflare.com`, puis une fois par jour.
+
 ### Mise à jour
 
 | Méthode | Chemin | Réponse |

@@ -49,6 +49,38 @@ type Config struct {
 	// network too. RTSP asks for no password. Off by default, set in the
 	// file only.
 	RemoteVideo bool `json:"remote_video,omitempty"`
+
+	VPN VPNConfig `json:"vpn,omitzero"`
+}
+
+// VPNConfig is the way in from outside the home (internal/vpn).
+type VPNConfig struct {
+	Enabled bool `json:"enabled"`
+	// PrivateKey is this camera's, Network the tunnel's addresses, both drawn
+	// the first time.
+	PrivateKey string `json:"private_key,omitempty"`
+	Network    string `json:"network,omitempty"`
+	// Host is the home's domain name or Internet address, given by the user.
+	Host string `json:"host,omitempty"`
+	// PortOpened: the user opened the port in the router, which does not
+	// answer. Address is then the home's, asked to a public server.
+	PortOpened bool   `json:"port_opened,omitempty"`
+	Address    string `json:"address,omitempty"`
+	// RouterPort is the one the router let in, to be closed in the end.
+	RouterPort int        `json:"router_port,omitempty"`
+	Phones     []VPNPhone `json:"phones,omitempty"`
+}
+
+// VPNPhone is a device let in.
+type VPNPhone struct {
+	ID        int    `json:"id"` // the last byte of its address in the tunnel
+	Name      string `json:"name"`
+	PublicKey string `json:"public_key"`
+	// Endpoint and Camera are what its QR code said: where the home is, and
+	// this camera's address there. Once they change, it needs a new one.
+	Endpoint string    `json:"endpoint"`
+	Camera   string    `json:"camera"`
+	LastSeen time.Time `json:"last_seen,omitzero"`
 }
 
 // WebConfig holds web UI settings.
@@ -532,6 +564,7 @@ func (c Config) clone() Config {
 		c.Sensors[i].KPDCodes = slices.Clone(c.Sensors[i].KPDCodes)
 	}
 	c.DeletedIDs = slices.Clone(c.DeletedIDs)
+	c.VPN.Phones = slices.Clone(c.VPN.Phones)
 	return c
 }
 

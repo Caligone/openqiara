@@ -355,6 +355,12 @@
 
       </details>
 
+      <!-- Accès de dehors : rempli par renderVPN -->
+      <details class="config-section" id="vpn"><summary>Accès de dehors <span id="vpn-summary" style="color:var(--text-muted);font-size:12px;font-weight:normal"></span></summary>
+      <div id="vpn-body"></div>
+      <div id="vpn-msg" role="status"></div>
+      </details>
+
       <!-- Système -->
       <details class="config-section"><summary>Système</summary>
       <p class="system-meta"><span>Version <strong id="version">—</strong></span><span>En service depuis <strong id="uptime">—</strong></span></p>
@@ -1310,6 +1316,204 @@ async function disableAdminAuth() {
   msg.className = 'msg success'; msg.textContent = 'Authentification désactivée.';
   loadConfig();
 }
+
+// --- Accès de dehors (VPN) ---
+//
+// Une vue par situation : le serveur dit laquelle (state), la page ne fait
+// que l'afficher. Le QR code reste jusqu'à ce que son téléphone se connecte.
+let vpnQR = null; // {id, name, config, qr} : montré une seule fois
+let vpnTimer = 0;
+
+async function vpnCall(method, path, body) {
+  const msg = document.getElementById('vpn-msg');
+  const buttons = document.querySelectorAll('#vpn-body button');
+  msg.className = ''; msg.textContent = '';
+  buttons.forEach(b => { b.disabled = true; });
+  try {
+    const r = await fetch(V1 + path, {
+      method, headers: body ? {'Content-Type': 'application/json'} : {}, body: body && JSON.stringify(body)
+    });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    return d;
+  } catch (e) {
+    msg.className = 'msg error'; msg.textContent = e.message;
+    buttons.forEach(b => { b.disabled = false; });
+    return null;
+  }
+}
+
+async function fetchVPN() {
+  clearTimeout(vpnTimer);
+  const section = document.getElementById('vpn');
+  let status;
+  try {
+    const r = await fetch(V1 + '/vpn');
+    if (r.status === 404) { section.hidden = true; return; }
+    status = await r.json();
+  } catch (e) { // le Wi-Fi coupé, par exemple : le code affiché reste valable
+    if (section.open) vpnTimer = setTimeout(fetchVPN, 5000);
+    return;
+  }
+  const phone = vpnQR && (status.phones || []).find(p => p.id === vpnQR.id);
+  const arrived = phone && phone.connected;
+  if (arrived) {
+    vpnQR = null;
+    renderVPN(status);
+    const msg = document.getElementById('vpn-msg');
+    msg.className = 'msg success';
+    msg.textContent = `« ${phone.name} » est connecté${phone.outside ? ' depuis l\'extérieur' : ''}.`;
+  } else if (!vpnQR || !document.getElementById('vpn-qr')) {
+    renderVPN(status);
+  }
+  if (section.open && (vpnQR || status.state === 'starting')) vpnTimer = setTimeout(fetchVPN, 3000);
+}
+
+function vpnPhones(status) {
+  if (!status.phones.length) return '';
+  const seen = p => p.connected ? (p.outside ? 'connecté depuis l\'extérieur' : 'connecté depuis la maison')
+    : p.last_seen ? 'vu le ' + new Date(p.last_seen).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})
+    : 'jamais connecté';
+  return status.phones.map(p => `
+    <div class="vpn-phone">
+      <span><strong>${escapeHTML(p.name)}</strong><small class="sensor-kind">${seen(p)}${p.outdated ? ' · <span class="fault">à mettre à jour</span>' : ''}</small></span>
+      <span>
+        <button class="option-action" data-vpn="renew" data-id="${Number(p.id)}">Nouveau QR code</button>
+        <button class="option-action danger" data-vpn="remove" data-id="${Number(p.id)}">Retirer</button>
+      </span>
+    </div>`).join('');
+}
+
+const vpnAddForm = `
+  <div class="form-group">
+    <label for="vpn-name">Nom du téléphone</label>
+    <input type="text" id="vpn-name" maxlength="40" placeholder="Téléphone de Camille">
+  </div>
+  <button class="btn btn-primary" data-vpn="add">Ajouter un téléphone</button>`;
+
+const vpnHostForm = host => `
+  <details class="vpn-more"><summary>Nom de domaine de la maison (facultatif)</summary>
+    <p>L'adresse Internet d'une maison peut changer, et il faut alors un nouveau QR code par téléphone. Un nom de domaine qui la suit l'évite.</p>
+    <div class="form-group">
+      <label for="vpn-host">Nom de domaine ou adresse</label>
+      <input type="text" id="vpn-host" value="${escapeHTML(host)}" placeholder="maison.exemple.fr" autocapitalize="off" spellcheck="false">
+    </div>
+    <button class="btn" data-vpn="host">Enregistrer</button>
+  </details>`;
+
+// Ce qu'il y a à recopier dans la box, puis à confirmer.
+const vpnManual = status => `
+  <dl class="vpn-port"><dt>Protocole</dt><dd>UDP</dd><dt>Port (partout)</dt><dd>${Number(status.port)}</dd><dt>Vers</dt><dd>${escapeHTML(status.camera)}</dd></dl>
+  <p>Ce port ne répond qu'à vos téléphones.</p>`;
+
+const vpnConfirm = status => `
+  <p>Ensuite, la caméra demandera l'adresse Internet de la maison à un serveur public de Cloudflare, puis une fois par jour. Pour l'éviter, indiquez d'abord un nom de domaine ou l'adresse ci-dessous.</p>
+  ${vpnHostForm(status.host)}
+  <button class="btn btn-primary" data-vpn="opened">C'est fait</button>`;
+
+function renderVPN(status) {
+  const body = document.getElementById('vpn-body');
+  const off = '<button class="btn btn-danger" data-vpn="off">Désactiver</button>';
+  document.getElementById('vpn-summary').textContent =
+    {off: '', ready: '— activé', starting: '— démarrage…'}[status.state] ?? '— à terminer';
+  if (vpnQR && status.state === 'ready') {
+    const file = URL.createObjectURL(new Blob([vpnQR.config], {type: 'application/octet-stream'}));
+    body.innerHTML = `
+      <p><strong>${escapeHTML(vpnQR.name)}</strong> : ce code ne s'affiche qu'une fois.</p>
+      <ol class="vpn-steps">
+        <li>Installez l'application gratuite <strong>WireGuard</strong> sur le téléphone.</li>
+        <li>Dans WireGuard, touchez <strong>+</strong>, puis « Scanner un QR code ».</li>
+        <li>Coupez le Wi-Fi du téléphone et activez le tunnel.</li>
+        <li>Ouvrez <strong>http://${escapeHTML(status.camera)}</strong> dans son navigateur.</li>
+      </ol>
+      <img id="vpn-qr" src="${escapeHTML(vpnQR.qr)}" alt="QR code à scanner avec WireGuard" width="260" height="260">
+      <p><a href="${file}" download="openqiara.conf">Vous êtes sur ce téléphone ? Enregistrez ce fichier et ouvrez-le avec WireGuard</a></p>
+      <p role="status">En attente du téléphone…</p>
+      <button class="btn" data-vpn="done">Terminé</button>`;
+    return;
+  }
+  const views = {
+    off: () => `
+      <p>Ouvrez cette page et la vidéo depuis votre téléphone, où que vous soyez. Tout est chiffré, et rien d'autre de la maison n'est accessible.</p>
+      <p>Il faut l'application gratuite WireGuard sur le téléphone, et un mot de passe admin sur cette page.</p>
+      <button class="btn btn-primary" data-vpn="on">Activer</button>`,
+    starting: () => '<p>Recherche de la box…</p>',
+    failed: () => `<p class="fault">Le VPN ne démarre pas sur cette caméra. Le détail est dans son journal.</p>
+      <button class="btn" data-vpn="check">Réessayer</button> ${off}`,
+    ready: () => `
+      ${status.router_opened ? '<p>La box a ouvert le passage toute seule.</p>' : `
+        <details class="vpn-more"><summary>Un téléphone ne se connecte pas ?</summary>
+          <p>La box n'a pas ouvert le passage elle-même. Vérifiez sa redirection de port :</p>
+          ${vpnManual(status)}
+          <button class="btn" data-vpn="check">Redemander à la box</button>
+        </details>`}
+      ${vpnPhones(status)}
+      ${status.phones.some(p => p.outdated) ? '<p>« À mettre à jour » : l\'adresse de la maison ou de la caméra a changé. Ce téléphone a besoin d\'un nouveau QR code.</p>' : ''}
+      ${vpnAddForm}
+      <p>Adresse à ouvrir, la même qu'à la maison : <strong>http://${escapeHTML(status.camera)}</strong>. À la maison, coupez le tunnel.</p>
+      ${vpnHostForm(status.host)}
+      ${off}`,
+    closed: () => `
+      <p>La box n'a pas ouvert le passage. À faire une fois dans ses réglages, à « Redirection de port » ou « NAT » :</p>
+      ${vpnManual(status)}
+      ${vpnConfirm(status)}
+      <button class="btn" data-vpn="check">Redemander à la box</button>
+      <p><a href="https://github.com/Caligone/openqiara/blob/master/docs/remote.md" target="_blank" rel="noopener">Freebox : son propre VPN est plus simple</a></p>
+      ${off}`,
+    shared: () => `
+      <p>L'opérateur partage votre adresse Internet avec d'autres abonnés, ou une autre box se trouve devant la vôtre : rien ne peut entrer.</p>
+      <ul class="vpn-steps">
+        <li>Fibre ou ADSL : demandez une « adresse IPv4 dédiée » dans l'espace client, puis redémarrez la box.</li>
+        <li>Box 4G ou 5G : ce n'est en général pas possible. <a href="https://github.com/Caligone/openqiara/blob/master/docs/remote.md" target="_blank" rel="noopener">Tailscale sur un appareil de la maison</a> marche quand même.</li>
+      </ul>
+      <details class="vpn-more"><summary>Vous avez deux box l'une derrière l'autre ?</summary>
+        <p>Redirigez ce port sur les deux : la première vers la seconde, la seconde vers la caméra.</p>
+        ${vpnManual(status)}
+        ${vpnConfirm(status)}
+      </details>
+      <button class="btn btn-primary" data-vpn="check">Revérifier</button> ${off}`,
+  };
+  body.innerHTML = (views[status.state] || views.failed)();
+}
+
+document.getElementById('vpn').addEventListener('toggle', fetchVPN);
+document.getElementById('vpn').addEventListener('click', async event => {
+  const button = event.target.closest('[data-vpn]');
+  if (!button) return;
+  const id = Number(button.dataset.id);
+  const nameOf = () => button.closest('.vpn-phone').querySelector('strong').textContent;
+  const update = async (method, path, body) => {
+    const d = await vpnCall(method, path, body);
+    if (d) renderVPN(d);
+  };
+  const showQR = async (name, method, path, body) => {
+    const d = await vpnCall(method, path, body);
+    if (d) { vpnQR = {...d, name}; await fetchVPN(); }
+  };
+  switch (button.dataset.vpn) {
+    case 'on': button.textContent = 'Recherche de la box…'; await update('PUT', '/vpn', {enabled: true}); break;
+    case 'off':
+      if (confirm('Désactiver l\'accès de dehors ? Les téléphones ajoutés restent enregistrés.')) await update('PUT', '/vpn', {enabled: false});
+      break;
+    case 'check': await update('POST', '/commands/vpn/check'); break;
+    case 'opened': {
+      const host = document.getElementById('vpn-host').value.trim();
+      await update('PUT', '/vpn', {port_opened: true, host});
+      break;
+    }
+    case 'host': await update('PUT', '/vpn', {host: document.getElementById('vpn-host').value.trim()}); break;
+    case 'add': { const name = document.getElementById('vpn-name').value.trim(); await showQR(name, 'POST', '/vpn/phones', {name}); break; }
+    case 'renew': {
+      const name = nameOf();
+      if (confirm(`Nouveau QR code pour « ${name} » ? L'ancien cessera de marcher.`)) await showQR(name, 'PUT', '/vpn/phones/' + id);
+      break;
+    }
+    case 'remove':
+      if (confirm(`Retirer « ${nameOf()} » ? Il n'aura plus accès à la caméra de dehors.`)) await update('DELETE', '/vpn/phones/' + id);
+      break;
+    case 'done': vpnQR = null; await fetchVPN(); break;
+  }
+});
 
 async function rebootCamera() {
   const newMode = document.getElementById('cfg-alarm-mode-pending').style.display !== 'none';
