@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"log/slog"
 	"sync"
 	"time"
 )
@@ -40,6 +41,8 @@ type authCache struct {
 	hash  string // the configured hash right and wrong were checked against
 	right []byte // the password that passed
 	wrong []byte // the last one that did not
+
+	told time.Time // when a refusal was last logged
 
 	// Only touched by the one whose turn it is.
 	wait time.Duration // after the last slow check, 0 if it passed
@@ -79,6 +82,22 @@ func (c *authCache) remember(hash string, mac []byte, passed bool) {
 	} else {
 		c.wrong = mac
 	}
+}
+
+// refused logs a login that failed, once a minute at most: a client left with
+// an old password tries all day, and the card is small.
+func (c *authCache) refused(remote string, admin bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Since(c.told) < time.Minute {
+		return
+	}
+	c.told = time.Now()
+	reason := "wrong password"
+	if !admin {
+		reason = "the user is not admin"
+	}
+	slog.Warn("login refused", "from", remote, "reason", reason)
 }
 
 // check tells whether password passes. current gives the configured hash and

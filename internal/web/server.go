@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
@@ -461,6 +462,21 @@ func guard(store *config.Store, log *slog.Logger, next http.Handler) http.Handle
 	return guardFrames(store, blockOtherSites(store, log, next))
 }
 
+// credentials reads who logs in. admin: whether it is the only user there is,
+// as a phone's keyboard may write it, "Admin ". A password out of ASCII comes
+// from some browsers in Latin-1 instead of UTF-8.
+func credentials(r *http.Request) (admin bool, pass string, ok bool) {
+	user, pass, ok := r.BasicAuth()
+	if !utf8.ValidString(pass) {
+		b := make([]rune, len(pass))
+		for i := range len(pass) {
+			b[i] = rune(pass[i])
+		}
+		pass = string(b)
+	}
+	return strings.EqualFold(strings.TrimSpace(user), "admin"), pass, ok
+}
+
 // adminAuth asks for the admin password of store's config, if there is one,
 // and keeps to the home network what has none, and the video.
 func adminAuth(store *config.Store, cache *authCache, next http.Handler) http.Handler {
@@ -486,12 +502,18 @@ func adminAuth(store *config.Store, cache *authCache, next http.Handler) http.Ha
 			return
 		}
 
-		user, pass, ok := r.BasicAuth()
-		if !ok || user != "admin" || !cache.check(r.Context(), pass, func() (string, func(string) bool) {
-			admin := store.Get().Admin
-			return admin.PasswordHash, admin.CheckPassword
-		}) {
-			w.Header().Set("WWW-Authenticate", `Basic realm="OpenQiara"`)
+		isAdmin, pass, ok := credentials(r)
+		if ok && isAdmin {
+			ok = cache.check(r.Context(), pass, func() (string, func(string) bool) {
+				admin := store.Get().Admin
+				return admin.PasswordHash, admin.CheckPassword
+			})
+		}
+		if !ok || !isAdmin {
+			if r.Header.Get("Authorization") != "" && r.Context().Err() == nil {
+				cache.refused(r.RemoteAddr, isAdmin)
+			}
+			w.Header().Set("WWW-Authenticate", `Basic realm="OpenQiara", charset="UTF-8"`)
 			http.Error(w, "Authentification requise", http.StatusUnauthorized)
 			return
 		}
