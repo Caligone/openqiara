@@ -396,6 +396,7 @@ func TestCameraIDNamespacesIDs(t *testing.T) {
 	extras := buildExtraDiscoveryTopics("openqiara_garage", srn)
 	shutterTopic, shutterRaw := ShutterDiscoveryPayload("openqiara_garage")
 	ivTopic, ivRaw := IVDetectionDiscoveryPayload("openqiara_garage", "human")
+	updateTopic, update := updateDiscovery("openqiara_garage")
 	var shutter, iv discoveryPayload
 	if err := json.Unmarshal(shutterRaw, &shutter); err != nil {
 		t.Fatal(err)
@@ -423,6 +424,8 @@ func TestCameraIDNamespacesIDs(t *testing.T) {
 		{"camera name", shutter.Device.Name, "OpenQiara Caméra (garage)"},
 		{"iv topic", ivTopic, "homeassistant/binary_sensor/openqiara_garage_iv_human/config"},
 		{"iv unique_id", iv.UniqueID, "openqiara_garage_iv_human"},
+		{"update topic", updateTopic, "homeassistant/update/openqiara_garage_camera_update/config"},
+		{"update unique_id", update.UniqueID, "openqiara_garage_camera_update"},
 		{"alarm topic", alarmTopic(14), "homeassistant/alarm_control_panel/openqiara_garage_14/config"},
 		{"alarm topic, no keypad", alarmTopic(0), "homeassistant/alarm_control_panel/openqiara_garage_alarm/config"},
 		{"mqtt client", clientID(), "openqiara_garage"},
