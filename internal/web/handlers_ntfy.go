@@ -50,10 +50,10 @@ func (s *Server) handleUpdateNtfy(w http.ResponseWriter, r *http.Request) {
 	n := was
 	if body.Events != nil {
 		switch *body.Events {
-		case "none", "alarm":
+		case "none", "alarm", "armed", "all":
 			n.Events = *body.Events
 		default:
-			writeErr(w, http.StatusBadRequest, "events invalide (none ou alarm)")
+			writeErr(w, http.StatusBadRequest, "events invalide (none, alarm, armed ou all)")
 			return
 		}
 	}

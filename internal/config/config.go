@@ -254,8 +254,9 @@ type HomeKitCameraConfig struct {
 // NtfyConfig holds the alerts sent to phones through an ntfy server
 // (docs/ntfy.md). Read at each event: a change applies at once.
 type NtfyConfig struct {
-	// Events is what the phones are told of: "none" (default), or "alarm" for
-	// an alarm set off and a camera cut off.
+	// Events is what the phones are told of: "none" (default), "alarm" for an
+	// alarm set off, "armed" for what the sensors see too while the alarm is
+	// armed, "all" for what they see at any time.
 	Events string `json:"events,omitempty"`
 	// Server is the address of the server, default https://ntfy.sh.
 	Server string `json:"server,omitempty"`
@@ -269,8 +270,11 @@ type NtfyConfig struct {
 // EventsMode returns ntfy.events with its default: "none" for an empty or
 // unknown value, and without a topic.
 func (n NtfyConfig) EventsMode() string {
-	if n.Events == "alarm" && n.Topic != "" {
-		return n.Events
+	switch n.Events {
+	case "alarm", "armed", "all":
+		if n.Topic != "" {
+			return n.Events
+		}
 	}
 	return "none"
 }

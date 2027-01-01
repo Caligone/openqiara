@@ -27,6 +27,8 @@ func TestNtfyConfig(t *testing.T) {
 		"topic anyone would guess":  {body: `{"events":"alarm","topic":"maison"}`, code: 400},
 		"topic with a slash":        {body: `{"events":"alarm","topic":"openqiara/0123456789abcdef"}`, code: 400},
 		"unknown events":            {was: saved, body: `{"events":"sometimes"}`, code: 400, want: saved},
+		"what the sensors see too":  {was: saved, body: `{"events":"armed"}`, code: 200, want: config.NtfyConfig{Events: "armed", Server: saved.Server, Topic: topic, Token: "tk_1"}},
+		"at any time":               {was: saved, body: `{"events":"all"}`, code: 200, want: config.NtfyConfig{Events: "all", Server: saved.Server, Topic: topic, Token: "tk_1"}},
 		"sent back masked":          {was: saved, body: `{"events":"alarm","server":"https://ntfy.example","topic":"********","token":"********"}`, code: 200, want: saved},
 		"off, the topic is kept":    {was: saved, body: `{"events":"none"}`, code: 200, want: config.NtfyConfig{Events: "none", Server: saved.Server, Topic: topic, Token: "tk_1"}},
 		"topic taken away while on": {was: saved, body: `{"topic":""}`, code: 400, want: saved},

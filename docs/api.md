@@ -234,7 +234,7 @@ Le modèle assume **un seul clavier** :
 | `/api/v1/config` | agrégat de tout | — (lecture seule) |
 | `/api/v1/config/mqtt` | idem, `password` masqué, `tls_*` en lecture seule | `{broker, username?, password?, topic_prefix?}` |
 | `/api/v1/config/homekit` | idem, `pin` masqué | `{enabled, pin?, name?, camera?}` |
-| `/api/v1/config/ntfy` | `{events, server, topic, token}`, `topic` et `token` masqués | les mêmes, optionnels — `events` : `none` ou `alarm` (cf. [ntfy.md](ntfy.md)). Renvoie le résultat, appliqué tout de suite |
+| `/api/v1/config/ntfy` | `{events, server, topic, token}`, `topic` et `token` masqués | les mêmes, optionnels — `events` : `none`, `alarm`, `armed` ou `all` (cf. [ntfy.md](ntfy.md)). Renvoie le résultat, appliqué tout de suite |
 | `/api/v1/config/admin` | `{password_set}` — **jamais** le mot de passe ni son hash | `{password}` (8 caractères min., vide refusé) — `DELETE` désactive l'auth |
 | `/api/v1/config/alarm` | idem, plus `mode_in_service` (lecture seule) | `{mode?, alarmo_command_topic?, alarmo_state_topic?, siren_sounds?, arming_delay_seconds?, pending_delay_seconds?, wail_duration_seconds?, shutter_follows?, shutter_at_start?}` — `shutter_follows` : `none`, `away` ou `all` ; `shutter_at_start` : `keep` ou `closed` |
 | `/api/v1/config/web` | `{enabled}` | `{enabled}` |

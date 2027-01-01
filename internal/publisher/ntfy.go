@@ -14,24 +14,37 @@ import (
 	"github.com/caligone/openqiara/internal/ntfy"
 )
 
-// ntfyCause is how long before the alarm goes off what was seen may be its
-// cause: the longest entry delay, and some more.
-const ntfyCause = 5 * time.Minute
+const (
+	// ntfyCalm is how long a sensor must see nothing before what it sees is
+	// told again: one alert while someone walks around, not one per step.
+	ntfyCalm = 5 * time.Minute
+	// ntfyCause is how long before the alarm goes off what was seen may be
+	// its cause: the longest entry delay, and some more.
+	ntfyCause = 5 * time.Minute
+	// ntfyMute is how long before a sensor that falls silent is told of again:
+	// a battery that dies has it come and go.
+	ntfyMute = 12 * time.Hour
+)
 
-// NtfyPublisher tells phones when the alarm goes off, and what the sensors saw
-// then (internal/ntfy). It takes no command.
+// NtfyPublisher tells phones when the alarm goes off and what the sensors see
+// (internal/ntfy). It takes no command.
 type NtfyPublisher struct {
 	cfg  func() config.Config
 	send func(ntfy.Message)
+	calm time.Duration
 
 	mu      sync.Mutex
 	alarm   string // as last published, empty until then
 	sensors map[int]camera.Sensor
 	seen    map[sighting]span
+	mute    map[int]time.Time // when a sensor last fell silent
 }
 
 // span is when a sighting last began, and when it was last going on.
-type span struct{ began, last time.Time }
+type span struct {
+	began, last time.Time
+	told        bool // since it was last calm
+}
 
 // sighting is something a sensor can see.
 type sighting struct {
@@ -40,24 +53,26 @@ type sighting struct {
 }
 
 type sight struct {
-	of     func(camera.Sensor) *bool
-	text   string
-	sudden bool // a door that opens: each time counts, and it is over at once
+	of        func(camera.Sensor) *bool
+	text, tag string
+	priority  int
+	sudden    bool // a door that opens: each time counts, and it is over at once
 }
 
 var sights = map[string][]*sight{
-	"DWS": {{of: func(s camera.Sensor) *bool { return s.Open }, text: "Vient de s'ouvrir.", sudden: true}},
-	"PIR": {{of: func(s camera.Sensor) *bool { return s.Motion }, text: "Mouvement détecté."}},
+	"DWS": {{of: func(s camera.Sensor) *bool { return s.Open }, text: "Vient de s'ouvrir.", tag: "door", priority: ntfy.High, sudden: true}},
+	"PIR": {{of: func(s camera.Sensor) *bool { return s.Motion }, text: "Mouvement détecté.", tag: "walking", priority: ntfy.High}},
 	"CAM": {
-		{of: func(s camera.Sensor) *bool { return s.Human }, text: "Une personne est en vue."},
-		{of: func(s camera.Sensor) *bool { return s.Pet }, text: "Un animal est en vue."},
+		{of: func(s camera.Sensor) *bool { return s.Human }, text: "Une personne est en vue.", tag: "bust_in_silhouette", priority: ntfy.High},
+		{of: func(s camera.Sensor) *bool { return s.Pet }, text: "Un animal est en vue.", tag: "paw_prints", priority: ntfy.Normal},
 	},
 }
 
 // NewNtfyPublisher returns the publisher of the phone alerts, sent with send.
 // cfg is read at each event.
 func NewNtfyPublisher(cfg func() config.Config, send func(ntfy.Message)) *NtfyPublisher {
-	return &NtfyPublisher{cfg: cfg, send: send, sensors: map[int]camera.Sensor{}, seen: map[sighting]span{}}
+	return &NtfyPublisher{cfg: cfg, send: send, calm: ntfyCalm,
+		sensors: map[int]camera.Sensor{}, seen: map[sighting]span{}, mute: map[int]time.Time{}}
 }
 
 func (n *NtfyPublisher) Start(_ context.Context, sensors []camera.Sensor, _ *CommandHandler) error {
@@ -69,13 +84,26 @@ func (n *NtfyPublisher) Start(_ context.Context, sensors []camera.Sensor, _ *Com
 	return nil
 }
 
-// PublishSensorState notes what s sees that it did not see before, for the
-// alarm to tell its cause.
+// PublishSensorState tells what s sees that it did not see before.
 func (n *NtfyPublisher) PublishSensorState(_ context.Context, s camera.Sensor) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	before, now := n.sensors[s.ID], time.Now()
+	before, known := n.sensors[s.ID]
 	n.sensors[s.ID] = s
+	cfg := n.cfg()
+	events, now := cfg.Ntfy.EventsMode(), time.Now()
+	sensorsToo := events == "armed" || events == "all"
+
+	if sensorsToo && known && before.Reachable && !s.Reachable {
+		if last, again := n.mute[s.ID]; !again || now.Sub(last) >= ntfyMute {
+			text := "Ne répond plus : pile vide, ou trop loin ?"
+			if s.Type == "CAM" {
+				text = "Ne répond plus : débranchée, ou plus de Wi-Fi ?"
+			}
+			n.send(ntfy.Message{Title: ntfyName(s), Text: text, Tag: "warning", Priority: ntfy.Quiet})
+		}
+		n.mute[s.ID] = now
+	}
 	for _, what := range sights[s.Type] {
 		on, was := isTrue(what.of(s)), isTrue(what.of(before))
 		if !on && (!was || what.sudden) {
@@ -84,12 +112,37 @@ func (n *NtfyPublisher) PublishSensorState(_ context.Context, s camera.Sensor) e
 		key := sighting{s.ID, what}
 		seen := n.seen[key]
 		if on && !was {
+			if what.sudden || now.Sub(seen.last) >= n.calm {
+				seen.told = false
+			}
+			if !seen.told && n.wanted(events, cfg, s.ID) {
+				n.send(ntfy.Message{Title: ntfyName(s), Text: what.text, Tag: what.tag, Priority: what.priority})
+				seen.told = true
+			}
 			seen.began = now
 		}
 		seen.last = now
 		n.seen[key] = seen
 	}
 	return nil
+}
+
+// wanted tells whether what this sensor sees is to be told now. In doubt
+// about the alarm, yes.
+func (n *NtfyPublisher) wanted(events string, cfg config.Config, id int) bool {
+	switch events {
+	case "all":
+		return true
+	case "armed":
+		switch n.alarm {
+		case string(alarm.StateDisarmed), string(alarm.StateArming):
+			return false
+		case string(alarm.StateArmedNight): // the alarm ignores some sensors at night
+			return !slices.ContainsFunc(cfg.Sensors, func(se config.SensorEntry) bool { return se.ID == id && se.NightAllowed })
+		}
+		return true
+	}
+	return false
 }
 
 // PublishAlarmState tells when the alarm goes off, and when it is over.

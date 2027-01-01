@@ -3116,9 +3116,11 @@
             "type": "string",
             "enum": [
               "none",
-              "alarm"
+              "alarm",
+              "armed",
+              "all"
             ],
-            "description": "Ce qui prévient : rien, ou l'alarme qui se déclenche et la caméra débranchée."
+            "description": "Ce qui prévient : rien, l'alarme qui se déclenche, et en plus ce que voient les capteurs alarme armée, ou tout le temps."
           },
           "server": {
             "type": "string",
@@ -3151,9 +3153,11 @@
             "type": "string",
             "enum": [
               "none",
-              "alarm"
+              "alarm",
+              "armed",
+              "all"
             ],
-            "description": "Ce qui prévient : rien, ou l'alarme qui se déclenche et la caméra débranchée."
+            "description": "Ce qui prévient : rien, l'alarme qui se déclenche, et en plus ce que voient les capteurs alarme armée, ou tout le temps."
           },
           "server": {
             "type": "string",

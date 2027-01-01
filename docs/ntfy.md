@@ -9,7 +9,7 @@ serveur public est gratuit et sans compte, et on peut
 
 1. Sur le téléphone à prévenir, ouvre la page de la caméra : **Réglages >
    Alertes sur le téléphone**.
-2. Choisis d'être prévenu. Un sujet long est tiré au hasard : c'est
+2. Choisis quand être prévenu. Un sujet long est tiré au hasard : c'est
    l'adresse de tes alertes, et un **secret**. Qui le connaît les lit, et peut en
    envoyer de fausses.
 3. Reçois-les :
@@ -26,10 +26,20 @@ l'appli du premier.
 
 ## Ce qui prévient
 
+| Réglage | Alarme déclenchée, caméra débranchée | Porte, mouvement, personne ou animal en vue |
+|---|---|---|
+| Jamais (par défaut) | non | non |
+| Quand l'alarme se déclenche | oui | non |
+| À chaque détection, alarme armée | oui | alarme armée. En mode nuit, pas les capteurs « autorisés en mode nuit » |
+| À chaque détection, tout le temps | oui | toujours |
+
 - **Alarme déclenchée** : l'alerte dit ce que les détecteurs viennent de voir. Un
   autre message dit quand l'alarme est désarmée.
 - **Caméra débranchée** : voir plus bas. À son retour, un message sans sonnerie dit
   qu'elle a démarré.
+- **Détections** : un mouvement ou une personne ne prévient qu'une fois, tant que
+  ça n'a pas été calme cinq minutes. Une porte prévient à chaque ouverture. Un
+  message sans sonnerie dit aussi qu'un capteur ne répond plus.
 
 ## Coupure de courant ou d'Internet
 
@@ -49,7 +59,7 @@ l'appli du premier.
   attendent.
 - Le message qui part tout seul demande un serveur ntfy 2.16 ou plus récent.
   Avec un plus ancien, les autres alertes marchent, et le journal le signale.
-- Les messages passent en clair par le serveur ntfy : l'alarme dit quel capteur a
+- Les messages passent en clair par le serveur ntfy : ils disent quel capteur a
   vu quoi, avec le nom que tu lui as donné. Jamais d'image.
 - Dans le navigateur, ntfy met les notifications en pause si sa page n'a pas été
   ouverte depuis une semaine. Il prévient avant. L'appli n'a pas cette limite.
@@ -66,7 +76,7 @@ tout de suite, sans redémarrage.
 ```json
 {
   "ntfy": {
-    "events": "alarm",
+    "events": "armed",
     "server": "https://ntfy.sh",
     "topic": "<16 caractères au hasard, ou plus>",
     "token": ""
@@ -74,5 +84,5 @@ tout de suite, sans redémarrage.
 }
 ```
 
-`events` : `none` (par défaut) ou `alarm`. `token` : le jeton d'accès, si le
-serveur en demande un.
+`events` : `none` (par défaut), `alarm`, `armed` ou `all`, dans l'ordre du
+tableau. `token` : le jeton d'accès, si le serveur en demande un.
