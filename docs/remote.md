@@ -65,6 +65,6 @@ mêmes adresses que chez toi (`192.168.1.x`).
 ## Limites
 
 - La page ne prévient pas quand elle est fermée : un VPN donne l'accès, pas les
-  notifications ([#117](https://github.com/Caligone/openqiara/issues/117)).
+  notifications. Pour elles, voir [ntfy.md](ntfy.md).
 - Il n'y a pas de VPN dans la caméra elle-même
   ([#98](https://github.com/Caligone/openqiara/issues/98)).

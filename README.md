@@ -44,6 +44,7 @@ Si tu tombes sur un cas non couvert, ouvre une issue avec les logs pertinents de
 | Bridge HomeKit (capteurs + alarme) | ✅ |
 | **Vidéo live caméra HomeKit** | ✅ (SRTP pure-Go natif, sans ffmpeg) |
 | Audio caméra HomeKit | ✅ AAC-ELD (libfdk-aac de la caméra) |
+| Alertes sur le téléphone, sans domotique | ✅ par [ntfy](docs/ntfy.md) |
 | Web UI pour appairage & config | ✅ |
 | Batterie | ⚠️ niveau réel pour la sirène seulement |
 | Température | ❌ |
@@ -269,6 +270,7 @@ Branche-la et attends environ une minute. Ouvre [http://openqiara.local](http://
 Dans l'onglet **Configuration** :
 - **MQTT** : adresse du broker, utilisateur, mot de passe
 - **HomeKit** : à activer si tu veux la caméra dans l'app Maison (prend effet au redémarrage d'openqiarad)
+- **Alertes sur le téléphone** : être prévenu où que tu sois, sans Home Assistant ni HomeKit. Voir [`docs/ntfy.md`](docs/ntfy.md)
 - **Alarme** : mode autonome (OpenQiara gère l'alarme) ou Alarmo (Home Assistant la gère, voir l'étape 8)
 
 ### 7. Appairer les capteurs
@@ -366,6 +368,7 @@ go test ./...
 - [`docs/kpd.md`](docs/kpd.md) — détails du protocole clavier (PIN, armement/désarmement, particularités)
 - [`docs/mqtt.md`](docs/mqtt.md) — topics MQTT et discovery Home Assistant
 - [`docs/homekit.md`](docs/homekit.md) — intégration HomeKit
+- [`docs/ntfy.md`](docs/ntfy.md) — alertes sur le téléphone
 - [`docs/api.md`](docs/api.md) — API HTTP locale (`/api/v1`)
 - [`docs/openapi.json`](docs/openapi.json) — la même en OpenAPI 3.1 : génération de client, Postman, Bruno
 - [`docs/protocol.md`](docs/protocol.md) — **référence protocole DomusRF** (pour contributeurs et curieux)

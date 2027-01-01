@@ -234,6 +234,7 @@ Le modèle assume **un seul clavier** :
 | `/api/v1/config` | agrégat de tout | — (lecture seule) |
 | `/api/v1/config/mqtt` | idem, `password` masqué, `tls_*` en lecture seule | `{broker, username?, password?, topic_prefix?}` |
 | `/api/v1/config/homekit` | idem, `pin` masqué | `{enabled, pin?, name?, camera?}` |
+| `/api/v1/config/ntfy` | `{events, server, topic, token}`, `topic` et `token` masqués | les mêmes, optionnels — `events` : `none` ou `alarm` (cf. [ntfy.md](ntfy.md)). Renvoie le résultat, appliqué tout de suite |
 | `/api/v1/config/admin` | `{password_set}` — **jamais** le mot de passe ni son hash | `{password}` (8 caractères min., vide refusé) — `DELETE` désactive l'auth |
 | `/api/v1/config/alarm` | idem, plus `mode_in_service` (lecture seule) | `{mode?, alarmo_command_topic?, alarmo_state_topic?, siren_sounds?, arming_delay_seconds?, pending_delay_seconds?, wail_duration_seconds?, shutter_follows?, shutter_at_start?}` — `shutter_follows` : `none`, `away` ou `all` ; `shutter_at_start` : `keep` ou `closed` |
 | `/api/v1/config/web` | `{enabled}` | `{enabled}` |
@@ -249,6 +250,11 @@ Contraintes validées côté serveur (`400` sinon) :
   si un mot de passe est enregistré : il n'est jamais envoyé à un autre broker.
 - `pin` HomeKit — 8 chiffres, codes triviaux refusés (Apple les rejette de
   toute façon à l'appairage).
+- `topic` ntfy — 16 à 64 lettres, chiffres, `-` ou `_` : sur un serveur public,
+  qui le devine lit les alertes. Obligatoire si `events` n'est pas `none`.
+  `server` — `http` ou `https`, sans chemin. Changer de serveur demande de
+  renvoyer aussi `token` si un jeton est enregistré : il n'est jamais envoyé à
+  un autre.
 - `password` admin — 8 caractères minimum, ou chaîne vide pour **désactiver
   l'authentification**.
 - `mode` ∈ `standalone`, `alarmo` · `siren_sounds` ∈ `all`, `alarm_only`,
@@ -256,10 +262,10 @@ Contraintes validées côté serveur (`400` sinon) :
 
 Notes :
 
-- Les secrets sont masqués en lecture (`********`) : mot de passe MQTT et
-  setup code HomeKit. Renvoyer cette valeur telle quelle en écriture laisse
-  le secret stocké intact, ce qui permet à un client de relire la config et
-  de la réécrire sans effacer ce qu'il n'a pas vu.
+- Les secrets sont masqués en lecture (`********`) : mot de passe MQTT, setup
+  code HomeKit, sujet et jeton ntfy. Renvoyer cette valeur telle quelle en
+  écriture laisse le secret stocké intact, ce qui permet à un client de relire la
+  config et de la réécrire sans effacer ce qu'il n'a pas vu.
 - **Les codes du clavier font exception** : `GET /api/v1/kpd/codes` les
   renvoie en clair, parce que l'UI les affiche pour que l'utilisateur les
   retrouve. Ce sont les codes qui désarment l'alarme — ne pas exposer cette
@@ -314,6 +320,7 @@ l'essai.
 | Méthode | Chemin | Corps | Effet |
 |---|---|---|---|
 | `POST` | `/api/v1/commands/alarm` | `{action}` | `arm_away`, `arm_night` ou `disarm` |
+| `POST` | `/api/v1/commands/ntfy/test` | — | envoie une alerte d'essai et attend la réponse du serveur ntfy |
 | `POST` | `/api/v1/commands/reboot` | — | redémarre la caméra |
 | `POST` | `/api/v1/commands/recordings/erase` | `{sensor_id}` | efface **définitivement** les anciennes vidéos de l'application Qiara (`/media/720p`) de cette caméra, en arrière-plan |
 | `POST` | `/api/v1/commands/shutter` | `{open, sensor_id?}` | ouvre/ferme le cache objectif ; `sensor_id` : la caméra visée, la principale sans lui |
@@ -323,7 +330,8 @@ l'essai.
 | `POST` | `/api/v1/commands/update/install` | `{tag?}` | `202 Accepted`, suivre `/update/status` |
 
 `404` si aucune sirène n'est appairée. `409` si une installation OTA est
-déjà en cours.
+déjà en cours, ou si les alertes sont désactivées. `502` si le serveur ntfy ne
+répond pas ou refuse l'essai, avec sa raison.
 
 `stream/start` ouvre le cache *et* relance le pipeline : un échec du cache
 est loggué sans être fatal, un échec du pipeline renvoie `500`.

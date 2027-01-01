@@ -117,7 +117,8 @@ openqiara/
 │   ├── domus/              # Handshake d'appairage DomusRF
 │   ├── mdns/               # Annonce mDNS (openqiara.local)
 │   ├── mqtt/               # Publisher MQTT HA + discovery
-│   ├── publisher/          # Abstraction Publisher (MQTT + HomeKit en parallèle)
+│   ├── ntfy/               # Alertes sur le téléphone : envoi, attente pendant une coupure
+│   ├── publisher/          # Abstraction Publisher (MQTT, HomeKit et ntfy en parallèle)
 │   ├── system/             # Helpers système (reboot, etc.)
 │   └── web/                # Web UI + API REST + SSE
 │       └── server.go       # Handlers HTTP, auth, proxy HLS, pipeline SRTP
@@ -175,7 +176,8 @@ Les publishers synchronisent l'état avec les systèmes externes. Plusieurs publ
 ```
                      ┌─── MQTTPublisher ──→ HA (broker MQTT)
 Capteurs → Core ────┤
-                     └─── HomeKitPublisher ──→ Apple Home / HA (mDNS)
+                     ├─── HomeKitPublisher ──→ Apple Home / HA (mDNS)
+                     └─── NtfyPublisher ─────→ téléphones (serveur ntfy, voir ntfy.md)
 ```
 
 Interface :
