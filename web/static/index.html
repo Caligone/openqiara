@@ -218,6 +218,47 @@
       </div>
       </details>
 
+        <!-- Alertes -->
+        <details class="config-section"><summary>Alertes sur le téléphone</summary>
+        <div class="form-group">
+          <label for="cfg-ntfy-events">Me prévenir</label>
+          <select id="cfg-ntfy-events">
+            <option value="none">Jamais</option>
+            <option value="alarm">Quand l'alarme se déclenche</option>
+            <option value="armed">À chaque détection, alarme armée</option>
+            <option value="all">À chaque détection, tout le temps</option>
+          </select>
+          <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Par <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a>, un service libre, gratuit et sans compte : il voit passer le texte des alertes, jamais d'image. Vous êtes aussi prévenu quand la caméra se tait depuis 45 minutes : coupure de courant ou d'Internet.</small>
+        </div>
+        <div id="cfg-ntfy-more" hidden>
+          <div class="form-group">
+            <label for="cfg-ntfy-topic">Sujet</label>
+            <input type="text" id="cfg-ntfy-topic" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64">
+            <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Le nom de vos alertes chez ntfy. Un secret : qui le connaît les lit. Il est masqué une fois enregistré.</small>
+          </div>
+          <button type="button" class="btn" id="cfg-ntfy-new">Choisir un autre sujet</button>
+          <div id="cfg-ntfy-links">
+            <p style="font-size:14px;margin-bottom:8px">Ouvrez cette page sur le téléphone à prévenir, puis :</p>
+            <a class="btn" id="cfg-ntfy-app">Recevoir dans l'appli ntfy (Android)</a>
+            <a class="btn" id="cfg-ntfy-web" target="_blank" rel="noopener">Recevoir dans le navigateur</a>
+            <small style="display:block;margin-bottom:14px;font-size:12px;color:var(--text-muted)">Sur iPhone : dans l'appli ntfy, ajoutez ce sujet à la main.</small>
+          </div>
+          <p id="cfg-ntfy-hidden" style="font-size:12px;color:var(--text-muted);margin-bottom:12px">Pour prévenir un téléphone de plus, lisez le sujet dans l'appli ntfy du premier. Ou choisissez-en un autre, et refaites-les tous.</p>
+          <details id="cfg-ntfy-own"><summary style="font-size:14px;padding-top:0">Mon propre serveur ntfy</summary>
+            <div class="form-group">
+              <label for="cfg-ntfy-server">Adresse</label>
+              <input type="url" id="cfg-ntfy-server" placeholder="https://ntfy.sh">
+            </div>
+            <div class="form-group">
+              <label for="cfg-ntfy-token">Jeton d'accès</label>
+              <input type="password" id="cfg-ntfy-token" placeholder="(optionnel)" autocomplete="off">
+            </div>
+          </details>
+          <button type="button" class="btn" id="cfg-ntfy-test">Envoyer un essai</button>
+          <div id="cfg-ntfy-msg" role="status"></div>
+        </div>
+        </details>
+
         <!-- MQTT -->
         <details class="config-section"><summary>MQTT</summary>
         <div class="form-group">
@@ -996,6 +1037,7 @@ async function loadConfig() {
       const camEnabled = d.homekit.camera && d.homekit.camera.enabled ? 'true' : 'false';
       document.getElementById('cfg-hk-camera-enabled').value = camEnabled;
     }
+    if (d.ntfy) fillNtfy(d.ntfy);
     // Admin
     const adminStatus = document.getElementById('cfg-admin-status');
     if (adminStatus) {
@@ -1091,6 +1133,11 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
     })
   }));
 
+  calls.push(fetch(V1 + '/config/ntfy', {
+    method: 'PUT', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(ntfyChanges())
+  }));
+
   // Alarme
   calls.push(fetch(V1 + '/config/alarm', {
     method: 'PUT', headers: {'Content-Type': 'application/json'},
@@ -1149,6 +1196,7 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
       ? 'Configuration sauvegardée. Redémarrez pour appliquer ' + reboot.join(', ') + '.'
       : 'Configuration sauvegardée.';
     upsideDownSaved = upsideDown.checked;
+    ntfyServerSaved = ntfyField('server').value.trim();
     for (const p of PICTURE) pictureSaved[p.key] = parseInt(document.getElementById('picture-' + p.key).value, 10);
     pictureSaved.day_night = dayNight.value;
     pictureSaved.bitrate = videoBitrate.value;
@@ -1303,6 +1351,70 @@ async function changeAdminPassword() {
   alert('Mot de passe changé. Reconnectez-vous avec l\'utilisateur « admin » et le nouveau mot de passe.');
   location.reload();
 }
+
+// --- Alertes sur le téléphone ---
+// L'API masque le sujet : les liens ne marchent que tant que la page le
+// connaît, avant de l'enregistrer et jusqu'à ce qu'on la quitte.
+const ntfyField = name => document.getElementById('cfg-ntfy-' + name);
+let ntfyServerSaved = '';
+
+function fillNtfy(ntfy) {
+  ntfyField('events').value = ntfy.events;
+  ntfyField('topic').value = ntfy.topic || '';
+  ntfyField('server').value = ntfyServerSaved = ntfy.server === 'https://ntfy.sh' ? '' : ntfy.server;
+  ntfyField('token').value = '';
+  ntfyField('token').placeholder = ntfy.token ? '(inchangé)' : '(optionnel)';
+  ntfyField('own').open = ntfyServerSaved !== '';
+  showNtfy();
+}
+
+// Vingt caractères au hasard, sans ceux qu'on confond en les recopiant.
+function newNtfyTopic() {
+  const letters = 'abcdefghjkmnpqrstuvwxyz23456789';
+  ntfyField('topic').value = 'openqiara-' + Array.from(crypto.getRandomValues(new Uint32Array(20)), n => letters[n % letters.length]).join('');
+  showNtfy();
+}
+
+function showNtfy() {
+  const on = ntfyField('events').value !== 'none';
+  ntfyField('more').hidden = !on;
+  if (on && !ntfyField('topic').value) { newNtfyTopic(); return; }
+  const topic = ntfyField('topic').value;
+  let server = null;
+  try { server = new URL(ntfyField('server').value || 'https://ntfy.sh'); } catch { /* pas encore une adresse */ }
+  const known = server !== null && /^[-_A-Za-z0-9]+$/.test(topic);
+  ntfyField('links').hidden = !known;
+  ntfyField('hidden').hidden = !topic.startsWith('*');
+  if (!known) return;
+  ntfyField('app').href = `ntfy://${server.host}/${topic}?display=OpenQiara${server.protocol === 'http:' ? '&secure=false' : ''}`;
+  ntfyField('web').href = `${server.origin}/${topic}`;
+}
+
+function ntfyChanges() {
+  const changes = {events: ntfyField('events').value, server: ntfyField('server').value.trim(), topic: ntfyField('topic').value.trim()};
+  // Le jeton d'un serveur n'est jamais envoyé à un autre : changer d'adresse l'efface s'il n'est pas redonné.
+  if (ntfyField('token').value || changes.server !== ntfyServerSaved) changes.token = ntfyField('token').value;
+  return changes;
+}
+
+ntfyField('events').addEventListener('change', showNtfy);
+ntfyField('topic').addEventListener('input', showNtfy);
+ntfyField('server').addEventListener('input', showNtfy);
+ntfyField('new').addEventListener('click', newNtfyTopic);
+ntfyField('test').addEventListener('click', async () => {
+  const msg = ntfyField('msg'), btn = ntfyField('test');
+  btn.disabled = true;
+  try {
+    const r = await fetch(V1 + '/commands/ntfy/test', { method: 'POST' });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error + '.');
+    msg.className = 'msg success'; msg.textContent = 'Essai envoyé : il arrive sur le téléphone en quelques secondes.';
+  } catch (e) {
+    msg.className = 'msg error'; msg.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 // Un code au hasard, visible avant d'enregistrer, quand HomeKit est activé sans.
 function suggestPin() {

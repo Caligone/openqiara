@@ -22,6 +22,7 @@ import (
 	"github.com/caligone/openqiara/internal/mdns"
 	"github.com/caligone/openqiara/internal/mediahub"
 	"github.com/caligone/openqiara/internal/mqtt"
+	"github.com/caligone/openqiara/internal/ntfy"
 	"github.com/caligone/openqiara/internal/ota"
 	"github.com/caligone/openqiara/internal/publisher"
 	"github.com/caligone/openqiara/internal/rtspserver"
@@ -281,6 +282,18 @@ func main() {
 		}
 	}
 
+	// Phone alerts. Always there, even off: the settings are read at each
+	// event, a change needs no restart.
+	phones := ntfy.NewSender(func() ntfy.Server { return ntfyServer(store.Get().Ntfy) },
+		func() string { return ntfyCamera(ownMAC()) }, logger)
+	go phones.Run(ctx)
+	ntfyPub := publisher.NewNtfyPublisher(store.Get, phones.Send)
+	_ = ntfyPub.Start(ctx, sensors, nil)
+	pubs = append(pubs, ntfyPub)
+	if firstStart(bootMarker) && store.Get().Ntfy.EventsMode() != "none" {
+		phones.Send(ntfy.Message{Title: "Caméra démarrée", Text: "Les alertes sont actives.", Tag: "movie_camera", Priority: ntfy.Quiet})
+	}
+
 	// The video pipeline follows the privacy shutter (#50): paused while
 	// closed, at start too. hlcamd starts paused; this replaces the
 	// resume_streams boot.sh sent. HA and HomeKit follow it too, whoever
@@ -370,6 +383,7 @@ func main() {
 	if cfg.WebEnabled() {
 		webSrv = web.NewServer(cam, store, mqttConnected, mqttCB, staticweb.StaticFiles, logger)
 		webSrv.SetVersion(BuildInfo())
+		webSrv.SetPhones(phones)
 		if *debugAPI {
 			webSrv.EnableDebugEndpoints()
 			logger.Warn("debug API endpoints enabled — DO NOT use in production")

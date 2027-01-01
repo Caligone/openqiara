@@ -22,6 +22,7 @@ import (
 	"github.com/caligone/openqiara/internal/config"
 	"github.com/caligone/openqiara/internal/homenet"
 	"github.com/caligone/openqiara/internal/mqtt"
+	"github.com/caligone/openqiara/internal/ntfy"
 	"github.com/caligone/openqiara/internal/ota"
 	"github.com/caligone/openqiara/internal/satellite"
 )
@@ -115,6 +116,8 @@ type Server struct {
 	// 503 (pas configuré en build local sans -ldflags).
 	otaClient    *ota.Client
 	otaInstaller *ota.Installer
+
+	phones *ntfy.Sender // SetPhones
 
 	// satelliteUpdate: SetSatelliteUpdate.
 	satelliteUpdate func() (release string, mayReboot bool)
@@ -276,6 +279,8 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("PUT /api/v1/config/mqtt", s.limitBody(s.handleUpdateMQTT))
 	mux.HandleFunc("GET /api/v1/config/homekit", s.limitBody(s.handleGetHomeKit))
 	mux.HandleFunc("PUT /api/v1/config/homekit", s.limitBody(s.handleUpdateHomeKit))
+	mux.HandleFunc("GET /api/v1/config/ntfy", s.limitBody(s.handleGetNtfy))
+	mux.HandleFunc("PUT /api/v1/config/ntfy", s.limitBody(s.handleUpdateNtfy))
 	mux.HandleFunc("GET /api/v1/config/admin", s.limitBody(s.handleGetAdmin))
 	mux.HandleFunc("PUT /api/v1/config/admin", s.limitBody(s.handleUpdateAdmin))
 	mux.HandleFunc("DELETE /api/v1/config/admin", s.limitBody(s.handleDeleteAdmin))
@@ -296,6 +301,7 @@ func (s *Server) routes() (*http.ServeMux, error) {
 
 	// Commandes — 200 = accepté, pas effectué.
 	mux.HandleFunc("POST /api/v1/commands/alarm", s.limitBody(s.handleSetAlarm))
+	mux.HandleFunc("POST /api/v1/commands/ntfy/test", s.limitBody(s.handleNtfyTest))
 	mux.HandleFunc("POST /api/v1/commands/reboot", s.limitBody(s.handleReboot))
 	mux.HandleFunc("POST /api/v1/commands/recordings/erase", s.limitBody(s.handleEraseRecordings))
 	mux.HandleFunc("POST /api/v1/commands/shutter", s.limitBody(s.handleShutter))
@@ -778,6 +784,7 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"mqtt":    masked,
 		"homekit": maskHomeKit(cfg.HomeKit),
+		"ntfy":    maskNtfy(cfg.Ntfy),
 		"admin":   map[string]any{"password_set": cfg.Admin.AuthEnabled()},
 		"web":     map[string]any{"enabled": cfg.WebEnabled()},
 		"alarm":   s.alarmConfigPayload(),

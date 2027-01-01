@@ -28,6 +28,7 @@ type Config struct {
 	CameraID   string        `json:"camera_id,omitempty"`
 	MQTT       MQTTConfig    `json:"mqtt"`
 	HomeKit    HomeKitConfig `json:"homekit"`
+	Ntfy       NtfyConfig    `json:"ntfy,omitzero"`
 	RTSP       RTSPConfig    `json:"rtsp,omitempty"`
 	Admin      AdminConfig   `json:"admin"`
 	Web        WebConfig     `json:"web"`
@@ -248,6 +249,34 @@ type HomeKitConfig struct {
 type HomeKitCameraConfig struct {
 	Enabled bool   `json:"enabled,omitempty"`
 	Name    string `json:"name,omitempty"`
+}
+
+// NtfyConfig holds the alerts sent to phones through an ntfy server
+// (docs/ntfy.md). Read at each event: a change applies at once.
+type NtfyConfig struct {
+	// Events is what the phones are told of: "none" (default), "alarm" for an
+	// alarm set off, "armed" for what the sensors see too while the alarm is
+	// armed, "all" for what they see at any time.
+	Events string `json:"events,omitempty"`
+	// Server is the address of the server, default https://ntfy.sh.
+	Server string `json:"server,omitempty"`
+	// Topic is where the alerts go. A secret: whoever knows it reads them,
+	// and can send others.
+	Topic string `json:"topic,omitempty"`
+	// Token opens a server that asks for one.
+	Token string `json:"token,omitempty"`
+}
+
+// EventsMode returns ntfy.events with its default: "none" for an empty or
+// unknown value, and without a topic.
+func (n NtfyConfig) EventsMode() string {
+	switch n.Events {
+	case "alarm", "armed", "all":
+		if n.Topic != "" {
+			return n.Events
+		}
+	}
+	return "none"
 }
 
 // MQTTConfig holds MQTT broker connection settings.

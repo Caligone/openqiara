@@ -45,6 +45,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .count { font: 600 12px/1 system-ui, sans-serif; padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--radius); }
 .btn, .btn-icon, .option-action { border-radius: var(--radius); min-height: 44px; min-width: 44px; font-weight: 600; }
 .btn { display: inline-flex; gap: 6px; padding: 9px 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; justify-content: center; }
+a.btn { text-decoration: none; }
 .btn-primary { background: var(--primary); color: var(--bg); border-color: transparent; }
 .btn-danger { background: var(--danger-text); color: var(--bg); border-color: transparent; }
 .btn:disabled { opacity: .6; cursor: not-allowed; }

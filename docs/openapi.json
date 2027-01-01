@@ -1338,6 +1338,89 @@
         }
       }
     },
+    "/api/v1/config/ntfy": {
+      "get": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Lire les réglages des alertes sur le téléphone",
+        "operationId": "getNtfyConfig",
+        "responses": {
+          "200": {
+            "description": "Réglages courants.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NtfyConfig"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Modifier les réglages des alertes sur le téléphone",
+        "operationId": "updateNtfyConfig",
+        "description": "Un champ omis, ou renvoyé masqué, reste inchangé. Appliqué tout de suite, sans redémarrage. Changer de serveur sans renvoyer `token` est refusé si un jeton est enregistré : il n'est jamais envoyé à un autre.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NtfyConfigUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Enregistré. Les réglages obtenus.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NtfyConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON malformé ou valeur refusée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "description": "Échec de la sauvegarde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config/admin": {
       "get": {
         "tags": [
@@ -1632,6 +1715,64 @@
           },
           "502": {
             "description": "Mode `alarmo` : Home Assistant est injoignable et l'ordre n'est pas transmis, ou il ne répond pas et l'ordre a pu passer ou non. Le message d'erreur dit lequel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/commands/ntfy/test": {
+      "post": {
+        "tags": [
+          "Commandes"
+        ],
+        "summary": "Envoyer une alerte d'essai",
+        "operationId": "commandNtfyTest",
+        "description": "Envoie une alerte aux téléphones et attend la réponse du serveur ntfy, 20 s au plus : contrairement aux autres commandes, un `200` veut dire qu'il l'a prise.",
+        "responses": {
+          "200": {
+            "description": "Alerte prise par le serveur ntfy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Alertes désactivées.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Le serveur ntfy ne répond pas ou refuse, avec sa raison.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alertes indisponibles.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2963,6 +3104,79 @@
           }
         }
       },
+      "NtfyConfig": {
+        "type": "object",
+        "description": "Alertes sur le téléphone, par un serveur ntfy. Le sujet et le jeton sont des secrets, renvoyés masqués (`********`) : avec le seul sujet, on lit les alertes et on en envoie de fausses.",
+        "required": [
+          "events",
+          "server"
+        ],
+        "properties": {
+          "events": {
+            "type": "string",
+            "enum": [
+              "none",
+              "alarm",
+              "armed",
+              "all"
+            ],
+            "description": "Ce qui prévient : rien, l'alarme qui se déclenche, et en plus ce que voient les capteurs alarme armée, ou tout le temps."
+          },
+          "server": {
+            "type": "string",
+            "description": "Adresse du serveur ntfy, sans chemin.",
+            "examples": [
+              "https://ntfy.sh"
+            ]
+          },
+          "topic": {
+            "type": "string",
+            "description": "Sujet, masqué. Absent si aucun n'a été choisi.",
+            "examples": [
+              "********"
+            ]
+          },
+          "token": {
+            "type": "string",
+            "description": "Jeton d'accès au serveur, masqué. Absent s'il n'y en a pas.",
+            "examples": [
+              "********"
+            ]
+          }
+        }
+      },
+      "NtfyConfigUpdate": {
+        "type": "object",
+        "description": "Réglages à écrire, tous optionnels. Omettre `topic` ou `token`, ou renvoyer la valeur masquée, les laisse inchangés.",
+        "properties": {
+          "events": {
+            "type": "string",
+            "enum": [
+              "none",
+              "alarm",
+              "armed",
+              "all"
+            ],
+            "description": "Ce qui prévient : rien, l'alarme qui se déclenche, et en plus ce que voient les capteurs alarme armée, ou tout le temps."
+          },
+          "server": {
+            "type": "string",
+            "description": "Adresse du serveur ntfy, sans chemin. Vide : https://ntfy.sh.",
+            "examples": [
+              "https://ntfy.sh"
+            ]
+          },
+          "topic": {
+            "type": "string",
+            "pattern": "^([-_A-Za-z0-9]{16,64}|\\*{8})?$",
+            "description": "Sujet, 16 à 64 lettres, chiffres, `-` ou `_`. À tirer au hasard : sur un serveur public, qui le devine lit les alertes. Obligatoire si `events` n'est pas `none`."
+          },
+          "token": {
+            "type": "string",
+            "description": "Jeton d'accès, pour un serveur qui en demande un. Vide : aucun."
+          }
+        }
+      },
       "AdminConfig": {
         "type": "object",
         "description": "État de l'authentification. Ni le mot de passe ni son empreinte ne sont jamais exposés.",
@@ -3277,6 +3491,7 @@
         "required": [
           "mqtt",
           "homekit",
+          "ntfy",
           "admin",
           "web",
           "alarm",
@@ -3288,6 +3503,9 @@
           },
           "homekit": {
             "$ref": "#/components/schemas/HomeKitConfig"
+          },
+          "ntfy": {
+            "$ref": "#/components/schemas/NtfyConfig"
           },
           "admin": {
             "$ref": "#/components/schemas/AdminConfig"
