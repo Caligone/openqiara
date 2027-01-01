@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/caligone/openqiara/internal/cacert"
 )
 
 // Client interroge l'API GitHub Releases et télécharge des assets.
@@ -44,8 +46,8 @@ func NewClient(currentVersion string, logger *slog.Logger) *Client {
 	return &Client{
 		repo:         defaultRepo,
 		currentVer:   currentVersion,
-		http:         newHTTPClient(15 * time.Second),
-		downloadHTTP: newHTTPClient(10 * time.Minute),
+		http:         cacert.NewHTTPClient(15 * time.Second),
+		downloadHTTP: cacert.NewHTTPClient(10 * time.Minute),
 		cacheTTL:     time.Hour,
 		logger:       logger,
 	}

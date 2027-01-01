@@ -1,4 +1,7 @@
-package ota
+// Package cacert donne à la caméra, qui n'en a pas, les autorités de
+// certification des sites qu'elle joint en HTTPS : GitHub pour les mises à
+// jour, le serveur ntfy pour les alertes.
+package cacert
 
 import (
 	"crypto/tls"
@@ -19,10 +22,9 @@ import (
 //go:embed cacert.pem
 var caBundle []byte
 
-// newHTTPClient construit un client HTTP qui utilise le bundle embarqué
-// comme racines de confiance. Utilisé pour tous les appels OTA vers
-// github.com / api.github.com.
-func newHTTPClient(timeout time.Duration) *http.Client {
+// NewHTTPClient construit un client HTTP qui utilise le bundle embarqué
+// comme racines de confiance.
+func NewHTTPClient(timeout time.Duration) *http.Client {
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(caBundle)
 	return &http.Client{
