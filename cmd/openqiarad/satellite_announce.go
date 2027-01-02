@@ -154,7 +154,7 @@ func (a *announcer) announce(ctx context.Context, l satellite.Link) error {
 			a.log.Info("satellite: old recordings erased")
 		}()
 	}
-	return a.apply(s)
+	return a.apply(s, l.Key)
 }
 
 // errChallenge: the hub wants another challenge answered, now in a.challenge.
@@ -210,11 +210,11 @@ func (a *announcer) follow(release string) {
 
 // apply saves the hub's settings. HomeKit reads its own at start only: a
 // change there restarts openqiarad.
-func (a *announcer) apply(s satellite.Settings) error {
+func (a *announcer) apply(s satellite.Settings, k satellite.Key) error {
 	cur := a.store.Get()
 	hk := config.HomeKitConfig{Enabled: s.HomeKitEnabled, Pin: s.HomeKitPin,
 		Camera: config.HomeKitCameraConfig{Enabled: s.HomeKitEnabled, Name: s.Name}}
-	admin := config.AdminConfig{PasswordHash: s.AdminPasswordHash}
+	admin := config.AdminConfig{PasswordHash: s.AdminPasswordHash, SessionKey: k.SessionKey()}
 	if cur.HomeKit == hk && cur.Admin == admin {
 		return nil
 	}

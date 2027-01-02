@@ -2581,7 +2581,7 @@
             }
           },
           "502": {
-            "description": "La caméra en plus ne répond pas.",
+            "description": "La caméra en plus ne répond pas, ou refuse la principale : leurs heures diffèrent de plus de 5 min, ou elle n'a pas encore le nouveau mot de passe.",
             "content": {
               "application/json": {
                 "schema": {

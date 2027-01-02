@@ -788,12 +788,20 @@ function renderStreamCameras(sensors) {
   if (cameras.some(c => String(c.id) === chosen)) select.value = chosen;
 }
 
+let streamTry = 0; // le dernier démarrage demandé, seul à s'afficher
+
 document.getElementById('stream-camera').addEventListener('change', () => {
   const btn = document.getElementById('stream-open');
-  const playing = document.getElementById('stream-info').style.display !== 'none';
+  const video = document.getElementById('stream-video');
+  const on = btn.disabled; // en lecture, ou en train de démarrer
+  streamTry++;
+  video.onerror = null;
+  video.removeAttribute('src');
+  video.load();
+  document.getElementById('stream-info').style.display = 'none';
   btn.disabled = false;
   btn.textContent = 'Démarrer';
-  if (playing) btn.click();
+  if (on) btn.click();
 });
 
 document.getElementById('stream-open').addEventListener('click', async () => {
@@ -802,6 +810,7 @@ document.getElementById('stream-open').addEventListener('click', async () => {
   msg.className = 'msg info';
   msg.textContent = 'Activation du flux...';
   btn.disabled = true;
+  const mine = ++streamTry;
   try {
     const camera = Number(document.getElementById('stream-camera').value);
     const r = await fetch(V1 + '/commands/stream/start', {
@@ -809,6 +818,7 @@ document.getElementById('stream-open').addEventListener('click', async () => {
       body: JSON.stringify(camera ? {sensor_id: camera} : {})
     });
     const d = await r.json();
+    if (mine !== streamTry) return;
     if (d.error) throw new Error(d.error);
 
     const hlsUrl = location.origin + d['720'];
@@ -831,6 +841,7 @@ document.getElementById('stream-open').addEventListener('click', async () => {
     }
     btn.textContent = 'Flux actif';
   } catch (e) {
+    if (mine !== streamTry) return;
     msg.className = 'msg error';
     msg.textContent = e.message;
     btn.disabled = false;

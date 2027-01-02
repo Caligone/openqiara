@@ -472,9 +472,17 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 var atHome = homenet.Contains
 
 // Guard protects a satellite camera's server as its hub's is: other sites and
-// their frames kept out, and the admin password.
+// their frames kept out, and the admin password, or the hub's cookie
+// (handleSatelliteStream).
 func Guard(store *config.Store, log *slog.Logger, next http.Handler) http.Handler {
-	return guard(store, log, homeOnly(store, basicAuth(store, &authCache{}, next)))
+	basic := basicAuth(store, &authCache{}, next)
+	return guard(store, log, homeOnly(store, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if loggedIn(store.Get().Admin, r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		basic.ServeHTTP(w, r)
+	})))
 }
 
 func guard(store *config.Store, log *slog.Logger, next http.Handler) http.Handler {

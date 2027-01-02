@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -132,9 +133,33 @@ func (s *Server) startSatelliteStream(w http.ResponseWriter, r *http.Request, id
 // satelliteStreams waits for a satellite's first image, 10 s at most there.
 var satelliteStreams = &http.Transport{ResponseHeaderTimeout: 15 * time.Second, IdleConnTimeout: 30 * time.Second}
 
+// hubSession is how long the hub's cookie is good on a satellite. Someone who
+// listens to the network may use it again until then, and the two cameras'
+// clocks may differ by as much.
+const hubSession = 5 * time.Minute
+
+// hubCookie lets this camera in on satellite id, whose web server asks for
+// the same password: whoever logged in here on the page sent none. nil without
+// a password, or a key.
+func (s *Server) hubCookie(id int) *http.Cookie {
+	cfg := s.store.Get()
+	i := slices.IndexFunc(cfg.Sensors, func(se config.SensorEntry) bool { return se.ID == id })
+	if i < 0 || !cfg.Admin.AuthEnabled() {
+		return nil
+	}
+	k, err := satellite.ParseKey(cfg.Sensors[i].SatelliteKey)
+	if err != nil {
+		return nil
+	}
+	admin := config.AdminConfig{PasswordHash: cfg.Admin.PasswordHash, SessionKey: k.SessionKey()}
+	return &http.Cookie{Name: sessionCookie, Value: newSession(admin, hubSession)}
+}
+
+var errSatelliteRefused = errors.New("refused: clocks apart, or a new password it does not have yet")
+
 // handleSatelliteStream passes on a satellite's video, so that a page, or a
-// phone let in from outside, only has to reach this camera. The satellite
-// checks the admin password again: it is the same.
+// phone let in from outside, only has to reach this camera. What the visitor
+// proved themselves with stays here.
 func (s *Server) handleSatelliteStream(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.Atoi(r.PathValue("id"))
 	host, ok := s.satelliteAddr(id)
@@ -147,8 +172,26 @@ func (s *Server) handleSatelliteStream(w http.ResponseWriter, r *http.Request) {
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.Out.URL = &url.URL{Scheme: "http", Host: host, Path: "/stream/" + r.PathValue("file"), RawQuery: p.In.URL.RawQuery}
 			p.Out.Host = ""
+			p.Out.Header.Del("Authorization")
+			p.Out.Header.Del("Cookie")
+			if c := s.hubCookie(id); c != nil {
+				p.Out.AddCookie(c)
+			}
+		},
+		// Its 401 is about this camera, not the visitor: the browser would ask
+		// them for the password again.
+		ModifyResponse: func(r *http.Response) error {
+			if r.StatusCode == http.StatusUnauthorized {
+				return errSatelliteRefused
+			}
+			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			if errors.Is(err, errSatelliteRefused) {
+				s.log.Warn("satellite's stream", "id", id, "error", err)
+				writeErr(w, http.StatusBadGateway, "cette caméra refuse la principale : vérifiez que les deux sont à l'heure, ou réessayez dans une minute si le mot de passe vient de changer")
+				return
+			}
 			s.log.Debug("satellite's stream", "id", id, "error", err)
 			writeErr(w, http.StatusBadGateway, "cette caméra ne répond pas")
 		},

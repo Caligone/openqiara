@@ -2,8 +2,10 @@ package web
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -126,7 +128,8 @@ func TestSatelliteStream(t *testing.T) {
 	if rec := call("GET", "/stream/camera/30/HLS_TEST.m3u8", ""); rec.Code != 200 || rec.Body.String() != "#EXTM3U" {
 		t.Errorf("playlist: %d %s", rec.Code, rec.Body)
 	}
-	if want := host + " /stream/HLS_TEST.m3u8 admin:secret"; len(asked) != 1 || asked[0] != want {
+	// The password stays here.
+	if want := host + " /stream/HLS_TEST.m3u8 :"; len(asked) != 1 || asked[0] != want {
 		t.Errorf("the satellite was asked %q, want %q", asked, want)
 	}
 	for _, path := range []string{"/stream/camera/23/x.ts", "/stream/camera/32/x.ts", "/stream/camera/x/x.ts"} {
@@ -144,5 +147,83 @@ func TestSatelliteStream(t *testing.T) {
 	sat.Close()
 	if rec := call("GET", "/stream/camera/30/HLS_TEST.m3u8", ""); rec.Code != http.StatusBadGateway {
 		t.Errorf("satellite off: %d", rec.Code)
+	}
+}
+
+// A visitor let in here sees the satellite's video, however they logged in:
+// the satellite is given this camera's own cookie, never theirs.
+func TestSatelliteStreamLogin(t *testing.T) {
+	s := loginServer(t)
+	key := satelliteKey
+	hash := s.store.Get().Admin.PasswordHash
+	log := slog.New(slog.DiscardHandler)
+
+	satStore := config.NewStore(filepath.Join(t.TempDir(), "satellite.json"))
+	satAdmin := func(hash string, k satellite.Key) {
+		t.Helper()
+		if err := satStore.Update(func(c *config.Config) {
+			c.Admin = config.AdminConfig{PasswordHash: hash, SessionKey: k.SessionKey()}
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	satAdmin(hash, key)
+	var heard http.Header
+	guarded := Guard(satStore, log, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("#EXTM3U")) }))
+	sat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		heard = r.Header.Clone()
+		guarded.ServeHTTP(w, r)
+	}))
+	defer sat.Close()
+
+	s.cam = &stubCamera{sensors: []camera.Sensor{{ID: 30, Type: "CAM", Host: strings.TrimPrefix(sat.URL, "http://")}}}
+	if err := s.store.Update(func(c *config.Config) {
+		c.Sensors = []config.SensorEntry{{ID: 30, Type: "CAM", SatelliteKey: key.String()}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const playlist = "/stream/camera/30/HLS_TEST.m3u8"
+	b := visit(t, s)
+	if got := b.do("GET", playlist, "*/*", ""); got.Code != 401 || heard != nil {
+		t.Fatalf("not logged in: %d, the satellite heard %v", got.Code, heard)
+	}
+	if got := b.login(testAdminPassword); got != 200 {
+		t.Fatalf("login: %d", got)
+	}
+	if got := b.do("GET", playlist, "*/*", ""); got.Code != 200 || got.Body.String() != "#EXTM3U" {
+		t.Fatalf("with the cookie: %d %s", got.Code, got.Body)
+	}
+	if strings.Contains(heard.Get("Cookie"), b.cookie.Value) {
+		t.Error("the visitor's cookie went to the satellite")
+	}
+	// What the satellite heard opens nothing here.
+	given := strings.TrimPrefix(heard.Get("Cookie"), sessionCookie+"=")
+	if got := (&browser{t: t, h: b.h, cookie: &http.Cookie{Name: sessionCookie, Value: given}}).status(); got != 401 {
+		t.Errorf("the satellite's cookie here: %d", got)
+	}
+
+	req := httptest.NewRequest("GET", playlist, nil)
+	req.SetBasicAuth("admin", testAdminPassword)
+	rec := httptest.NewRecorder()
+	b.h.ServeHTTP(rec, req)
+	if rec.Code != 200 || heard.Get("Authorization") != "" {
+		t.Errorf("with the password: %d, the satellite heard %q", rec.Code, heard.Get("Authorization"))
+	}
+
+	// Reached directly, the satellite still wants the password.
+	if resp, err := http.Get(sat.URL + "/stream/HLS_TEST.m3u8"); err != nil || resp.StatusCode != 401 {
+		t.Errorf("straight to the satellite: %v %v", resp, err)
+	} else {
+		_ = resp.Body.Close()
+	}
+	// Refused there: said so, without asking the visitor for a password.
+	for name, refuse := range map[string]func(){
+		"another key":  func() { satAdmin(hash, satellite.Key{9}) },
+		"old password": func() { satAdmin("$2a$10$old", key) },
+	} {
+		refuse()
+		if got := b.do("GET", playlist, "*/*", ""); got.Code != http.StatusBadGateway || got.Header().Get("WWW-Authenticate") != "" {
+			t.Errorf("%s: %d, WWW-Authenticate %q", name, got.Code, got.Header().Get("WWW-Authenticate"))
+		}
 	}
 }

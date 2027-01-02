@@ -51,6 +51,10 @@ listées ici pour référence :
   le réseau
 - Une session dure 90 jours et ne se ferme pas à distance, sauf en changeant le
   mot de passe (`internal/web/session.go`)
+- La caméra principale transmet la vidéo des autres sans leur envoyer le mot de
+  passe ni le cookie du visiteur : elle signe un cookie de 5 min avec une clé
+  tirée de leur secret commun, reçu par radio. Écouté sur le Wi-Fi, il ouvre
+  d'ici là la vidéo et l'état de cette caméra, rien sur la principale
 - Essais de mot de passe ralentis (30 s au plus entre deux), jamais bloqués
 - Web UI : certains points d'injection HTML non échappés systématiquement
 - Endpoints `/api/v1/commands/debug/pkt` et `/api/v1/commands/debug/siren/sequence` activables
