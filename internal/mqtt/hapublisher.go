@@ -274,9 +274,11 @@ func (p *HAPublisher) publishAllDiscovery(ctx context.Context, sensors []camera.
 		p.log.Warn("shutter discovery failed", "error", err)
 	}
 
-	reportTopic, report := missedDiscovery(p.prefix)
-	if payload, err := json.Marshal(report); err == nil {
-		_ = p.publish(ctx, reportTopic, payload)
+	for _, discovery := range []func(string) (string, discoveryPayload){missedDiscovery, updateDiscovery} {
+		topic, d := discovery(p.prefix)
+		if payload, err := json.Marshal(d); err == nil {
+			_ = p.publish(ctx, topic, payload)
+		}
 	}
 
 	for _, s := range sensors {

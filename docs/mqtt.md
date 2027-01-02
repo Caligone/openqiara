@@ -302,6 +302,33 @@ Huit entités `sensor` sur le device de la caméra :
 - en diagnostic : `Température du processeur`, `Mémoire disponible`,
   `Place occupée (/data)`, `Place occupée (/media)`, `Dernier démarrage`
 
+### Mise à jour disponible
+
+L'entité `update` « Mise à jour », sur le device de la caméra, signale une
+nouvelle release dans Home Assistant (Paramètres → Système → Mises à jour) :
+
+```
+Topic:   homeassistant/update/openqiara_camera_update/config
+State:   openqiara/update/state
+```
+
+```json
+{"installed_version": "v0.1.0", "latest_version": "v0.2.0", "release_url": "https://github.com/Caligone/openqiara/releases/tag/v0.2.0"}
+```
+
+- **Lecture seule** : pas de bouton « Installer », donc pas de
+  `command_topic`. Un accès au broker ne permet pas de lancer une mise à
+  jour : elle s'installe depuis la page de la caméra, ou toute seule si la
+  mise à jour automatique est activée.
+- Avec MQTT, la caméra interroge donc GitHub d'elle-même, même quand la mise
+  à jour automatique est coupée : 1 min après le démarrage, puis toutes les
+  6 h. Après un échec, elle réessaie au bout de 1 min, puis 2, 4, 8…, 6 h au
+  plus. Sans broker configuré, non.
+- `latest_version` est absent tant que rien n'a été vérifié, et quand la
+  version en service ne peut pas être comparée : build local, release retirée
+  ou plus vieille que les 30 dernières. L'entité garde alors ce qu'elle
+  affichait, ou reste inconnue si Home Assistant a redémarré depuis.
+
 ### Caméra en plus
 
 Le hub publie pour elle, elle ne parle pas au broker. Son device (`OpenQiara

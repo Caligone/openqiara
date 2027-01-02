@@ -478,6 +478,9 @@ func main() {
 		Every:    6 * time.Hour,
 		First:    10 * time.Minute,
 	}, logger)
+	if mqttPub != nil {
+		go announceUpdates(ctx, otaClient.CheckLatest, mqttPub.HAPublisher().PublishUpdateState, logger)
+	}
 
 	// Alarm engine — standalone state machine for arm/disarm/triggered logic.
 	// Config provider reads night_mode from the config store on each query.

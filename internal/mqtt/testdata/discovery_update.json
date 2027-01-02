@@ -1,0 +1,25 @@
+{
+  "payload": {
+    "name": "Mise à jour",
+    "unique_id": "openqiara_camera_update",
+    "device_class": "firmware",
+    "state_topic": "openqiara/update/state",
+    "entity_category": "diagnostic",
+    "availability": [
+      {
+        "topic": "openqiara/status",
+        "payload_available": "online",
+        "payload_not_available": "offline"
+      }
+    ],
+    "device": {
+      "identifiers": [
+        "openqiara_camera"
+      ],
+      "name": "OpenQiara Caméra",
+      "manufacturer": "Qiara/Cofidur",
+      "model": "HOMELABCAM"
+    }
+  },
+  "topic": "homeassistant/update/openqiara_camera_update/config"
+}
