@@ -290,6 +290,10 @@ type AdminConfig struct {
 	// PasswordHash puis effacé. Ne JAMAIS écrire ce champ depuis le code
 	// applicatif — passer par SetAdminPassword.
 	Password string `json:"password,omitempty"`
+
+	// SessionKey signs the cookies of the browsers logged in
+	// (internal/web/session.go). Never leaves the camera.
+	SessionKey string `json:"session_key,omitempty"`
 }
 
 // AuthEnabled retourne true ssi un password est configuré (hash ou legacy

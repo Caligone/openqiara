@@ -33,7 +33,7 @@ func kpdTestServer(t *testing.T, codes []config.KPDCode) (http.Handler, *config.
 	if err != nil {
 		t.Fatalf("routes: %v", err)
 	}
-	return s.basicAuth(mux), store
+	return s.requireAuth(mux), store
 }
 
 func kpdRequest(t *testing.T, h http.Handler, method, path, body string) (int, string) {

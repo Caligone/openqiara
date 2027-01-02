@@ -47,7 +47,10 @@ listées ici pour référence :
   aussi celle du CGNAT, donc des voisins d'opérateur si un port est ouvert. Une
   box qui remplace l'adresse source sur une redirection de port fait passer
   tout Internet pour la maison
-- HTTP Basic Auth sans HTTPS : le mot de passe circule en clair sur le réseau
+- HTTP sans HTTPS : le mot de passe et le cookie de session circulent en clair sur
+  le réseau
+- Une session dure 90 jours et ne se ferme pas à distance, sauf en changeant le
+  mot de passe (`internal/web/session.go`)
 - Essais de mot de passe ralentis (30 s au plus entre deux), jamais bloqués
 - Web UI : certains points d'injection HTML non échappés systématiquement
 - Endpoints `/api/v1/commands/debug/pkt` et `/api/v1/commands/debug/siren/sequence` activables

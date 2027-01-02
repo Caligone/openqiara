@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>OpenQiara — Connexion</title>
+<meta name="theme-color" content="#0f1117">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<main class="container" style="max-width:400px;padding-top:12vh">
+  <form class="card" id="login">
+    <h1 class="page-title">OpenQiara</h1>
+    <!-- Pour les gestionnaires de mots de passe : l'utilisateur est toujours « admin ». -->
+    <input type="text" name="username" value="admin" autocomplete="username" hidden>
+    <div class="form-group">
+      <label for="password">Mot de passe</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+    </div>
+    <button class="btn btn-primary" id="submit" style="width:100%">Se connecter</button>
+    <div id="msg" role="status"></div>
+  </form>
+</main>
+<script>
+// La page demandée est à la même adresse : il suffit de la rouvrir.
+const enter = () => location.replace(location.pathname + location.search);
+const login = password => fetch('/api/v1/session', {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({password})
+});
+
+// Déjà connecté ? Le navigateur n'envoie pas le cookie quand on arrive par un
+// lien d'un autre site, mais il l'envoie d'ici.
+login('').then(r => { if (r.ok) enter(); }, () => {});
+
+document.getElementById('login').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = document.getElementById('msg'), button = document.getElementById('submit'), field = document.getElementById('password');
+  // Après des erreurs, la caméra fait attendre jusqu'à 30 s.
+  button.disabled = true;
+  msg.className = 'msg info'; msg.textContent = 'Vérification…';
+  try {
+    const r = await login(field.value);
+    if (r.ok) { enter(); return; }
+    msg.textContent = r.status === 401 ? 'Mot de passe incorrect.' : 'La caméra a répondu : ' + (await r.json()).error + '.';
+  } catch {
+    msg.textContent = 'La caméra ne répond pas.';
+  }
+  msg.className = 'msg error';
+  button.disabled = false;
+  field.select();
+});
+</script>
+</body>
+</html>

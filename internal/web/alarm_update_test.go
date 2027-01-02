@@ -29,7 +29,7 @@ func TestUpdateAlarm_ShutterFollows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("routes: %v", err)
 	}
-	h := s.basicAuth(mux)
+	h := s.requireAuth(mux)
 
 	put := func(body string) int {
 		t.Helper()
