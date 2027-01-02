@@ -130,8 +130,8 @@ func (s *Server) startSatelliteStream(w http.ResponseWriter, r *http.Request, id
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "hls": base, "720": base})
 }
 
-// satelliteStreams waits for a satellite's first image, 10 s at most there.
-var satelliteStreams = &http.Transport{ResponseHeaderTimeout: 15 * time.Second, IdleConnTimeout: 30 * time.Second}
+// satelliteStreams waits for a satellite's first image, 25 s at most there.
+var satelliteStreams = &http.Transport{ResponseHeaderTimeout: 30 * time.Second, IdleConnTimeout: 30 * time.Second}
 
 // hubSession is how long the hub's cookie is good on a satellite. Someone who
 // listens to the network may use it again until then, and the two cameras'

@@ -8,20 +8,40 @@ hlcamd (encodeur H.264 hardware + micro)
    ▼
 openqiarad (mediahub) ──→ HomeKit (SRTP, AAC-ELD)
                      ├─→ RTSP :8554 (H.264 + AAC-LC)
-                     └─→ HLS /stream/ (MPEG-TS, H.264 + AAC-LC) → navigateur, VLC, Home Assistant
+                     ├─→ MP4 /stream/live.mp4 (H.264 + AAC-LC) → web UI, VLC
+                     └─→ HLS /stream/ (MPEG-TS, H.264 + AAC-LC) → Safari, Home Assistant
 ```
 
 Le SoC Sigmastar encode en H.264 via son encodeur hardware (`hlcamd --use-h264 --no-720p --no-360p`, cf [`../scripts/camera_boot.sh`](../scripts/camera_boot.sh)) : seul le flux principal 1080p sert, couper les deux autres encodages économise environ un quart de cœur et 14 Mo. `hlcamd` envoie ses flux en multicast sur le loopback ; openqiarad les lit et sert lui-même le HLS. Le segmenteur `hls` du constructeur ne tourne plus, sauf avec la source de secours `homekit.camera.source: "hls"`.
 
 ## Activation du flux
 
-Le flux démarre à la demande : la première requête HLS, RTSP ou HomeKit lance le pipeline, qui s'arrête quand plus personne ne regarde. Le clapet fermé met `hlcamd` en pause : aucune image ne sort tant qu'il reste fermé.
+Le flux démarre à la demande : la première requête MP4, HLS, RTSP ou HomeKit lance le pipeline, qui s'arrête quand plus personne ne regarde. Le clapet fermé met `hlcamd` en pause : aucune image ne sort tant qu'il reste fermé.
 
 ```bash
 # Ouvre le clapet et relance hlcamd
 POST http://<camera>/api/v1/commands/stream/start
 # Retourne: {"ok": true, "hls": "/stream/HLS_TEST.m3u8", "720": "/stream/720p/HLS_TEST.m3u8"}
 ```
+
+La web UI le fait : onglet **Caméra**, **Démarrer**. Le cache reste ouvert
+ensuite. L'objectif juste ouvert, la première image peut mettre 20 s à venir.
+
+## MP4 en direct
+
+`http://<camera>/stream/live.mp4` est un MP4 fragmenté sans fin : le même
+1080p et le son, un fragment par IDR (0,5 s). C'est ce que lit la web UI dans
+Chrome, Edge et Firefox (Media Source Extensions), avec environ 1 s de retard.
+C'est aussi le lien à ouvrir dans VLC (Média → Ouvrir un flux réseau).
+
+Avec un mot de passe admin : `http://admin:MOT_DE_PASSE@<camera>/stream/live.mp4`,
+ou le saisir quand le lecteur le demande.
+
+Une caméra en plus : `http://<camera>/stream/camera/<id>/live.mp4`, transmis par la
+principale.
+
+4 spectateurs au plus, chacun avec son propre encodeur de son. Le flux se
+termine si l'encodeur vidéo redémarre : la web UI se reconnecte d'elle-même.
 
 ## URLs HLS
 
@@ -42,9 +62,9 @@ POST http://<camera>/api/v1/commands/stream/start
 
 | Lecteur | Support |
 |---------|---------|
-| Safari (Mac/iOS) | ✅ Natif |
-| Chrome/Firefox | ✅ (H.264 supporté) |
-| VLC | ✅ |
+| Web UI dans Chrome, Edge, Firefox | ✅ MP4 en direct |
+| Web UI dans Safari (Mac/iOS) | ✅ HLS natif |
+| VLC | ✅ MP4 en direct ; le HLS a échoué avec VLC 3 sous Ubuntu (2026-12-27) |
 | Apple Home (HomeKit) | ✅ via SRTP (voir [`homekit.md`](homekit.md)) |
 
 ## RTSP (recommandé pour NVR / détection)

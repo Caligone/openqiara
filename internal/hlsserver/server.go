@@ -4,6 +4,8 @@
 // (Safari, VLC, Home Assistant). The URLs stay those hls served:
 // /stream/HLS_TEST.m3u8 and /stream/720p/HLS_TEST.m3u8.
 //
+// The web page plays LivePath instead (live.go).
+//
 // The muxer runs only while someone watches: it starts with the first
 // request and stops once requests stop.
 package hlsserver
@@ -14,6 +16,7 @@ import (
 	"net/http"
 	"path"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bluenviron/gohlslib/v2"
@@ -27,9 +30,10 @@ import (
 const (
 	audioRate    = 16000
 	audioBitrate = 32000
-	// readyWait bounds how long a request waits for the first segment
-	// (an IDR comes every 0.5 s; the shutter closed, none comes).
-	readyWait = 10 * time.Second
+	// readyWait bounds how long a request waits for the first segment. An
+	// IDR comes every 0.5 s, but the shutter just opened hlcamd can take 18 s
+	// to send the first (seen 2026-12-27); closed, none comes.
+	readyWait = 25 * time.Second
 )
 
 // Server serves the hub as HLS.
@@ -39,7 +43,9 @@ type Server struct {
 	log   *slog.Logger
 	// idleStop is how long the muxer outlives the last request: players
 	// reload the playlist every segment or so.
-	idleStop time.Duration
+	idleStop  time.Duration
+	readyWait time.Duration
+	live      atomic.Int32 // viewers of LivePath
 
 	mu       sync.Mutex
 	run      *run // nil while nobody watches
@@ -60,21 +66,23 @@ func New(hub *mediahub.Hub, audio bool, logger *slog.Logger) *Server {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Server{hub: hub, audio: audio, log: logger, idleStop: 30 * time.Second}
+	return &Server{hub: hub, audio: audio, log: logger, idleStop: 30 * time.Second, readyWait: readyWait}
 }
 
 // ServeHTTP serves the playlists and segments under /stream/.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == LivePath {
+		s.serveLive(w, r)
+		return
+	}
 	rn := s.touch()
 	defer s.done()
-	ctx, cancel := context.WithTimeout(r.Context(), readyWait)
+	ctx, cancel := context.WithTimeout(r.Context(), s.readyWait)
 	defer cancel()
 	select {
 	case <-rn.ready:
 	case <-ctx.Done():
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		_, _ = w.Write([]byte(`{"error":"aucune image (clapet fermé ?)"}`))
+		unavailable(w, "aucune image (clapet fermé ?)")
 		return
 	}
 	// hls's playlist names, in both folders, are the muxer's main one.

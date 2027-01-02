@@ -155,8 +155,9 @@
         <video id="stream-video" controls autoplay muted playsinline></video>
         <div style="margin-top:8px">
           <div class="form-group" style="margin-bottom:0">
-            <label for="stream-url">URL HLS (VLC ou autre lecteur)</label>
+            <label for="stream-url">Lien pour VLC</label>
             <input type="text" id="stream-url" readonly style="cursor:pointer;font-size:12px" onclick="this.select();document.execCommand('copy')">
+            <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Avec un mot de passe admin, l'ajouter au lien : <code>http://admin:MOT_DE_PASSE@…</code>, ou le saisir quand VLC le demande, utilisateur <code>admin</code>.</small>
           </div>
         </div>
       </div>
@@ -776,77 +777,155 @@ async function fetchCameraConfig() {
 document.querySelector('.tab[data-tab="config"]').addEventListener('click', fetchCameraConfig);
 
 // --- Video ---
+// Safari lit le HLS lui-même. Les autres lisent /stream/live.mp4, un MP4 sans
+// fin, versé au fur et à mesure dans la balise vidéo (Media Source Extensions).
+const streamVideo = document.getElementById('stream-video');
+const streamBtn = document.getElementById('stream-open');
+let streamAbort = null; // non nul pendant la lecture
+
 // Le choix n'apparaît qu'avec une caméra en plus.
+const streamCamera = document.getElementById('stream-camera');
 function renderStreamCameras(sensors) {
   const cameras = sensors.filter(s => s.type === 'CAM').sort((a, b) => Boolean(b.main) - Boolean(a.main));
-  const select = document.getElementById('stream-camera');
   const html = cameras.map(c => `<option value="${Number(c.id)}">${escapeHTML(sensorName(c))}</option>`).join('');
   document.getElementById('stream-camera-group').hidden = cameras.length < 2;
-  if (select.dataset.html === html) return;
-  const chosen = select.value;
-  select.innerHTML = select.dataset.html = html;
-  if (cameras.some(c => String(c.id) === chosen)) select.value = chosen;
+  if (streamCamera.dataset.html === html) return;
+  const chosen = streamCamera.value;
+  streamCamera.innerHTML = streamCamera.dataset.html = html;
+  if (cameras.some(c => String(c.id) === chosen)) streamCamera.value = chosen;
 }
 
-let streamTry = 0; // le dernier démarrage demandé, seul à s'afficher
-
-document.getElementById('stream-camera').addEventListener('change', () => {
-  const btn = document.getElementById('stream-open');
-  const video = document.getElementById('stream-video');
-  const on = btn.disabled; // en lecture, ou en train de démarrer
-  streamTry++;
-  video.onerror = null;
-  video.removeAttribute('src');
-  video.load();
-  document.getElementById('stream-info').style.display = 'none';
-  btn.disabled = false;
-  btn.textContent = 'Démarrer';
-  if (on) btn.click();
-});
-
-document.getElementById('stream-open').addEventListener('click', async () => {
+function streamMsg(text, cls) {
   const msg = document.getElementById('stream-msg');
-  const btn = document.getElementById('stream-open');
-  msg.className = 'msg info';
-  msg.textContent = 'Activation du flux...';
-  btn.disabled = true;
-  const mine = ++streamTry;
-  try {
-    const camera = Number(document.getElementById('stream-camera').value);
-    const r = await fetch(V1 + '/commands/stream/start', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(camera ? {sensor_id: camera} : {})
-    });
-    const d = await r.json();
-    if (mine !== streamTry) return;
-    if (d.error) throw new Error(d.error);
+  msg.className = text ? 'msg ' + (cls || 'info') : '';
+  msg.textContent = text;
+}
 
-    const hlsUrl = location.origin + d['720'];
-    document.getElementById('stream-url').value = hlsUrl;
-    document.getElementById('stream-info').style.display = 'block';
-    msg.textContent = '';
-
-    const video = document.getElementById('stream-video');
-    const unplayable = () => {
-      video.style.display = 'none';
-      msg.className = 'msg info';
-      msg.innerHTML = 'Ce navigateur ne lit pas la vidéo : utilisez <b>Safari</b>, <b>Chrome</b> ou <b>VLC</b>. Copiez le lien ci-dessous et ouvrez-le dans VLC (Fichier → Ouvrir un flux réseau).';
-    };
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.style.display = '';
-      video.onerror = unplayable;
-      video.src = hlsUrl;
-    } else {
-      unplayable();
-    }
-    btn.textContent = 'Flux actif';
-  } catch (e) {
-    if (mine !== streamTry) return;
-    msg.className = 'msg error';
-    msg.textContent = e.message;
-    btn.disabled = false;
-  }
+const once = (target, ev, signal) => new Promise((resolve, reject) => {
+  // Le signal dure toute la lecture : ne rien y laisser à chaque morceau reçu.
+  const settle = () => {
+    target.removeEventListener(ev, settle);
+    signal.removeEventListener('abort', settle);
+    signal.aborted ? reject(signal.reason) : resolve();
+  };
+  target.addEventListener(ev, settle);
+  signal.addEventListener('abort', settle);
 });
+
+async function playLive(live, signal) {
+  const r = await fetch(live, {signal});
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    throw new Error(d.error || 'réponse ' + r.status);
+  }
+  const type = r.headers.get('Content-Type');
+  if (!MediaSource.isTypeSupported(type)) {
+    const e = new Error('Ce navigateur ne sait pas lire le H.264. Essayez-en un autre, ou VLC avec le lien ci-dessous.');
+    e.fatal = true;
+    throw e;
+  }
+  const source = new MediaSource();
+  const url = URL.createObjectURL(source);
+  const gone = new AbortController(); // cette lecture-ci finie
+  const over = AbortSignal.any([signal, gone.signal]);
+  try {
+    const open = once(source, 'sourceopen', over);
+    streamVideo.src = url;
+    await open;
+    const buffer = source.addSourceBuffer(type);
+    const reader = r.body.getReader();
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) return;
+      if (streamVideo.error) throw new Error('lecture interrompue');
+      let ready = once(buffer, 'updateend', over);
+      buffer.appendBuffer(value);
+      await ready;
+      const b = streamVideo.buffered;
+      if (!b.length) continue;
+      const end = b.end(b.length - 1);
+      const late = end - streamVideo.currentTime;
+      if (!streamVideo.paused) {
+        streamMsg('');
+        // Rester en direct : sauter un gros retard, rattraper un petit.
+        if (late > 4 || streamVideo.currentTime < b.start(b.length - 1)) {
+          streamVideo.currentTime = Math.max(b.start(b.length - 1), end - 0.8);
+        }
+        streamVideo.playbackRate = late > 1.6 ? 1.1 : 1;
+      }
+      // Ne pas garder toute la soirée en mémoire.
+      if (end - b.start(0) > 40) {
+        ready = once(buffer, 'updateend', over);
+        buffer.remove(0, end - 20);
+        await ready;
+      }
+    }
+  } finally {
+    gone.abort();
+    r.body.cancel().catch(() => {});
+    URL.revokeObjectURL(url);
+  }
+}
+
+function stopStream() {
+  if (!streamAbort) return;
+  streamAbort.abort();
+  streamAbort = null;
+  streamVideo.removeAttribute('src');
+  streamVideo.load();
+  streamVideo.style.display = 'none';
+  streamBtn.textContent = 'Démarrer';
+  streamMsg('');
+}
+
+async function startStream() {
+  streamAbort = new AbortController();
+  const signal = streamAbort.signal;
+  streamBtn.textContent = 'Arrêter';
+  streamMsg('Démarrage de la caméra, jusqu\'à 20 secondes…');
+  try {
+    const camera = Number(streamCamera.value);
+    const d = await (await fetch(V1 + '/commands/stream/start', {
+      method: 'POST', signal, headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(camera ? {sensor_id: camera} : {})
+    })).json();
+    if (d.error) throw new Error(d.error);
+    const live = new URL('live.mp4', location.origin + d.hls).href; // à côté du HLS
+    document.getElementById('stream-url').value = live;
+    document.getElementById('stream-info').style.display = 'block';
+    streamVideo.style.display = '';
+    if (!window.MediaSource || /^((?!chrome|android).)*safari/i.test(navigator.userAgent)) {
+      streamVideo.src = d.hls;
+      streamVideo.addEventListener('playing', () => streamMsg(''), {once: true, signal});
+      return;
+    }
+    while (!signal.aborted) {
+      try {
+        await playLive(live, signal);
+      } catch (e) {
+        if (signal.aborted) return;
+        if (e.fatal) throw e;
+        streamMsg('Reconnexion… (' + e.message + ')');
+      }
+      await new Promise(done => setTimeout(done, 1500));
+    }
+  } catch (e) {
+    if (signal.aborted) return;
+    stopStream();
+    streamMsg(e.message, 'error');
+  }
+}
+
+streamBtn.addEventListener('click', () => streamAbort ? stopStream() : startStream());
+streamCamera.addEventListener('change', () => {
+  if (!streamAbort) return;
+  stopStream();
+  startStream();
+});
+// La caméra ne filme pas pour un onglet qu'on ne regarde plus.
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  if (b.dataset.tab !== 'camera') stopStream();
+}));
 
 // --- Alarm ---
 const alarmLabels = {

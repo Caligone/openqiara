@@ -2,12 +2,14 @@ package web
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
@@ -225,5 +227,31 @@ func TestSatelliteStreamLogin(t *testing.T) {
 		if got := b.do("GET", playlist, "*/*", ""); got.Code != http.StatusBadGateway || got.Header().Get("WWW-Authenticate") != "" {
 			t.Errorf("%s: %d, WWW-Authenticate %q", name, got.Code, got.Header().Get("WWW-Authenticate"))
 		}
+	}
+}
+
+// live.mp4 has no end: this server's deadline, for reading a request, must
+// not cut it.
+func TestSatelliteStreamEndless(t *testing.T) {
+	const pieces = 6
+	sat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		for range pieces {
+			_, _ = w.Write([]byte("x"))
+			_ = http.NewResponseController(w).Flush()
+			time.Sleep(50 * time.Millisecond)
+		}
+	}))
+	defer sat.Close()
+	hub := httptest.NewUnstartedServer(newTestServer(t, []camera.Sensor{{ID: 30, Type: "CAM", Host: strings.TrimPrefix(sat.URL, "http://")}}))
+	hub.Config.ReadTimeout = 100 * time.Millisecond
+	hub.Start()
+	defer hub.Close()
+	resp, err := http.Get(hub.URL + "/stream/camera/30/live.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if got, err := io.ReadAll(resp.Body); err != nil || len(got) != pieces {
+		t.Errorf("%d pieces of %d, %v", len(got), pieces, err)
 	}
 }
