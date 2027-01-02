@@ -768,8 +768,14 @@ function streamMsg(text, cls) {
 }
 
 const once = (target, ev, signal) => new Promise((resolve, reject) => {
-  target.addEventListener(ev, resolve, {once: true, signal});
-  signal.addEventListener('abort', () => reject(signal.reason), {once: true});
+  // Le signal dure toute la lecture : ne rien y laisser à chaque morceau reçu.
+  const settle = () => {
+    target.removeEventListener(ev, settle);
+    signal.removeEventListener('abort', settle);
+    signal.aborted ? reject(signal.reason) : resolve();
+  };
+  target.addEventListener(ev, settle);
+  signal.addEventListener('abort', settle);
 });
 
 async function playLive(signal) {
