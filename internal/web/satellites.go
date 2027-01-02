@@ -3,13 +3,19 @@ package web
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/caligone/openqiara/internal/camera"
 	"github.com/caligone/openqiara/internal/config"
 	"github.com/caligone/openqiara/internal/satellite"
 )
@@ -90,4 +96,104 @@ func (s *Server) satelliteKeys() (keys []satellite.Key) {
 		}
 	}
 	return keys
+}
+
+func (s *Server) isMainCamera(id int) bool {
+	return slices.ContainsFunc(s.cam.CachedSensors(), func(c camera.Sensor) bool { return c.ID == id && c.Main })
+}
+
+// satelliteAddr is where satellite camera id is on the network, "" while it
+// is not heard. ok is false for any other sensor.
+func (s *Server) satelliteAddr(id int) (host string, ok bool) {
+	for _, c := range s.cam.CachedSensors() {
+		if c.ID == id && c.Type == "CAM" && !c.Main {
+			return c.Host, true
+		}
+	}
+	return "", false
+}
+
+func (s *Server) startSatelliteStream(w http.ResponseWriter, r *http.Request, id int) {
+	host, ok := s.satelliteAddr(id)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "aucune caméra avec cet identifiant")
+		return
+	}
+	if host == "" {
+		writeErr(w, http.StatusConflict, "cette caméra n'est pas sur le réseau")
+		return
+	}
+	if err := s.cam.SetSatelliteShutter(r.Context(), id, true); err != nil {
+		s.log.Warn("satellite's shutter open failed (continuing)", "id", id, "error", err)
+	}
+	base := fmt.Sprintf("/stream/camera/%d/HLS_TEST.m3u8", id)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "hls": base, "720": base})
+}
+
+// satelliteStreams waits for a satellite's first image, 25 s at most there.
+var satelliteStreams = &http.Transport{ResponseHeaderTimeout: 30 * time.Second, IdleConnTimeout: 30 * time.Second}
+
+// hubSession is how long the hub's cookie is good on a satellite. Someone who
+// listens to the network may use it again until then, and the two cameras'
+// clocks may differ by as much.
+const hubSession = 5 * time.Minute
+
+// hubCookie lets this camera in on satellite id, whose web server asks for
+// the same password: whoever logged in here on the page sent none. nil without
+// a password, or a key.
+func (s *Server) hubCookie(id int) *http.Cookie {
+	cfg := s.store.Get()
+	i := slices.IndexFunc(cfg.Sensors, func(se config.SensorEntry) bool { return se.ID == id })
+	if i < 0 || !cfg.Admin.AuthEnabled() {
+		return nil
+	}
+	k, err := satellite.ParseKey(cfg.Sensors[i].SatelliteKey)
+	if err != nil {
+		return nil
+	}
+	admin := config.AdminConfig{PasswordHash: cfg.Admin.PasswordHash, SessionKey: k.SessionKey()}
+	return &http.Cookie{Name: sessionCookie, Value: newSession(admin, hubSession)}
+}
+
+var errSatelliteRefused = errors.New("refused: clocks apart, or a new password it does not have yet")
+
+// handleSatelliteStream passes on a satellite's video, so that a page, or a
+// phone let in from outside, only has to reach this camera. What the visitor
+// proved themselves with stays here.
+func (s *Server) handleSatelliteStream(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	host, ok := s.satelliteAddr(id)
+	if !ok || host == "" {
+		writeErr(w, http.StatusNotFound, "cette caméra n'est pas sur le réseau")
+		return
+	}
+	(&httputil.ReverseProxy{
+		Transport: satelliteStreams,
+		Rewrite: func(p *httputil.ProxyRequest) {
+			p.Out.URL = &url.URL{Scheme: "http", Host: host, Path: "/stream/" + r.PathValue("file"), RawQuery: p.In.URL.RawQuery}
+			p.Out.Host = ""
+			p.Out.Header.Del("Authorization")
+			p.Out.Header.Del("Cookie")
+			if c := s.hubCookie(id); c != nil {
+				p.Out.AddCookie(c)
+			}
+		},
+		// Its 401 is about this camera, not the visitor: the browser would ask
+		// them for the password again.
+		ModifyResponse: func(r *http.Response) error {
+			if r.StatusCode == http.StatusUnauthorized {
+				return errSatelliteRefused
+			}
+			return nil
+		},
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			if errors.Is(err, errSatelliteRefused) {
+				s.log.Warn("satellite's stream", "id", id, "error", err)
+				writeErr(w, http.StatusBadGateway, "cette caméra refuse la principale : vérifiez que les deux sont à l'heure, ou réessayez dans une minute si le mot de passe vient de changer")
+				return
+			}
+			s.log.Debug("satellite's stream", "id", id, "error", err)
+			writeErr(w, http.StatusBadGateway, "cette caméra ne répond pas")
+		},
+	}).ServeHTTP(w, r)
 }

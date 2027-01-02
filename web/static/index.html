@@ -147,6 +147,10 @@
         <span class="card-title">Flux vidéo</span>
         <button class="btn btn-primary" id="stream-open">Démarrer</button>
       </div>
+      <div class="form-group" id="stream-camera-group" hidden>
+        <label for="stream-camera">Caméra</label>
+        <select id="stream-camera"></select>
+      </div>
       <div id="stream-info" style="display:none;margin-top:12px">
         <video id="stream-video" controls autoplay muted playsinline></video>
         <div style="margin-top:8px">
@@ -779,6 +783,18 @@ const streamVideo = document.getElementById('stream-video');
 const streamBtn = document.getElementById('stream-open');
 let streamAbort = null; // non nul pendant la lecture
 
+// Le choix n'apparaît qu'avec une caméra en plus.
+const streamCamera = document.getElementById('stream-camera');
+function renderStreamCameras(sensors) {
+  const cameras = sensors.filter(s => s.type === 'CAM').sort((a, b) => Boolean(b.main) - Boolean(a.main));
+  const html = cameras.map(c => `<option value="${Number(c.id)}">${escapeHTML(sensorName(c))}</option>`).join('');
+  document.getElementById('stream-camera-group').hidden = cameras.length < 2;
+  if (streamCamera.dataset.html === html) return;
+  const chosen = streamCamera.value;
+  streamCamera.innerHTML = streamCamera.dataset.html = html;
+  if (cameras.some(c => String(c.id) === chosen)) streamCamera.value = chosen;
+}
+
 function streamMsg(text, cls) {
   const msg = document.getElementById('stream-msg');
   msg.className = text ? 'msg ' + (cls || 'info') : '';
@@ -796,8 +812,8 @@ const once = (target, ev, signal) => new Promise((resolve, reject) => {
   signal.addEventListener('abort', settle);
 });
 
-async function playLive(signal) {
-  const r = await fetch('/stream/live.mp4', {signal});
+async function playLive(live, signal) {
+  const r = await fetch(live, {signal});
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
     throw new Error(d.error || 'réponse ' + r.status);
@@ -868,9 +884,14 @@ async function startStream() {
   streamBtn.textContent = 'Arrêter';
   streamMsg('Démarrage de la caméra, jusqu\'à 20 secondes…');
   try {
-    const d = await (await fetch(V1 + '/commands/stream/start', {method: 'POST', signal})).json();
+    const camera = Number(streamCamera.value);
+    const d = await (await fetch(V1 + '/commands/stream/start', {
+      method: 'POST', signal, headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(camera ? {sensor_id: camera} : {})
+    })).json();
     if (d.error) throw new Error(d.error);
-    document.getElementById('stream-url').value = location.origin + '/stream/live.mp4';
+    const live = new URL('live.mp4', location.origin + d.hls).href; // à côté du HLS
+    document.getElementById('stream-url').value = live;
     document.getElementById('stream-info').style.display = 'block';
     streamVideo.style.display = '';
     if (!window.MediaSource || /^((?!chrome|android).)*safari/i.test(navigator.userAgent)) {
@@ -880,7 +901,7 @@ async function startStream() {
     }
     while (!signal.aborted) {
       try {
-        await playLive(signal);
+        await playLive(live, signal);
       } catch (e) {
         if (signal.aborted) return;
         if (e.fatal) throw e;
@@ -896,6 +917,11 @@ async function startStream() {
 }
 
 streamBtn.addEventListener('click', () => streamAbort ? stopStream() : startStream());
+streamCamera.addEventListener('change', () => {
+  if (!streamAbort) return;
+  stopStream();
+  startStream();
+});
 // La caméra ne filme pas pour un onglet qu'on ne regarde plus.
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.tab !== 'camera') stopStream();
@@ -1524,6 +1550,7 @@ function renderSensors(sensors) {
   const focusedId = active.closest('.sensor')?.dataset.id;
   const focusedAction = active.dataset.action;
   window.lastSensors = sensors || [];
+  renderStreamCameras(window.lastSensors);
   renderSensorAlerts(window.lastSensors);
   if (window.lastAlarm?.triggered_by) applyAlarmSnapshot(window.lastAlarm); // le nom du capteur est connu
   if (!sensors?.length) {

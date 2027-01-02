@@ -37,6 +37,9 @@ C'est aussi le lien à ouvrir dans VLC (Média → Ouvrir un flux réseau).
 Avec un mot de passe admin : `http://admin:MOT_DE_PASSE@<camera>/stream/live.mp4`,
 ou le saisir quand le lecteur le demande.
 
+Une caméra en plus : `http://<camera>/stream/camera/<id>/live.mp4`, transmis par la
+principale.
+
 4 spectateurs au plus, chacun avec son propre encodeur de son. Le flux se
 termine si l'encodeur vidéo redémarre : la web UI se reconnecte d'elle-même.
 
@@ -46,6 +49,7 @@ termine si l'encodeur vidéo redémarre : la web UI se reconnecte d'elle-même.
 |-----|---------|
 | `http://<camera>/stream/HLS_TEST.m3u8` | 1080p + son |
 | `http://<camera>/stream/720p/HLS_TEST.m3u8` | le même flux (URL historique de `hls`, gardée) |
+| `http://<camera>/stream/camera/<id>/HLS_TEST.m3u8` | une caméra en plus, transmise par la principale |
 
 ## Segments
 

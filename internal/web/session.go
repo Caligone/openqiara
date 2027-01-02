@@ -68,8 +68,13 @@ func setSessionCookie(w http.ResponseWriter, value string, life time.Duration) {
 }
 
 func startSession(w http.ResponseWriter, admin config.AdminConfig) {
-	expiry := strconv.FormatInt(time.Now().Add(sessionLife).Unix(), 10)
-	setSessionCookie(w, expiry+"."+signSession(admin, expiry), sessionLife)
+	setSessionCookie(w, newSession(admin, sessionLife), sessionLife)
+}
+
+// newSession is a cookie's value, good for life.
+func newSession(admin config.AdminConfig, life time.Duration) string {
+	expiry := strconv.FormatInt(time.Now().Add(life).Unix(), 10)
+	return expiry + "." + signSession(admin, expiry)
 }
 
 // handleLogin gives a cookie for the password. Without a password, it tells

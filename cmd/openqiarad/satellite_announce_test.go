@@ -97,6 +97,10 @@ func TestAnnouncer(t *testing.T) {
 	if got, ok := a.load(); !ok || got != link {
 		t.Errorf("link kept: %+v %v", got, ok)
 	}
+	// The hub signs its cookie with it, and it never goes over the network.
+	if got := a.store.Get().Admin.SessionKey; got != link.Key.SessionKey() {
+		t.Errorf("session key %q, not the one the hub works out", got)
+	}
 	if hk := a.store.Get().HomeKit; !hk.Enabled || !hk.Camera.Enabled || hk.Pin != "11122333" || hk.Camera.Name != "Garage" {
 		t.Errorf("HomeKit %+v", hk)
 	}

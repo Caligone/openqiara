@@ -44,6 +44,10 @@ func same(a, b string) bool { return hmac.Equal([]byte(a), []byte(b)) }
 // id names the key without giving it away.
 func (k Key) id() string { return prove(k, "id", "", "", nil)[:16] }
 
+// SessionKey signs the cookie with which the hub enters the satellite's web
+// server for someone it has let in itself (web.Guard). Both work it out.
+func (k Key) SessionKey() string { return prove(k, "session", "", "", nil) }
+
 func random() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b) // never fails (crypto/rand)

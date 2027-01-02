@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -315,6 +316,7 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	// Flux d'événements (SSE) et segments HLS.
 	mux.HandleFunc("GET /api/v1/events", s.limitBody(s.handleEvents))
 	mux.HandleFunc("GET /stream/", s.limitBody(s.handleHLSStream))
+	mux.HandleFunc("GET /stream/camera/{id}/{file}", s.limitBody(s.handleSatelliteStream))
 
 	// Deux filets distincts, à ne pas confondre :
 	//
@@ -470,9 +472,17 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 var atHome = homenet.Contains
 
 // Guard protects a satellite camera's server as its hub's is: other sites and
-// their frames kept out, and the admin password.
+// their frames kept out, and the admin password, or the hub's cookie
+// (handleSatelliteStream).
 func Guard(store *config.Store, log *slog.Logger, next http.Handler) http.Handler {
-	return guard(store, log, homeOnly(store, basicAuth(store, &authCache{}, next)))
+	basic := basicAuth(store, &authCache{}, next)
+	return guard(store, log, homeOnly(store, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if loggedIn(store.Get().Admin, r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		basic.ServeHTTP(w, r)
+	})))
 }
 
 func guard(store *config.Store, log *slog.Logger, next http.Handler) http.Handler {
@@ -1522,6 +1532,19 @@ func (s *Server) handleShutter(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStartStream(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		// SensorID is a camera's; without it, this one.
+		SensorID int `json:"sensor_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, "JSON invalide")
+		return
+	}
+	if body.SensorID != 0 && !s.isMainCamera(body.SensorID) {
+		s.startSatelliteStream(w, r, body.SensorID)
+		return
+	}
+
 	// Open shutter first
 	if err := s.cam.SetShutter(r.Context(), true); err != nil {
 		s.log.Warn("shutter open failed (continuing)", "error", err)
