@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"time"
 )
 
 // shutterController moves the privacy shutter with the alarm, as the config
@@ -14,7 +15,8 @@ import (
 //
 // Only a change of where the shutter should be moves it: a shutter moved by
 // hand stays so until then. The first state, the one restored or retained
-// at start, moves nothing: the shutter's own state is saved
+// at start, is not a change: it moves the shutter only as
+// alarm.shutter_at_start asks (atStart). The shutter's own state is saved
 // (config.ShutterClosed).
 //
 // The states come from the standalone engine, under its lock, or from
@@ -26,6 +28,13 @@ type shutterController struct {
 	follows    func() string // alarm.shutter_follows: "none", "away" or "all"
 	log        *slog.Logger
 
+	// atStart tells where to put the shutter for the first state, ok false
+	// to leave it alone, and setAtStart moves this camera's own. nil: never.
+	atStart    func(state string) (open, ok bool)
+	setAtStart func(ctx context.Context, open bool) error
+	retryEvery time.Duration
+	created    time.Time
+
 	mu      sync.Mutex
 	started bool   // a first state was seen
 	last    string // the last state: the same again is not a change
@@ -33,7 +42,8 @@ type shutterController struct {
 }
 
 func newShutterController(ctx context.Context, setShutter func(context.Context, bool) error, follows func() string, logger *slog.Logger) *shutterController {
-	return &shutterController{commandQueue: newCommandQueue(ctx), setShutter: setShutter, follows: follows, log: logger}
+	return &shutterController{commandQueue: newCommandQueue(ctx), setShutter: setShutter, follows: follows, log: logger,
+		retryEvery: 5 * time.Second, created: time.Now()}
 }
 
 // awayStates are the armed modes where nobody is home: the standalone
@@ -94,6 +104,9 @@ func (c *shutterController) Handle(state, arming string) {
 		c.want = nil
 	}
 	c.mu.Unlock()
+	if first {
+		c.start(state)
+	}
 	if first || same || !ok || (prev != nil && *prev == open) {
 		return
 	}
@@ -106,5 +119,49 @@ func (c *shutterController) Handle(state, arming string) {
 			return
 		}
 		c.log.Info("shutter follows the alarm", "open", open, "state", state, "follows", follows)
+	})
+}
+
+const (
+	// startTries: hlcamd, which SetShutter needs, comes some 10 s after us.
+	startTries = 8
+	// startWindow: Alarmo's first state can come long after the start, the
+	// broker being away. The shutter may have been moved by hand by then.
+	startWindow = 2 * time.Minute
+)
+
+// start puts the shutter where a start should, the alarm being in state. It
+// moves at the first try, and again until hlcamd knows: only then is the
+// shutter's state saved.
+func (c *shutterController) start(state string) {
+	if c.atStart == nil || time.Since(c.created) > startWindow {
+		return
+	}
+	open, ok := c.atStart(state)
+	if !ok {
+		return
+	}
+	c.run(func() {
+		for try := 1; ; try++ {
+			c.mu.Lock()
+			changed := c.last != state
+			c.mu.Unlock()
+			if changed || c.ctx.Err() != nil {
+				return // the alarm's change moves it
+			}
+			err := c.setAtStart(c.ctx, open)
+			if err == nil {
+				c.log.Info("shutter set at start", "open", open, "state", state)
+				return
+			}
+			if try == startTries {
+				c.log.Error("shutter: not set at start", "open", open, "error", err)
+				return
+			}
+			select {
+			case <-time.After(c.retryEvery):
+			case <-c.ctx.Done():
+			}
+		}
 	})
 }

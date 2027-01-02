@@ -29,7 +29,7 @@ func TestUpdateAlarm_ShutterFollows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("routes: %v", err)
 	}
-	h := s.basicAuth(mux)
+	h := s.requireAuth(mux)
 
 	put := func(body string) int {
 		t.Helper()
@@ -66,6 +66,12 @@ func TestUpdateAlarm_ShutterFollows(t *testing.T) {
 	}
 	if code := put(`{"shutter_follows":"night"}`); code != http.StatusBadRequest || get() != "all" {
 		t.Fatalf("valeur inconnue : %d, option %q", code, get())
+	}
+	if code := put(`{"shutter_at_start":"closed"}`); code != http.StatusOK || store.Get().Alarm.ShutterAtStart != "closed" || get() != "all" {
+		t.Fatalf("shutter_at_start non sauvegardé (%d)", code)
+	}
+	if code := put(`{"shutter_at_start":"open"}`); code != http.StatusBadRequest || store.Get().Alarm.ShutterAtStart != "closed" {
+		t.Fatalf("shutter_at_start inconnu : %d", code)
 	}
 	if code := put(`{"shutter_follows":"none"}`); code != http.StatusOK || get() != "none" {
 		t.Fatalf("option non désactivée (%d, %q)", code, get())

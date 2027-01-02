@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>OpenQiara</title>
 <!-- Installable on a phone's home screen. use-credentials: with a
-     password set, the manifest sits behind the same basic auth as the page. -->
+     password set, the manifest sits behind the same login as the page. -->
 <link rel="manifest" href="/manifest.json" crossorigin="use-credentials">
 <meta name="theme-color" content="#0f1117">
 <link rel="icon" href="/icons/icon-192.png">
@@ -212,6 +212,14 @@
         </select>
         <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Ouvert quand l'alarme est armée, fermé quand elle est désarmée. « En mode absence » : ouvert seulement en absence (et vacances d'Alarmo), fermé en nuit et home. Dans les deux cas, il s'ouvre si l'alarme se déclenche. Cache fermé, la caméra se met en pause : plus d'image ni de détection de personnes. Un cache ouvert ou fermé à la main reste ainsi jusqu'au prochain changement.</small>
       </div>
+      <div class="form-group">
+        <label for="cfg-shutter-start">Cache au démarrage</label>
+        <select id="cfg-shutter-start">
+          <option value="keep">Ne pas y toucher</option>
+          <option value="closed">Fermé, sauf si l'alarme était armée</option>
+        </select>
+        <small style="display:block;margin-top:4px;font-size:12px;color:var(--text-muted)">Après une coupure de courant ou un redémarrage. L'alarme reprend toujours son état d'avant ; si elle était armée, le cache aussi.</small>
+      </div>
       </details>
 
         <!-- MQTT -->
@@ -355,6 +363,7 @@
       </div>
       <button class="btn btn-primary" onclick="changeAdminPassword()">Changer le mot de passe</button>
       <button class="btn btn-danger" id="cfg-admin-disable" style="display:none" onclick="disableAdminAuth()">Désactiver l'authentification</button>
+      <button class="btn" id="cfg-admin-logout" style="display:none" onclick="logout()">Se déconnecter</button>
       <div id="cfg-admin-msg"></div>
 
       </details>
@@ -374,6 +383,15 @@ const API = '';
 // Préfixe versionné de l'API. Les routes non versionnées ont été retirées
 // côté serveur (410 Gone) — tout passe par /api/v1.
 const V1 = API + '/api/v1';
+
+// Session finie, ou mot de passe changé depuis un autre appareil : recharger
+// ouvre la page de connexion. Sans cookie, c'est le navigateur qui demande.
+const send = window.fetch;
+window.fetch = async (...args) => {
+  const r = await send(...args);
+  if (r.status === 401 && !r.headers.has('WWW-Authenticate')) location.reload();
+  return r;
+};
 
 // Escape HTML special chars before injection in innerHTML. À utiliser pour
 // TOUT contenu venant du serveur (labels capteurs, codes, messages d'erreur)
@@ -1025,7 +1043,7 @@ async function loadConfig() {
     const adminStatus = document.getElementById('cfg-admin-status');
     if (adminStatus) {
       adminStatus.textContent = d.admin && d.admin.password_set ? '— authentification activée' : '— authentification désactivée';
-      document.getElementById('cfg-admin-disable').style.display = d.admin && d.admin.password_set ? '' : 'none';
+      for (const id of ['cfg-admin-disable', 'cfg-admin-logout']) document.getElementById(id).style.display = d.admin && d.admin.password_set ? '' : 'none';
     }
     // Alarm
     if (d.alarm) {
@@ -1039,6 +1057,7 @@ async function loadConfig() {
       document.getElementById('cfg-pending-delay').value = d.alarm.pending_delay_seconds ?? 60;
       document.getElementById('cfg-wail-duration').value = d.alarm.wail_duration_seconds ?? 300;
       document.getElementById('cfg-shutter-follows').value = d.alarm.shutter_follows || 'none';
+      document.getElementById('cfg-shutter-start').value = d.alarm.shutter_at_start || 'keep';
     }
     showModeInService(d.alarm);
     // Web
@@ -1127,6 +1146,7 @@ document.getElementById('cfg-save-all').addEventListener('click', async () => {
       pending_delay_seconds: parseInt(document.getElementById('cfg-pending-delay').value, 10),
       wail_duration_seconds: parseInt(document.getElementById('cfg-wail-duration').value, 10),
       shutter_follows: document.getElementById('cfg-shutter-follows').value,
+      shutter_at_start: document.getElementById('cfg-shutter-start').value,
     })
   }));
 
@@ -1321,10 +1341,9 @@ async function changeAdminPassword() {
   });
   const d = await r.json();
   if (d.error) { msg.className = 'msg error'; msg.textContent = d.error; return; }
-  // Le navigateur garde l'ancien mot de passe en cache : on recharge pour
-  // déclencher volontairement la demande d'identifiants.
-  alert('Mot de passe changé. Reconnectez-vous avec l\'utilisateur « admin » et le nouveau mot de passe.');
-  location.reload();
+  document.getElementById('cfg-admin-password').value = document.getElementById('cfg-admin-confirm').value = '';
+  msg.className = 'msg success'; msg.textContent = 'Mot de passe changé. Les autres appareils devront se reconnecter.';
+  loadConfig();
 }
 
 // Un code au hasard, visible avant d'enregistrer, quand HomeKit est activé sans.
@@ -1332,6 +1351,11 @@ function suggestPin() {
   const pin = document.getElementById('cfg-hk-pin');
   if (document.getElementById('cfg-hk-enabled').value !== 'true' || pin.value) return;
   pin.value = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e8).padStart(8, '0');
+}
+
+async function logout() {
+  await fetch(V1 + '/session', { method: 'DELETE' });
+  location.reload();
 }
 
 async function disableAdminAuth() {
