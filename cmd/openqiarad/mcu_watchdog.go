@@ -192,8 +192,11 @@ func (w *mcuWatchdog) bind(ctx context.Context) (*net.UDPConn, error) {
 func hlcamdRunning() error { return processRunning(os.DirFS("/proc"), "hlcamd") }
 
 // processRunning looks for a live process of that name in proc. One that
-// died may stay there for good: hlcamd did, a thread stuck in the video
-// driver as it exited, and nothing but a reboot got rid of it (#139).
+// died may stay there for good: hlcamd did, stuck in the video driver as it
+// exited, and nothing but a reboot got rid of it (#139). Its state does not
+// tell: a zombie once, in disk sleep (D) another time, as a live one may be.
+// Its command line does: it goes with the memory, the first thing an exit
+// gives back.
 func processRunning(proc fs.FS, name string) error {
 	entries, err := fs.ReadDir(proc, ".")
 	if err != nil {
@@ -205,17 +208,15 @@ func processRunning(proc fs.FS, name string) error {
 		if err != nil {
 			continue // not a process, or gone since
 		}
-		// pid (name) state …: the name may hold spaces and parentheses.
+		// pid (name) …: the name may hold spaces and parentheses.
 		open, end := bytes.IndexByte(stat, '('), bytes.LastIndexByte(stat, ')')
-		if open < 0 || end < open || len(stat) < end+3 || string(stat[open+1:end]) != name {
+		if open < 0 || end < open || string(stat[open+1:end]) != name {
 			continue
 		}
-		switch stat[end+2] {
-		case 'Z', 'X', 'x':
-			dead = true
-		default:
+		if cmdline, err := fs.ReadFile(proc, e.Name()+"/cmdline"); err == nil && len(cmdline) > 0 {
 			return nil
 		}
+		dead = true
 	}
 	if dead {
 		return fmt.Errorf("%s died and cannot be started again", name)
