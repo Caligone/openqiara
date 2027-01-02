@@ -269,6 +269,10 @@ func (s *Server) routes() (*http.ServeMux, error) {
 	mux.HandleFunc("GET /api/v1/kpd/codes", s.limitBody(s.handleGetKPDCodes))
 	mux.HandleFunc("PUT /api/v1/kpd/codes", s.limitBody(s.handlePutKPDCodes))
 
+	// Ressources — la session d'un navigateur (session.go)
+	mux.HandleFunc("POST "+sessionPath, s.limitBody(s.handleLogin))
+	mux.HandleFunc("DELETE "+sessionPath, s.limitBody(s.handleLogout))
+
 	// Ressources — configuration. Chaque sous-ressource a son GET
 	// symétrique ; /api/v1/config reste l'agrégat de lecture.
 	mux.HandleFunc("GET /api/v1/config", s.limitBody(s.handleGetConfig))
@@ -413,7 +417,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 
 // handler is the chain every request goes through before the routes.
 func (s *Server) handler(mux http.Handler) http.Handler {
-	return guard(s.store, s.log, s.basicAuth(mux))
+	return guard(s.store, s.log, s.requireAuth(mux))
 }
 
 // maxBodyBytes bounds a request body: the largest legitimate one (a
@@ -434,11 +438,25 @@ func (s *Server) limitBody(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// basicAuth is a middleware that requires HTTP Basic Auth when the admin
-// password is configured. If the password is empty, it is a no-op.
-// Username is fixed to "admin".
-func (s *Server) basicAuth(next http.Handler) http.Handler {
-	auth := adminAuth(s.store, &s.auth, next)
+// requireAuth asks for the admin password, if there is one: from a browser
+// with the login page and its cookie (session.go), from anyone else with HTTP
+// Basic auth, the username being "admin".
+func (s *Server) requireAuth(next http.Handler) http.Handler {
+	basic := basicAuth(s.store, &s.auth, next)
+	auth := homeOnly(s.store, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cfg := s.store.Get()
+		_, _, hasPassword := r.BasicAuth()
+		switch {
+		case beforeLogin(r.URL.Path) || loggedIn(cfg.Admin, r):
+			next.ServeHTTP(w, r)
+		// In another site's frame the cookie is never sent: the browser's own
+		// window is the only way in.
+		case cfg.Admin.AuthEnabled() && !hasPassword && !cfg.Web.AllowFraming && wantsPage(r):
+			s.serveLogin(w)
+		default:
+			basic.ServeHTTP(w, r)
+		}
+	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == satellite.AnnouncePath {
 			next.ServeHTTP(w, r) // checks the satellite's own key
@@ -452,18 +470,18 @@ func (s *Server) basicAuth(next http.Handler) http.Handler {
 var atHome = homenet.Contains
 
 // Guard protects a satellite camera's server as its hub's is: other sites and
-// their frames kept out, and adminAuth.
+// their frames kept out, and the admin password.
 func Guard(store *config.Store, log *slog.Logger, next http.Handler) http.Handler {
-	return guard(store, log, adminAuth(store, &authCache{}, next))
+	return guard(store, log, homeOnly(store, basicAuth(store, &authCache{}, next)))
 }
 
 func guard(store *config.Store, log *slog.Logger, next http.Handler) http.Handler {
 	return guardFrames(store, blockOtherSites(store, log, next))
 }
 
-// adminAuth asks for the admin password of store's config, if there is one,
-// and keeps to the home network what has none, and the video.
-func adminAuth(store *config.Store, cache *authCache, next http.Handler) http.Handler {
+// homeOnly keeps to the home network a camera without an admin password, and
+// the video.
+func homeOnly(store *config.Store, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cfg := store.Get()
 
@@ -479,23 +497,37 @@ func adminAuth(store *config.Store, cache *authCache, next http.Handler) http.Ha
 				return
 			}
 		}
+		next.ServeHTTP(w, r)
+	})
+}
 
+// basicAuth asks for the admin password of store's config with HTTP Basic
+// auth, if there is one.
+func basicAuth(store *config.Store, cache *authCache, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Pas d'auth configurée → accès ouvert.
-		if !cfg.Admin.AuthEnabled() {
+		if !store.Get().Admin.AuthEnabled() {
 			next.ServeHTTP(w, r)
 			return
 		}
 
 		user, pass, ok := r.BasicAuth()
-		if !ok || user != "admin" || !cache.check(r.Context(), pass, func() (string, func(string) bool) {
-			admin := store.Get().Admin
-			return admin.PasswordHash, admin.CheckPassword
-		}) {
-			w.Header().Set("WWW-Authenticate", `Basic realm="OpenQiara"`)
+		if !ok || user != "admin" || !passwordOK(store, cache, r, pass) {
+			// A browser that logged in on the page is sent back to it.
+			if _, err := r.Cookie(sessionCookie); err != nil {
+				w.Header().Set("WWW-Authenticate", `Basic realm="OpenQiara"`)
+			}
 			http.Error(w, "Authentification requise", http.StatusUnauthorized)
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+func passwordOK(store *config.Store, cache *authCache, r *http.Request, password string) bool {
+	return cache.check(r.Context(), password, func() (string, func(string) bool) {
+		admin := store.Get().Admin
+		return admin.PasswordHash, admin.CheckPassword
 	})
 }
 
@@ -1043,6 +1075,9 @@ func (s *Server) setAdminPasswordHash(w http.ResponseWriter, hash string) {
 		// Vide systématiquement le champ legacy : on ne veut surtout pas
 		// laisser l'ancien clair traîner.
 		cfg.Admin.Password = ""
+		if hash != "" {
+			ensureSessionKey(cfg)
+		}
 	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "échec sauvegarde: "+err.Error())
@@ -1050,6 +1085,9 @@ func (s *Server) setAdminPasswordHash(w http.ResponseWriter, hash string) {
 	}
 
 	authEnabled := hash != ""
+	if authEnabled { // whoever changes the password stays logged in
+		startSession(w, s.store.Get().Admin)
+	}
 	s.log.Info("admin password updated", "auth_enabled", authEnabled)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "auth_enabled": authEnabled})
 }

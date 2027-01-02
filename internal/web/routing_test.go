@@ -90,7 +90,7 @@ func newTestServer(t *testing.T, sensors []camera.Sensor) http.Handler {
 	t.Helper()
 	s, mux := newTestServerAndMux(t, sensors)
 	// basicAuth est inclus : sans mot de passe configuré c'est un no-op.
-	return s.basicAuth(mux)
+	return s.requireAuth(mux)
 }
 
 func newTestServerAndMux(t *testing.T, sensors []camera.Sensor) (*Server, http.Handler) {

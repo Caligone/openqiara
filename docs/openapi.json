@@ -34,6 +34,9 @@
     {},
     {
       "adminBasicAuth": []
+    },
+    {
+      "sessionCookie": []
     }
   ],
   "tags": [
@@ -1338,6 +1341,104 @@
         }
       }
     },
+    "/api/v1/session": {
+      "post": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Connecter un navigateur",
+        "operationId": "login",
+        "description": "Pour la page de connexion : pose un cookie valable 90 jours, accepté à la place du mot de passe. Un script ou une application envoie plutôt le mot de passe à chaque requête. Après un mauvais mot de passe, la réponse au suivant peut attendre jusqu'à 30 s.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "description": "Mot de passe admin. Vide : répond `200` si le navigateur est déjà connecté, ou si aucun mot de passe n'est configuré."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Connecté.",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`openqiara_session`, `HttpOnly` et `SameSite=Strict`."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON malformé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Mot de passe incorrect.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Échec de la sauvegarde.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "Déconnecter ce navigateur",
+        "operationId": "logout",
+        "description": "Efface le cookie de ce navigateur. Changer le mot de passe déconnecte tous les autres.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Cookie effacé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/config/admin": {
       "get": {
         "tags": [
@@ -2406,6 +2507,12 @@
         "type": "http",
         "scheme": "basic",
         "description": "Authentification par mot de passe, utilisateur `admin`.\n\n**Elle n'est active que si un mot de passe a été configuré.** Tant que ce n'est pas le cas, l'API est ouverte à quiconque est sur le réseau de la maison, y compris les commandes qui pilotent l'alarme.\n\nPour savoir si elle est active sans tenter un appel : `GET /api/v1/config/admin` renvoie `password_set`."
+      },
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "openqiara_session",
+        "description": "Cookie de la page de connexion, obtenu par `POST /api/v1/session`."
       },
       "satelliteKey": {
         "type": "apiKey",

@@ -57,7 +57,26 @@ les commandes qui pilotent le matériel.
 $ curl -u admin:motdepasse http://camera/api/v1/status
 ```
 
-L'auth couvre tout le serveur, catch-all `410` compris.
+L'auth couvre tout le serveur, catch-all `410` compris, sauf la session
+ci-dessous et ce qu'il faut pour afficher la page de connexion (`/admin.css`,
+`/icons/`).
+
+Un navigateur a une page de connexion à la place, servie en `401` à toute
+adresse qu'il ouvre (`Accept: text/html`) :
+
+| Méthode | Chemin | Corps | Effet |
+|---|---|---|---|
+| `POST` | `/api/v1/session` | `{password}` | pose un cookie valable 90 jours, `401` si le mot de passe est faux |
+| `DELETE` | `/api/v1/session` | — | efface le cookie de ce navigateur |
+
+La caméra ne retient aucune session : le cookie est signé avec une clé à elle,
+gardée dans `openqiara.json`. Il survit donc à un redémarrage, et on ne peut pas
+déconnecter un seul appareil à distance : changer le mot de passe les déconnecte
+tous, sauf celui qui le change. Les scripts et les applications n'ont pas besoin
+de cookie, Basic reste fait pour eux.
+
+Avec `allow_framing` (plus bas), le navigateur garde sa propre fenêtre de mot de
+passe : il n'envoie pas le cookie dans le cadre d'un autre site.
 
 Hors du réseau de la maison (adresse publique, IPv6 compris), la caméra répond
 `403` tant qu'aucun mot de passe n'est réglé. Avec un mot de passe, tout répond

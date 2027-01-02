@@ -34,7 +34,7 @@ func adminTestServer(t *testing.T) (http.Handler, *config.Store) {
 	if err != nil {
 		t.Fatalf("routes: %v", err)
 	}
-	return s.basicAuth(mux), store
+	return s.requireAuth(mux), store
 }
 
 func adminRequest(t *testing.T, h http.Handler, method, body string) int {

@@ -37,7 +37,7 @@ func mqttTestServer(t *testing.T) (http.Handler, *config.Store) {
 	if err != nil {
 		t.Fatalf("routes: %v", err)
 	}
-	return s.basicAuth(mux), store
+	return s.requireAuth(mux), store
 }
 
 func putMQTT(t *testing.T, h http.Handler, jsonBody string) int {
