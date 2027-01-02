@@ -1,7 +1,7 @@
 # Accès à distance
 
-**De dehors, passe par un VPN. N'ouvre jamais un port de ta box vers la
-caméra.**
+**De dehors, passe par un VPN. N'ouvre jamais un port de ta box vers la page ou la
+vidéo de la caméra.**
 
 La page de la caméra est en HTTP : ouverte sur Internet, le mot de passe et la
 vidéo circuleraient en clair, et le mot de passe suffit à désarmer l'alarme. Un
@@ -14,7 +14,33 @@ VPN chiffre tout et ne laisse entrer que tes appareils.
 - **Home Assistant accessible de dehors** : l'alarme et les capteurs y sont déjà
   ([docs/mqtt.md](mqtt.md)).
 
-Sinon, le VPN se met à la maison, pas sur la caméra.
+Sinon, le plus simple est le VPN de la caméra.
+
+## Avec la caméra
+
+Il ouvre la page et la vidéo de la caméra, et rien d'autre de la maison. Aucun
+compte, aucun service au milieu.
+
+1. Sur la page, à la maison : Réglages > Sécurité, choisis un mot de passe.
+2. Réglages > Accès de dehors, touche « Activer ».
+3. Donne un nom au téléphone, et scanne le QR code avec l'application
+   [WireGuard](https://www.wireguard.com/install/).
+4. Coupe le Wi-Fi du téléphone, active le tunnel, ouvre l'adresse affichée. C'est la
+   même qu'à la maison.
+
+De retour à la maison, coupe le tunnel.
+
+**Si la box n'ouvre pas le passage toute seule**, la page donne le port UDP à
+rediriger vers la caméra. C'est la seule redirection à faire : ce port ne
+répond qu'aux téléphones que tu as ajoutés. Réserve aussi l'adresse IP de la caméra
+dans la box.
+
+**Si ton adresse Internet est partagée** avec d'autres abonnés, rien ne peut entrer.
+En fibre et en ADSL, demande une adresse IPv4 dédiée à ton opérateur. Avec une box 4G
+ou 5G, passe par Tailscale, plus bas.
+
+**Si l'adresse de ta maison change**, le téléphone est marqué « à mettre à jour » : il
+lui faut un nouveau QR code. Un nom de domaine qui suit ta box l'évite.
 
 ## Avec une Freebox
 
@@ -55,8 +81,8 @@ gratuit pour un usage personnel.
 2. Ouvre `http://` suivi de l'adresse IP de la caméra. `openqiara.local` ne marche
    qu'à la maison.
 
-Réserve l'adresse IP de la caméra dans ta box pour qu'elle ne change pas. Une
-caméra en plus s'ouvre pareil, avec la sienne. Garde aussi un mot de passe sur la
+Réserve l'adresse IP de la caméra dans ta box pour qu'elle ne change pas. Avec le VPN
+d'une box ou Tailscale, une caméra en plus s'ouvre pareil, avec la sienne. Garde aussi un mot de passe sur la
 page (Réglages > Sécurité).
 
 Si ça marche en 4G mais pas depuis un autre Wi-Fi, ce Wi-Fi utilise sans doute les
@@ -66,5 +92,4 @@ mêmes adresses que chez toi (`192.168.1.x`).
 
 - La page ne prévient pas quand elle est fermée : un VPN donne l'accès, pas les
   notifications ([#117](https://github.com/Caligone/openqiara/issues/117)).
-- Il n'y a pas de VPN dans la caméra elle-même
-  ([#98](https://github.com/Caligone/openqiara/issues/98)).
+- Le VPN de la caméra ne sert que l'IPv4.

@@ -14,8 +14,9 @@ updates:
       go:
         patterns: ["*"]
     ignore:
-      # Replaced by our patched copy, third_party/hap.
+      # Replaced by our patched copies, in third_party.
       - dependency-name: github.com/brutella/hap
+      - dependency-name: golang.zx2c4.com/wireguard
 
   - package-ecosystem: github-actions
     directory: /

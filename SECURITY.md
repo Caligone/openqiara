@@ -40,6 +40,9 @@ listées ici pour référence :
 - Pas de mot de passe par défaut : sans lui, tout appareil du réseau local
   pilote l'alarme. Les ordres venant d'un autre site web sont refusés, avec ou
   sans mot de passe (`internal/web/cross_site.go`)
+- L'accès de dehors, s'il est activé, passe par WireGuard (`internal/vpn`) : chaque
+  téléphone a sa clé, n'atteint que la page et le RTSP de cette caméra, et le reste
+  de la maison lui est fermé. Il demande un mot de passe admin
 - Hors du réseau de la maison, IPv6 compris, la page est refusée sans mot de
   passe et la vidéo aussi, sauf réglage `remote_video` (`internal/homenet`).
   C'est un garde-fou, pas une raison de l'exposer : un reverse proxy installé à

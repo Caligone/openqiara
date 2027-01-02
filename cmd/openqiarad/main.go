@@ -374,6 +374,9 @@ func main() {
 			webSrv.EnableDebugEndpoints()
 			logger.Warn("debug API endpoints enabled — DO NOT use in production")
 		}
+		way := newVPN(cfg, store, *webAddr, logger)
+		webSrv.SetVPN(way)
+		defer runVPN(ctx, way)()
 		if err := webSrv.Start(*webAddr); err != nil {
 			logger.Error("failed to start web server", "error", err)
 			os.Exit(1)

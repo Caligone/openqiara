@@ -58,6 +58,10 @@
       "description": "Réglages persistés dans /data/openqiara.json."
     },
     {
+      "name": "Accès de dehors",
+      "description": "VPN WireGuard servi par la caméra : ses téléphones atteignent sa page et sa vidéo, rien d'autre de la maison."
+    },
+    {
       "name": "Mise à jour",
       "description": "OTA depuis GitHub Releases."
     },
@@ -71,6 +75,277 @@
     }
   ],
   "paths": {
+    "/api/v1/vpn": {
+      "get": {
+        "tags": [
+          "Accès de dehors"
+        ],
+        "summary": "Lire l'état de l'accès de dehors",
+        "operationId": "getVPN",
+        "responses": {
+          "200": {
+            "description": "État courant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPNStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Accès de dehors"
+        ],
+        "summary": "Activer, couper ou terminer l'accès de dehors",
+        "operationId": "updateVPN",
+        "description": "Au moins un champ. Répond une fois la box interrogée, donc parfois après plusieurs secondes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VPNUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Appliqué, état relu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPNStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON malformé, aucun champ, ou `host` invalide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "Pas de mot de passe admin : il en faut un pour activer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "`port_opened` : adresse Internet de la maison introuvable. Donner `host`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vpn/phones": {
+      "post": {
+        "tags": [
+          "Accès de dehors"
+        ],
+        "summary": "Ajouter un téléphone",
+        "operationId": "addVPNPhone",
+        "description": "La réponse porte la clé privée du téléphone : la caméra ne la garde pas, elle ne se relit pas.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 40
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "À charger dans WireGuard.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPNPhoneConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Nom absent ou trop long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "description": "Accès pas encore prêt (`state` autre que `ready`), ou 20 téléphones déjà.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vpn/phones/{id}": {
+      "put": {
+        "tags": [
+          "Accès de dehors"
+        ],
+        "summary": "Donner un nouveau QR code à un téléphone",
+        "operationId": "renewVPNPhone",
+        "description": "Nouvelle clé et adresses à jour. L'ancienne configuration cesse de marcher.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "`id` du téléphone."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "À charger dans WireGuard.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPNPhoneConfig"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`id` invalide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Téléphone inconnu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Accès pas encore prêt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Accès de dehors"
+        ],
+        "summary": "Retirer un téléphone",
+        "operationId": "removeVPNPhone",
+        "description": "Effet immédiat, tunnel en cours compris.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "`id` du téléphone."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Retiré, état relu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPNStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`id` invalide.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "description": "Téléphone inconnu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/status": {
       "get": {
         "tags": [
@@ -2398,6 +2673,30 @@
           }
         }
       }
+    },
+    "/api/v1/commands/vpn/check": {
+      "post": {
+        "tags": [
+          "Commandes"
+        ],
+        "summary": "Redemander à la box",
+        "operationId": "commandCheckVPN",
+        "responses": {
+          "200": {
+            "description": "Box interrogée, état relu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPNStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3882,6 +4181,125 @@
           "may_reboot": {
             "type": "boolean",
             "description": "L'alarme est désarmée : la caméra peut redémarrer pour l'installer."
+          }
+        }
+      },
+      "VPNStatus": {
+        "type": "object",
+        "required": [
+          "state",
+          "port",
+          "camera",
+          "host",
+          "router_opened",
+          "phones"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "off",
+              "starting",
+              "ready",
+              "closed",
+              "shared",
+              "failed"
+            ],
+            "description": "`closed` : le port reste à ouvrir dans la box. `shared` : adresse Internet partagée, rien ne peut entrer. `failed` : le VPN ne démarre pas."
+          },
+          "port": {
+            "type": "integer",
+            "description": "Port UDP ouvert par la box, ou à ouvrir."
+          },
+          "camera": {
+            "type": "string",
+            "description": "Adresse de la caméra à la maison : où envoyer ce port, et ce que les téléphones ouvrent."
+          },
+          "host": {
+            "type": "string",
+            "description": "Nom de domaine ou adresse donnés par l'utilisateur, vide sinon."
+          },
+          "router_opened": {
+            "type": "boolean",
+            "description": "La box a ouvert le port toute seule (UPnP)."
+          },
+          "phones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VPNPhone"
+            }
+          }
+        }
+      },
+      "VPNPhone": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "connected",
+          "outside",
+          "outdated"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "outside": {
+            "type": "boolean",
+            "description": "Connecté depuis l'extérieur de la maison."
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Absent s'il n'est jamais venu."
+          },
+          "outdated": {
+            "type": "boolean",
+            "description": "L'adresse de la maison ou de la caméra a changé : il lui faut un nouveau QR code."
+          }
+        }
+      },
+      "VPNUpdate": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "host": {
+            "type": "string",
+            "description": "Nom de domaine ou adresse IPv4 de la maison, vide pour l'oublier."
+          },
+          "port_opened": {
+            "type": "boolean",
+            "description": "`true` : l'utilisateur a ouvert le port lui-même. Sans `host`, si la box ne dit pas l'adresse de la maison, la caméra la demande à `stun.cloudflare.com`, puis une fois par jour."
+          }
+        }
+      },
+      "VPNPhoneConfig": {
+        "type": "object",
+        "required": [
+          "id",
+          "config",
+          "qr"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "config": {
+            "type": "string",
+            "description": "Configuration WireGuard, clé privée comprise."
+          },
+          "qr": {
+            "type": "string",
+            "description": "La même en QR code, en `data:` pour une balise `<img>`."
           }
         }
       }

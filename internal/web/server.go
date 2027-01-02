@@ -96,6 +96,8 @@ type Server struct {
 
 	challenges satellite.Challenges // the satellites'
 
+	vpn VPN // nil without one
+
 	hub      *sseHub
 	stopTick chan struct{}
 
@@ -307,6 +309,8 @@ func (s *Server) routes() (*http.ServeMux, error) {
 		mux.HandleFunc("POST /api/v1/commands/debug/pkt", s.limitBody(s.handleDebugPKT))
 		mux.HandleFunc("POST /api/v1/commands/debug/siren/sequence", s.limitBody(s.handleDebugSirenSeq))
 	}
+
+	s.vpnRoutes(mux)
 
 	// Flux d'événements (SSE) et segments HLS.
 	mux.HandleFunc("GET /api/v1/events", s.limitBody(s.handleEvents))
@@ -1038,6 +1042,10 @@ func (s *Server) handleDeleteAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setAdminPasswordHash(w http.ResponseWriter, hash string) {
+	if hash == "" && s.store.Get().VPN.Enabled {
+		writeErr(w, http.StatusConflict, "désactivez d'abord l'accès de dehors : il demande un mot de passe")
+		return
+	}
 	err := s.store.Update(func(cfg *config.Config) {
 		cfg.Admin.PasswordHash = hash
 		// Vide systématiquement le champ legacy : on ne veut surtout pas
